@@ -68,6 +68,8 @@ dependencies {
     implementation(project(":backend:components:rest-component:rest-annotation-component"))
     implementation(project(":backend:components:core-component"))
     implementation(project(":backend:components:domain-component"))
+    implementation(project(":backend:components:config-component:jdbc-config-component"))
+    implementation(project(":backend:components:config-component:client-config-component"))
 //    implementation(project(":backend:components:i18n-component"))
 //    implementation(project(":backend:components:storage-component:spring-cache-storage-component"))
     implementation(project(":backend:components:storage-component:redisson-storage-component"))

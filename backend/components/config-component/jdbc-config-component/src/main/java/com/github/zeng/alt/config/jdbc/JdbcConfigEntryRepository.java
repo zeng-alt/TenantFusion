@@ -17,8 +17,8 @@ import org.springframework.dao.OptimisticLockingFailureException;
 @RequiredArgsConstructor
 final class JdbcConfigEntryRepository {
     private static final String SELECT = """
-            SELECT config_id, app_id, data_id, group_name AS "group", content, format, description,
-                   version, status, tenant_id, created_by, created_date, last_modified_by, last_modified_date
+            SELECT config_id, app_id, data_id, group_name AS "group", content, format, description, display_name, value_type, category_id,
+                   version, status, NULL AS tenant_id, created_by, created_date, last_modified_by, last_modified_date
             FROM sys_config_info
             """;
     private final JdbcConfigRepositoryHelper jdbc;
@@ -27,11 +27,12 @@ final class JdbcConfigEntryRepository {
         final long id = jdbc.create(
             """
                     INSERT INTO sys_config_info
-                        (app_id, data_id, group_name, content, format, description, version, status, tenant_id,
+                        (app_id, data_id, group_name, content, format, description, display_name, value_type, category_id, version, status,
                          created_by, created_date, last_modified_by, last_modified_date)
                     VALUES (:appId, :dataId, COALESCE(:group, 'DEFAULT_GROUP'), :content,
-                            COALESCE(:format, 'properties'), :description, COALESCE(:version, 0),
-                            COALESCE(:status, 'draft'), :tenantId, :createdBy,
+                            COALESCE(:format, 'properties'), :description, COALESCE(CAST(:displayName AS VARCHAR(128)), :dataId),
+                            COALESCE(:valueType, 'STRING'), :categoryId, COALESCE(:version, 0),
+                            COALESCE(:status, 'draft'), :createdBy,
                             COALESCE(:createdDate, CURRENT_TIMESTAMP), :lastModifiedBy,
                             COALESCE(:lastModifiedDate, CURRENT_TIMESTAMP))
                     """,
@@ -75,7 +76,9 @@ final class JdbcConfigEntryRepository {
                     SET app_id = COALESCE(:appId, app_id), data_id = COALESCE(:dataId, data_id),
                         group_name = COALESCE(:group, group_name), content = COALESCE(:content, content),
                         format = COALESCE(:format, format), description = COALESCE(:description, description),
-                        status = COALESCE(:status, status), tenant_id = COALESCE(:tenantId, tenant_id),
+                        status = COALESCE(:status, status),
+                        display_name = COALESCE(:displayName, display_name), value_type = COALESCE(:valueType, value_type),
+                        category_id = COALESCE(:categoryId, category_id),
                         last_modified_by = COALESCE(:lastModifiedBy, last_modified_by),
                         last_modified_date = CURRENT_TIMESTAMP, version = version + 1
                     WHERE config_id = :configId AND version = :version

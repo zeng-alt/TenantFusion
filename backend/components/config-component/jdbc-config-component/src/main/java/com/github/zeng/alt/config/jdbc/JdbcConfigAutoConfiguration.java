@@ -10,6 +10,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,6 +30,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JdbcConfigAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(ConfigStorageTemplate.class)
+    public ConfigStorageTemplate configStorageTemplate(DataSource source) {
+        return configStorageTemplate(source, new DataSourceTransactionManager(source));
+    }
+
+    /** 兼容显式装配；默认 Bean 使用绑定平台数据源的 JDBC 事务管理器。 */
     public ConfigStorageTemplate configStorageTemplate(DataSource source, PlatformTransactionManager transactions) {
         final var jdbc = new JdbcConfigRepositoryHelper(JdbcClient.create(source));
         return new JdbcConfigStorageTemplate(
@@ -36,7 +42,8 @@ public class JdbcConfigAutoConfiguration {
             new JdbcConfigEntryRepository(jdbc),
             new JdbcConfigHistoryRepository(jdbc),
             new JdbcConfigReleaseRepository(jdbc),
-            new TransactionTemplate(transactions)
+            new TransactionTemplate(transactions),
+            new JdbcConfigCategoryRepository(jdbc)
         );
     }
 }

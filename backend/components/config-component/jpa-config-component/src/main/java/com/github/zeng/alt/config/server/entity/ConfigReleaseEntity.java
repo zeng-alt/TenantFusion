@@ -31,9 +31,6 @@ public class ConfigReleaseEntity extends BaseEntity<Long> {
     @Column(name = "status", length = 32)
     private String status = "published";
 
-    @Column(name = "tenant_id")
-    private String tenantId;
-
     @Column(name = "snapshot", columnDefinition = "TEXT")
     private String snapshot;
 
@@ -101,11 +98,4 @@ public class ConfigReleaseEntity extends BaseEntity<Long> {
         this.status = status;
     }
 
-    public String getTenantId() {
-        return tenantId;
-    }
-
-    public void setTenantId(String tenantId) {
-        this.tenantId = tenantId;
-    }
 }

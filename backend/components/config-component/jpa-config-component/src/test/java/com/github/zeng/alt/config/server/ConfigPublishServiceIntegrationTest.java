@@ -176,7 +176,8 @@ class ConfigPublishServiceIntegrationTest {
                     ""
                 );
                 new ResourceDatabasePopulator(new ClassPathResource("db/config/schema.sql")).execute(source);
-                new ResourceDatabasePopulator(new ClassPathResource("db/config/upgrade-snapshot.sql")).execute(source);
+                new ResourceDatabasePopulator(new ClassPathResource("db/config/upgrade-snapshot.sql"),
+                        new ClassPathResource("db/config/upgrade-categories.sql")).execute(source);
                 return source;
             }
         ).withPropertyValues("spring.jpa.hibernate.ddl-auto=validate").run(context -> {

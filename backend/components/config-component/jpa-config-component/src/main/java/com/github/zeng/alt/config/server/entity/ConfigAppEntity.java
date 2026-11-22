@@ -28,9 +28,6 @@ public class ConfigAppEntity extends BaseEntity<Long> {
     @Column(name = "status")
     private Integer status = 1;
 
-    @Column(name = "tenant_id")
-    private String tenantId;
-
     public ConfigAppEntity() {
     }
 
@@ -79,11 +76,4 @@ public class ConfigAppEntity extends BaseEntity<Long> {
         this.status = status;
     }
 
-    public String getTenantId() {
-        return tenantId;
-    }
-
-    public void setTenantId(String tenantId) {
-        this.tenantId = tenantId;
-    }
 }

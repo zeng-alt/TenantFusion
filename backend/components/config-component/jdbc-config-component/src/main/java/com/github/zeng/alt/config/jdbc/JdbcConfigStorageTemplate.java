@@ -2,6 +2,7 @@ package com.github.zeng.alt.config.jdbc;
 
 import com.github.zeng.alt.config.storage.ConfigStorageTemplate;
 import com.github.zeng.alt.config.storage.model.ConfigAppDto;
+import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
 import com.github.zeng.alt.config.storage.model.ConfigHistoryDto;
 import com.github.zeng.alt.config.storage.model.ConfigReleaseDto;
@@ -25,11 +26,24 @@ public class JdbcConfigStorageTemplate implements ConfigStorageTemplate {
     private final JdbcConfigHistoryRepository histories;
     private final JdbcConfigReleaseRepository releases;
     private final TransactionOperations transactions;
+    private final JdbcConfigCategoryRepository categories;
 
     @Override
     public <T> T execute(Supplier<T> action) {
         return transactions.execute(status -> action.get());
     }
+
+    @Override
+    public List<ConfigCategoryDto> listCategories(Long appId) { return categories.list(appId); }
+
+    @Override
+    public Option<ConfigCategoryDto> getCategory(Long categoryId) { return categories.get(categoryId); }
+
+    @Override
+    public ConfigCategoryDto saveCategory(ConfigCategoryDto category) { return categories.save(category); }
+
+    @Override
+    public void deleteCategory(Long categoryId) { categories.delete(categoryId); }
 
     @Override
     public ConfigAppDto createApp(ConfigAppDto app) {

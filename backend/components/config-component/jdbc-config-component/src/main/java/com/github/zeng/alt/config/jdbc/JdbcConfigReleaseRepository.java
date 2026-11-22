@@ -21,10 +21,10 @@ final class JdbcConfigReleaseRepository {
         final long id = jdbc.create(
             """
                     INSERT INTO sys_config_release
-                        (app_id, config_ids, release_version, release_note, status, snapshot, tenant_id,
+                        (app_id, config_ids, release_version, release_note, status, snapshot,
                          created_by, created_date, last_modified_by, last_modified_date)
                     VALUES (:appId, :configIds, :releaseVersion, :releaseNote, COALESCE(:status, 'published'),
-                            :snapshot, :tenantId, :createdBy, COALESCE(:createdDate, CURRENT_TIMESTAMP),
+                            :snapshot, :createdBy, COALESCE(:createdDate, CURRENT_TIMESTAMP),
                             :lastModifiedBy, COALESCE(:lastModifiedDate, CURRENT_TIMESTAMP))
                     """,
             release,
@@ -40,7 +40,7 @@ final class JdbcConfigReleaseRepository {
                     SET app_id = COALESCE(:appId, app_id), config_ids = COALESCE(:configIds, config_ids),
                         release_version = COALESCE(:releaseVersion, release_version),
                         release_note = COALESCE(:releaseNote, release_note), status = COALESCE(:status, status),
-                        snapshot = COALESCE(:snapshot, snapshot), tenant_id = COALESCE(:tenantId, tenant_id),
+                        snapshot = COALESCE(:snapshot, snapshot),
                         last_modified_by = COALESCE(:lastModifiedBy, last_modified_by), last_modified_date = CURRENT_TIMESTAMP
                     WHERE release_id = :releaseId
                     """,
@@ -54,7 +54,7 @@ final class JdbcConfigReleaseRepository {
 
     Option<ConfigReleaseDto> getLatest(Long appId) {
         return jdbc.get(
-            "SELECT * FROM sys_config_release WHERE app_id = :id ORDER BY release_id DESC LIMIT 1",
+            "SELECT *, NULL AS tenant_id FROM sys_config_release WHERE app_id = :id ORDER BY release_id DESC LIMIT 1",
             Map.of("id", appId),
             ConfigReleaseDto.class
         );
@@ -62,15 +62,15 @@ final class JdbcConfigReleaseRepository {
 
     List<ConfigReleaseDto> listRecent(Long appId, int limit) {
         return jdbc.list(
-            "SELECT * FROM sys_config_release WHERE app_id = :id ORDER BY release_id DESC LIMIT :limit",
+            "SELECT *, NULL AS tenant_id FROM sys_config_release WHERE app_id = :id ORDER BY release_id DESC LIMIT :limit",
             Map.of("id", appId, "limit", limit),
             ConfigReleaseDto.class
         );
     }
 
-    private Option<ConfigReleaseDto> get(Long releaseId) {
+    Option<ConfigReleaseDto> get(Long releaseId) {
         return jdbc.get(
-            "SELECT * FROM sys_config_release WHERE release_id = :id",
+            "SELECT *, NULL AS tenant_id FROM sys_config_release WHERE release_id = :id",
             Map.of("id", releaseId),
             ConfigReleaseDto.class
         );

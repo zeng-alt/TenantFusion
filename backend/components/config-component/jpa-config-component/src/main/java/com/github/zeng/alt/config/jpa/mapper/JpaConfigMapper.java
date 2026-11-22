@@ -1,6 +1,8 @@
 package com.github.zeng.alt.config.jpa.mapper;
 
 import com.github.zeng.alt.config.server.entity.ConfigAppEntity;
+import com.github.zeng.alt.config.server.entity.ConfigCategoryEntity;
+import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
 import com.github.zeng.alt.config.server.entity.ConfigHistoryEntity;
 import com.github.zeng.alt.config.server.entity.ConfigInfoEntity;
 import com.github.zeng.alt.config.server.entity.ConfigReleaseEntity;
@@ -24,6 +26,12 @@ import org.mapstruct.ReportingPolicy;
  */
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public abstract class JpaConfigMapper {
+    @Mapping(target = "group", source = "groupName")
+    public abstract ConfigCategoryDto toDto(ConfigCategoryEntity entity);
+
+    @Mapping(target = "groupName", source = "group")
+    public abstract ConfigCategoryEntity toEntity(ConfigCategoryDto category);
+
     public abstract ConfigAppDto toDto(ConfigAppEntity entity);
 
     public abstract ConfigAppEntity toEntity(ConfigAppDto model);
@@ -32,6 +40,7 @@ public abstract class JpaConfigMapper {
     public abstract ConfigEntryDto toDto(ConfigInfoEntity entity);
 
     @Mapping(target = "groupName", source = "group")
+    @Mapping(target = "valueType", source = "valueType", defaultValue = "STRING")
     public abstract ConfigInfoEntity toEntity(ConfigEntryDto model);
 
     @Mapping(target = "groupName", source = "group")

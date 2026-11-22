@@ -35,9 +35,6 @@ public class ConfigClientInstanceEntity extends BaseEntity<Long> {
     @Column(name = "status", length = 32)
     private String status = "ONLINE";
 
-    @Column(name = "tenant_id")
-    private String tenantId;
-
     public ConfigClientInstanceEntity() {
     }
 
@@ -102,11 +99,4 @@ public class ConfigClientInstanceEntity extends BaseEntity<Long> {
         this.status = status;
     }
 
-    public String getTenantId() {
-        return tenantId;
-    }
-
-    public void setTenantId(String tenantId) {
-        this.tenantId = tenantId;
-    }
 }

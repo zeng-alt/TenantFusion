@@ -5,6 +5,7 @@ group = "com.github.zeng.alt"
 version = "0.0.1-SNAPSHOT"
 
 dependencies {
+    annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
     api(project(":backend:components:config-component:api-config-component"))
     implementation("org.springframework:spring-webmvc")
     implementation("org.springframework:spring-tx")

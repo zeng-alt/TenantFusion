@@ -22,10 +22,19 @@ public class ConfigServerRuntimeHints implements RuntimeHintsRegistrar {
         new BindingReflectionHintsRegistrar().registerReflectionHints(
             hints.reflection(),
             ConfigItemDTO.class,
+            com.github.zeng.alt.config.storage.model.ConfigCategoryDto.class,
+            com.github.zeng.alt.config.server.model.ConfigCategoryCmd.class,
             ConfigAppDto.class,
             ConfigEntryDto.class,
             ConfigHistoryDto.class,
-            ConfigReleaseDto.class
+            ConfigReleaseDto.class,
+            com.github.zeng.alt.config.server.model.ConfigCreateCmd.class,
+            com.github.zeng.alt.config.server.model.ConfigUpdateCmd.class,
+            com.github.zeng.alt.config.server.model.ConfigPublishCmd.class,
+            com.github.zeng.alt.config.server.model.ConfigRollbackCmd.class,
+            com.github.zeng.alt.config.server.model.ConfigPageQuery.class,
+            com.github.zeng.alt.config.server.model.ConfigPageVO.class,
+            com.github.zeng.alt.config.server.model.ConfigParameterVO.class
         );
     }
 }

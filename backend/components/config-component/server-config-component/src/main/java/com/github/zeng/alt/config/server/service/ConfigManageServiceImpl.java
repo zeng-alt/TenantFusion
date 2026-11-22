@@ -20,6 +20,9 @@ import lombok.RequiredArgsConstructor;
 public class ConfigManageServiceImpl implements ConfigManageService {
     private final ConfigStorageTemplate storage;
     private final ConfigMapper mapper;
+    private final ConfigValueValidator validator;
+    private final ConfigOperatorResolver operator;
+    private final ConfigStateHelper state;
 
     @Override
     public Either<String, ConfigAppDto> createApp(ConfigAppCmd command) {
@@ -27,7 +30,8 @@ public class ConfigManageServiceImpl implements ConfigManageService {
             if (storage.getApp(command.appCode()).isDefined()) {
                 return Either.left("应用已存在: " + command.appCode());
             }
-            return Either.right(storage.createApp(mapper.toApp(command)));
+            return Either.right(storage.createApp(mapper.toApp(command).toBuilder()
+                    .createdBy(operator.getOperator()).lastModifiedBy(operator.getOperator()).build()));
         });
     }
 
@@ -43,32 +47,49 @@ public class ConfigManageServiceImpl implements ConfigManageService {
 
     @Override
     public Either<String, ConfigEntryDto> create(ConfigCreateCmd command) {
-        return storage.execute(() -> getApp(command.appCode()).flatMap(app -> {
-            final String group = Option.of(command.group()).getOrElse(ConfigTemplate.DEFAULT_GROUP);
-            if (storage.getConfig(app.appId(), command.dataId(), group).isDefined()) {
-                return Either.left("配置已存在: " + command.dataId());
-            }
-            final ConfigEntryDto saved = storage.createConfig(mapper.toEntry(command).toBuilder().appId(app.appId()).build());
-            saveHistory(saved, "CREATE", null);
-            return Either.right(saved);
-        }));
+        final String type = validator.getType(command.valueType(), command.format());
+        return validator.validate(command.content(), type).flatMap(ignored -> storage.execute(() ->
+                getApp(command.appCode()).flatMap(app -> {
+                    if (command.categoryId() != null && !storage.getCategory(command.categoryId())
+                            .exists(category -> category.appId().equals(app.appId()))) {
+                        return Either.left("所属分类不存在或不属于当前配置空间");
+                    }
+                    final String group = Option.of(command.group()).getOrElse(ConfigTemplate.DEFAULT_GROUP);
+                    final var previous = storage.getConfig(app.appId(), command.dataId(), group);
+                    if (previous.exists(config -> !"deleted".equals(config.status()))) {
+                        return Either.left("配置已存在: " + command.dataId());
+                    }
+                    final var draft = mapper.toEntry(command).toBuilder().appId(app.appId()).valueType(type)
+                            .displayName(Option.of(command.displayName()).getOrElse(command.dataId()))
+                            .createdBy(operator.getOperator()).lastModifiedBy(operator.getOperator())
+                            .status(state.isImmediate() ? "active" : "draft").build();
+                    final var saved = previous.map(config -> storage.updateConfig(draft.toBuilder()
+                            .configId(config.configId()).version(config.version()).build()))
+                            .getOrElse(() -> storage.createConfig(draft));
+                    saveHistory(saved, "CREATE", operator.getOperator());
+                    return Either.right(saved);
+                }))).peek(config -> state.notifyChange(config.appId()));
     }
 
     @Override
     public Either<String, ConfigEntryDto> update(Long configId, ConfigUpdateCmd command) {
-        return storage.execute(() -> storage.getConfig(configId).toEither("配置不存在: " + configId).map(config -> {
-            final ConfigEntryDto saved = storage.updateConfig(config.toBuilder()
-                    .content(command.content()).description(Option.of(command.description()).getOrElse(config.description()))
-                    .status("draft").build());
-            saveHistory(saved, "UPDATE", command.operator());
-            return saved;
-        }));
+        return storage.execute(() -> storage.getConfig(configId).toEither("配置不存在: " + configId)
+                .flatMap(config -> validator.validate(command.content(),
+                        validator.getType(config.valueType(), config.format())).map(ignored -> {
+                            final var saved = storage.updateConfig(config.toBuilder().content(command.content())
+                                    .description(Option.of(command.description()).getOrElse(config.description()))
+                                    .displayName(Option.of(command.displayName()).getOrElse(config.displayName()))
+                                    .lastModifiedBy(operator.getOperator()).status(state.isImmediate() ? "active" : "draft").build());
+                            saveHistory(saved, "UPDATE", operator.getOperator());
+                            return saved;
+                        }))).peek(config -> state.notifyChange(config.appId()));
     }
 
     @Override
     public Either<String, Long> delete(Long configId) {
         return storage.execute(() -> storage.deleteConfig(configId).toEither("配置不存在: " + configId)
-                .peek(config -> saveHistory(config, "DELETE", null)).map(ConfigEntryDto::configId));
+                .peek(config -> saveHistory(config, "DELETE", operator.getOperator())))
+                .peek(config -> state.notifyChange(config.appId())).map(ConfigEntryDto::configId);
     }
 
     @Override

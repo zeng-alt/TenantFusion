@@ -1,6 +1,8 @@
 package com.github.zeng.alt.config.storage;
 
 import com.github.zeng.alt.config.storage.model.ConfigAppDto;
+import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
+import com.github.zeng.alt.config.ConfigException;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
 import com.github.zeng.alt.config.storage.model.ConfigHistoryDto;
 import com.github.zeng.alt.config.storage.model.ConfigReleaseDto;
@@ -18,6 +20,18 @@ import java.util.function.Supplier;
 public interface ConfigStorageTemplate {
     /** 原子执行操作，异常时回滚；自身事务提交后返回，也可加入宿主事务。 */
     <T> T execute(Supplier<T> action);
+
+    default List<ConfigCategoryDto> listCategories(Long appId) { return List.of(); }
+
+    default Option<ConfigCategoryDto> getCategory(Long categoryId) { return Option.none(); }
+
+    default ConfigCategoryDto saveCategory(ConfigCategoryDto category) {
+        throw new ConfigException("当前存储未实现分类维护");
+    }
+
+    default void deleteCategory(Long categoryId) {
+        throw new ConfigException("当前存储未实现分类维护");
+    }
 
     ConfigAppDto createApp(ConfigAppDto app);
 

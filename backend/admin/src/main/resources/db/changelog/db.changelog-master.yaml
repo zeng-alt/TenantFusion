@@ -8,3 +8,32 @@ databaseChangeLog:
   - includeAll:
       path: ${changelogDir}/
       relativeToChangelogFile: true
+
+  - changeSet:
+      id: platform-config-workbench-2026-11-22
+      author: zeng-alt
+      context: "!tenant"
+      changes:
+        - sqlFile:
+            path: db/config/install-platform-v1.sql
+            relativeToChangelogFile: false
+        - sqlFile:
+            path: db/config/upgrade-workbench.sql
+            relativeToChangelogFile: false
+        - sql:
+            sql: |
+              INSERT INTO sys_config_app (app_code, app_name, status, created_by, created_date)
+              SELECT 'admin', '管理后台', 1, 'system', CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM sys_config_app WHERE app_code = 'admin');
+              INSERT INTO sys_config_app (app_code, app_name, status, created_by, created_date)
+              SELECT 'workflow', '工作流服务', 1, 'system', CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM sys_config_app WHERE app_code = 'workflow');
+
+  - changeSet:
+      id: platform-config-categories-2026-11-22
+      author: zeng-alt
+      context: "!tenant"
+      changes:
+        - sqlFile:
+            path: db/config/upgrade-categories.sql
+            relativeToChangelogFile: false

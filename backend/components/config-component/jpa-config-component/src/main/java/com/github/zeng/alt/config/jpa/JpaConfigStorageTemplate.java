@@ -1,6 +1,8 @@
 package com.github.zeng.alt.config.jpa;
 
 import com.github.zeng.alt.config.ConfigException;
+import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
+import com.github.zeng.alt.config.server.repository.ConfigCategoryRepository;
 import com.github.zeng.alt.config.server.repository.ConfigAppRepository;
 import com.github.zeng.alt.config.server.repository.ConfigHistoryRepository;
 import com.github.zeng.alt.config.server.repository.ConfigInfoRepository;
@@ -32,11 +34,30 @@ public class JpaConfigStorageTemplate implements ConfigStorageTemplate {
     private final ConfigReleaseRepository releases;
     private final JpaConfigMapper mapper;
     private final TransactionOperations transactions;
+    private final ConfigCategoryRepository categories;
 
     @Override
     public <T> T execute(Supplier<T> action) {
         return transactions.execute(status -> action.get());
     }
+
+    @Override
+    public List<ConfigCategoryDto> listCategories(Long appId) {
+        return categories.findByAppIdOrderBySortOrderAscCategoryIdAsc(appId).stream().map(mapper::toDto).toList();
+    }
+
+    @Override
+    public Option<ConfigCategoryDto> getCategory(Long categoryId) {
+        return categories.findById(categoryId).map(mapper::toDto);
+    }
+
+    @Override
+    public ConfigCategoryDto saveCategory(ConfigCategoryDto category) {
+        return mapper.toDto(categories.saveAndFlush(mapper.toEntity(category)));
+    }
+
+    @Override
+    public void deleteCategory(Long categoryId) { categories.deleteById(categoryId); }
 
     @Override
     public ConfigAppDto createApp(ConfigAppDto app) {

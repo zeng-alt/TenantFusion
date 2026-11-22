@@ -50,7 +50,8 @@ function reqResolve(config) {
     config.headers.Authorization = `Bearer ${accessToken}`
   }
   const url = config.url || ''
-  const identityRequest = url.startsWith('/admin/v1/auth/')
+  const identityRequest = url.startsWith('/admin/api/config/')
+    || url.startsWith('/admin/v1/auth/')
     || url.startsWith('/admin/v1/user/detail')
     || url.startsWith('/admin/v1/user/profile/')
     || url.startsWith('/admin/v1/logout/')

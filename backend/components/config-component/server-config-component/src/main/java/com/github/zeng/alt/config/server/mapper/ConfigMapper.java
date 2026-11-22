@@ -22,6 +22,7 @@ public interface ConfigMapper {
 
     @Mapping(target = "group", source = "group", defaultValue = "DEFAULT_GROUP")
     @Mapping(target = "format", source = "format", defaultValue = "properties")
+    @Mapping(target = "valueType", source = "valueType", defaultValue = "STRING")
     @Mapping(target = "status", constant = "draft")
     @Mapping(target = "version", constant = "0")
     ConfigEntryDto toEntry(ConfigCreateCmd command);

@@ -6,6 +6,7 @@ import com.github.zeng.alt.config.jpa.mapper.JpaConfigMapperImpl;
 import com.github.zeng.alt.config.server.config.ServerConfigAutoConfiguration;
 import com.github.zeng.alt.config.server.entity.ConfigAppEntity;
 import com.github.zeng.alt.config.server.repository.ConfigAppRepository;
+import com.github.zeng.alt.config.server.repository.ConfigCategoryRepository;
 import com.github.zeng.alt.config.server.repository.ConfigHistoryRepository;
 import com.github.zeng.alt.config.server.repository.ConfigInfoRepository;
 import com.github.zeng.alt.config.server.repository.ConfigReleaseRepository;
@@ -43,6 +44,7 @@ public class JpaConfigAutoConfiguration {
     @RequiredArgsConstructor
     static class StorageConfiguration {
         private final PlatformTransactionManager transactions;
+        private final ConfigCategoryRepository categories;
 
         @Bean
         @ConditionalOnMissingBean(ConfigStorageTemplate.class)
@@ -59,7 +61,8 @@ public class JpaConfigAutoConfiguration {
                 histories,
                 releases,
                 mapper,
-                new TransactionTemplate(transactions)
+                new TransactionTemplate(transactions),
+                categories
             );
         }
     }

@@ -67,3 +67,9 @@ security:
         path: /v1/menu/resource/validate
   data-permission:
     administrator-all: true
+
+config:
+  server:
+    immediate: true
+  client:
+    app-code: admin

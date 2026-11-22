@@ -59,6 +59,15 @@ databaseChangeLog:
 
 模块提供脚本，由宿主迁移工具执行。
 
+平台参数工作台使用 `display_name` 和 `value_type`（STRING / INTEGER / DECIMAL / BOOLEAN / JSON）。
+升级既有安装时继续执行 [upgrade-workbench.sql](server-config-component/src/main/resources/db/config/upgrade-workbench.sql)，
+保留配置内容并补齐名称、类型，同时移除配置相关表的 `tenant_id`。配置是平台数据；中立 DTO 的可空
+`tenantId` 字段仅保留旧调用兼容性，不再持久化。默认 JDBC Bean 使用主数据源的 JDBC 事务，不经过宿主的 Hibernate 租户路由。
+
+Admin 已接入 JDBC 服务端与本地客户端，应用码为 `admin`。主 changelog 在非 tenant 上下文安装组件表，
+初始化内部配置空间，页面固定使用 `admin`。宿主对 `/api/config/**` 校验平台管理员，审计身份来自登录上下文；
+切换工作租户不改变平台配置。远程客户端的服务身份授权由接入宿主提供。
+
 ## 自定义服务端存储
 
 仅依赖服务端业务模块，并贡献一个 `ConfigStorageTemplate` Bean：
@@ -248,6 +257,30 @@ subscription.close();
 编辑内容和已发布内容分开保存。部分发布会合并到上一份完整快照，其余配置继续沿用已发布值。删除先形成待发布标记，随后发布该配置 ID 才会从有效快照移除。回滚生成新的发布记录并恢复上一份快照，同时通知客户端；编辑区内容保留。
 
 发布集合中不存在或属于其他应用的 ID 会使整个请求失败。
+
+## 平台参数与父子分类
+
+Admin 使用 `config.server.immediate=true`：参数直接持久化，保存、修改、删除提交后刷新配置缓存，
+不会生成发布记录，也不提供发布或版本回滚操作。组件默认 `immediate=false`，保留既有接入方的发布契约。
+页面固定使用内部配置空间 `admin`，不提供所属应用选择。
+
+管理接口统一在 `/api/config/admin`：
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /categories?appCode=admin` | 分类树的平面节点，包含父分类编号 |
+| `POST /categories` / `PUT /categories/{id}` / `DELETE /categories/{id}` | 分类维护 |
+| `GET /configs?appCode=admin&categoryId=1&keyword=merchant&page=1&size=20` | 参数分页；父分类包含全部后代，返回分类直属计数 |
+| `POST /config` / `PUT /config/{id}` / `DELETE /config/{id}` | 即时参数维护 |
+
+创建参数支持 `displayName`、`valueType`、`categoryId`，原有六字段命令仍兼容。
+分类通过独立 `category_id` 关联，参数仍可使用 `DEFAULT_GROUP` 和有业务含义的配置键，
+分类重命名或调整父级不会改变业务读取方式。分类禁止循环父级，同级名称唯一；存在子分类或有效参数时不能删除。
+已有分组可通过 [upgrade-categories.sql](server-config-component/src/main/resources/db/config/upgrade-categories.sql)
+迁移为顶级分类，原有键、分组和参数值保留。所有配置表均无租户字段。
+
+平台页面使用 Vue 3、Naive UI 和 UnoCSS，桌面为分类树与参数列表，窄屏改为分类选择和参数卡片。
+整数、小数通过字符串传输和保存；服务端独立校验类型，数值不经过 JavaScript Number 转换。
 
 ## 同步与扩展配置
 

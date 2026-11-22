@@ -26,9 +26,13 @@ public class ConfigPublishServiceImpl implements ConfigPublishService {
     private final ConfigStorageTemplate storage;
     private final ConfigSnapshotHelper snapshots;
     private final ApplicationEventPublisher publisher;
+    private final ConfigStateHelper state;
 
     @Override
     public Either<String, ConfigReleaseDto> publish(ConfigPublishCmd command) {
+        if (state.isImmediate()) {
+            return Either.left("即时配置模式不支持发布");
+        }
         return storage.execute(() -> storage.getApp(command.appCode()).toEither("应用不存在: " + command.appCode())
                 .flatMap(app -> publish(app, command)))
                 .peek(release -> notifyClients(command.appCode(), release));
@@ -57,6 +61,9 @@ public class ConfigPublishServiceImpl implements ConfigPublishService {
 
     @Override
     public Either<String, ConfigReleaseDto> rollback(ConfigRollbackCmd command) {
+        if (state.isImmediate()) {
+            return Either.left("即时配置模式不支持版本回滚");
+        }
         return storage.execute(() -> storage.getApp(command.appCode()).toEither("应用不存在: " + command.appCode())
                 .flatMap(app -> rollback(app))).peek(release -> notifyClients(command.appCode(), release));
     }
@@ -76,7 +83,7 @@ public class ConfigPublishServiceImpl implements ConfigPublishService {
 
     @Override
     public Either<String, List<ConfigItemDTO>> getPublishedConfigs(String appCode) {
-        return storage.getApp(appCode).toEither("应用不存在: " + appCode).map(app -> current(app.appId()));
+        return storage.getApp(appCode).toEither("应用不存在: " + appCode).map(app -> state.current(app.appId(), app.appCode()));
     }
 
     private List<ConfigItemDTO> current(Long appId) {

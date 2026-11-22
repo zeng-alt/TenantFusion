@@ -12,6 +12,10 @@ import jakarta.validation.constraints.Size;
 public record ConfigUpdateCmd(
     @NotNull String content,
     @Size(max = 512) String description,
-    String operator
+    String operator,
+    @Size(max = 128) String displayName
 ) {
+    public ConfigUpdateCmd(String content, String description, String operator) {
+        this(content, description, operator, null);
+    }
 }
