@@ -5,6 +5,7 @@ import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import com.github.zeng.alt.tenant.api.TenantRoutingException;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
 import com.github.zeng.alt.tenant.core.TenantAutoConfiguration;
+import com.github.zeng.alt.tenant.core.TenantDialectTemplate;
 import liquibase.integration.spring.SpringLiquibase;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -66,7 +67,7 @@ public class TenantLiquibaseAutoConfiguration {
             TenantMetadataProvider metadataProvider,
             TenantRoutingRegistry registry,
             @org.springframework.beans.factory.annotation.Qualifier("dataSource") DataSource dataSource,
-            ObjectProvider<TenantDialect> dialect,
+            TenantDialectTemplate dialect,
             ResourceLoader resourceLoader,
             TenantDataSourceLocator dataSourceLocator) {
         return new TenantLiquibaseRunner(

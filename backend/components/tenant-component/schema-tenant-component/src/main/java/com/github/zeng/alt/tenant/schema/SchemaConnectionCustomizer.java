@@ -3,6 +3,7 @@ package com.github.zeng.alt.tenant.schema;
 import com.github.zeng.alt.tenant.api.TenantConnectionCustomizer;
 import com.github.zeng.alt.tenant.api.TenantDialect;
 import com.github.zeng.alt.tenant.api.TenantRouting;
+import com.github.zeng.alt.tenant.core.TenantDialectTemplate;
 import lombok.extern.apachecommons.CommonsLog;
 
 import java.sql.Connection;
@@ -25,9 +26,13 @@ import java.sql.Statement;
 @CommonsLog
 public class SchemaConnectionCustomizer implements TenantConnectionCustomizer {
 
-    private final TenantDialect dialect;
+    private final TenantDialectTemplate dialect;
 
     public SchemaConnectionCustomizer(TenantDialect dialect) {
+        this(new TenantDialectTemplate(dialect));
+    }
+
+    public SchemaConnectionCustomizer(TenantDialectTemplate dialect) {
         this.dialect = dialect;
     }
 
@@ -38,7 +43,7 @@ public class SchemaConnectionCustomizer implements TenantConnectionCustomizer {
 
     @Override
     public void apply(Connection connection, TenantRouting routing) throws SQLException {
-        execute(connection, dialect.schemaSwitchSql(routing.schemaName()));
+        execute(connection, dialect.get(connection).schemaSwitchSql(routing.schemaName()));
     }
 
     /**
@@ -48,7 +53,7 @@ public class SchemaConnectionCustomizer implements TenantConnectionCustomizer {
      */
     @Override
     public void reset(Connection connection, TenantRouting routing) throws SQLException {
-        execute(connection, dialect.schemaResetSql());
+        execute(connection, dialect.get(connection).schemaResetSql());
     }
 
     private void execute(Connection connection, String sql) throws SQLException {

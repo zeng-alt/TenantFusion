@@ -14,3 +14,6 @@ databaseChangeLog:
   - include:
       file: ${tenantChangelogDir}/V0004-2026-11-20-isolate-master-tenant.sql
       relativeToChangelogFile: true
+  - include:
+      file: ${tenantChangelogDir}/V0005-2026-11-22-tenant-datasources.sql
+      relativeToChangelogFile: true

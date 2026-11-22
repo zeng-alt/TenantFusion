@@ -2,6 +2,12 @@ package com.github.zeng.alt.tenant.remote;
 
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import com.github.zeng.alt.tenant.api.TenantSingleDataSourceProvider;
+import com.github.zeng.alt.tenant.api.TenantConnectionDto;
+import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
+import io.vavr.control.Option;
+import io.vavr.control.Try;
+import feign.FeignException;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import com.github.zeng.alt.tenant.core.TenantAutoConfiguration;
 import com.github.zeng.alt.tenant.remote.client.TenantAdminApi;
 import lombok.extern.apachecommons.CommonsLog;
@@ -36,7 +42,15 @@ import org.springframework.context.annotation.Role;
 @EnableFeignClients(basePackages = "com.github.zeng.alt.tenant.remote.client")
 @ConditionalOnProperty(prefix = "alt.tenant.remote", name = "enabled", havingValue = "true")
 @CommonsLog
+@RegisterReflectionForBinding(TenantConnectionDto.class)
 public class RemoteTenantStoreAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean(TenantDataSourceResolver.class)
+    public TenantDataSourceResolver remoteTenantDataSourceResolver(TenantAdminApi api) {
+        return key -> Try.of(() -> Option.of(api.getConnection(key)))
+                .recover(FeignException.NotFound.class, failure -> Option.none()).get();
+    }
 
     @Bean
     @ConditionalOnMissingBean(TenantRemoteSource.class)

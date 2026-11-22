@@ -6,6 +6,8 @@ import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import com.github.zeng.alt.tenant.api.TenantRouting;
 import com.github.zeng.alt.tenant.api.TenantRoutingException;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
+import com.github.zeng.alt.tenant.core.TenantDialectTemplate;
+import io.vavr.control.Option;
 import liquibase.integration.spring.SpringLiquibase;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.beans.factory.InitializingBean;
@@ -44,7 +46,7 @@ public class TenantLiquibaseRunner implements InitializingBean {
     private final TenantMetadataProvider metadataProvider;
     private final TenantRoutingRegistry registry;
     private final DataSource defaultDataSource;
-    private final ObjectProvider<TenantDialect> dialect;
+    private final TenantDialectTemplate dialect;
     private final ResourceLoader resourceLoader;
     private final TenantDataSourceLocator dataSourceLocator;
 
@@ -54,6 +56,18 @@ public class TenantLiquibaseRunner implements InitializingBean {
             TenantRoutingRegistry registry,
             DataSource defaultDataSource,
             ObjectProvider<TenantDialect> dialect,
+            ResourceLoader resourceLoader,
+            TenantDataSourceLocator dataSourceLocator) {
+        this(properties, metadataProvider, registry, defaultDataSource,
+                new TenantDialectTemplate(product -> Option.of(dialect.getIfAvailable())), resourceLoader, dataSourceLocator);
+    }
+
+    public TenantLiquibaseRunner(
+            TenantLiquibaseProperties properties,
+            TenantMetadataProvider metadataProvider,
+            TenantRoutingRegistry registry,
+            DataSource defaultDataSource,
+            TenantDialectTemplate dialect,
             ResourceLoader resourceLoader,
             TenantDataSourceLocator dataSourceLocator) {
         this.properties = properties;
@@ -117,6 +131,11 @@ public class TenantLiquibaseRunner implements InitializingBean {
         DataSource target = routing.isDatabaseIsolated()
                 ? dataSourceLocator.locate(routing.dataSourceKey())
                 : defaultDataSource;
+        migrate(routing, target);
+    }
+
+    /** 在已校验的目标连接上初始化新租户，供宿主管理功能复用。 */
+    public void migrate(TenantRouting routing, DataSource target) throws Exception {
 
         if (routing.isSchemaIsolated() && Boolean.TRUE.equals(properties.getCreateSchema())) {
             createSchema(target, routing.schemaName());
@@ -131,7 +150,7 @@ public class TenantLiquibaseRunner implements InitializingBean {
             liquibase.setDefaultSchema(routing.schemaName());
             liquibase.setLiquibaseSchema(routing.schemaName());
             liquibase.setDataSource(new SchemaAwareDataSource(
-                    target, requireDialect(), routing.schemaName()));
+                    target, requireDialect(target), routing.schemaName()));
         } else {
             liquibase.setDataSource(target);
         }
@@ -141,7 +160,15 @@ public class TenantLiquibaseRunner implements InitializingBean {
         if (StringUtils.hasText(properties.getLabels())) {
             liquibase.setLabelFilter(properties.getLabels());
         }
-        liquibase.setChangeLogParameters(parametersFor(routing));
+        final Map<String, String> parameters = parametersFor(routing);
+        if (parameters.containsKey("changelogDir")) {
+            parameters.put("changelogDir", switch (requireDialect(target).getName()) {
+                case "h2" -> "h2";
+                case "postgresql" -> "pg";
+                default -> parameters.get("changelogDir");
+            });
+        }
+        liquibase.setChangeLogParameters(parameters);
 
         log.info("开始迁移租户 [" + routing.tenantId() + "]，目标 "
                 + (routing.isDatabaseIsolated() ? "库=" + routing.dataSourceKey() : "schema=" + routing.schemaName()));
@@ -168,7 +195,7 @@ public class TenantLiquibaseRunner implements InitializingBean {
     private void createSchema(DataSource dataSource, String schema) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
-            statement.execute(requireDialect().createSchemaSql(schema));
+            statement.execute(dialect.get(connection).createSchemaSql(schema));
         }
     }
 
@@ -177,13 +204,9 @@ public class TenantLiquibaseRunner implements InitializingBean {
      *
      * @return 方言
      */
-    private TenantDialect requireDialect() {
-        TenantDialect current = dialect.getIfAvailable();
-        if (current == null) {
-            throw new TenantRoutingException(
-                    "模式级隔离的迁移需要 TenantDialect，请引入 h2-tenant-component "
-                            + "或 pg-tenant-component");
+    private TenantDialect requireDialect(DataSource source) throws SQLException {
+        try (Connection connection = source.getConnection()) {
+            return dialect.get(connection);
         }
-        return current;
     }
 }

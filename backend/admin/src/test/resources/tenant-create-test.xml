@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="tenant-create-proof" author="test">
+        <sql>
+            CREATE TABLE main_user (user_id BIGINT PRIMARY KEY);
+            CREATE TABLE initialization_proof (tenant_name VARCHAR(64), dialect_directory VARCHAR(16));
+            INSERT INTO initialization_proof VALUES ('${tenantName}', '${changelogDir}');
+        </sql>
+    </changeSet>
+</databaseChangeLog>

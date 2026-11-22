@@ -1,6 +1,8 @@
 package com.github.zeng.alt.tenant.h2;
 
 import com.github.zeng.alt.tenant.api.TenantDialect;
+import com.github.zeng.alt.tenant.api.TenantDialectResolver;
+import io.vavr.control.Option;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -24,12 +26,17 @@ import org.springframework.context.annotation.Role;
 @AutoConfiguration
 @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 @ConditionalOnClass(name = "org.h2.Driver")
-@ConditionalOnProperty(prefix = "spring.datasource", name = "driver-class-name",
-        havingValue = "org.h2.Driver")
 public class H2TenantDialectAutoConfiguration {
 
     @Bean
+    public TenantDialectResolver h2TenantDialectResolver() {
+        final var dialect = new H2TenantDialect();
+        return product -> "H2".equalsIgnoreCase(product) ? Option.of(dialect) : Option.none();
+    }
+
+    @Bean
     @ConditionalOnMissingBean(TenantDialect.class)
+    @ConditionalOnProperty(prefix = "spring.datasource", name = "driver-class-name", havingValue = "org.h2.Driver")
     public H2TenantDialect h2TenantDialect() {
         return new H2TenantDialect();
     }

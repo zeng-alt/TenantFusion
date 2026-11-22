@@ -48,13 +48,16 @@ class TenantStoreRuntimeHintsTest {
                 liquibase.setChangeLogParameter("tenantChangelogDir", "tenant/" + dialect);
                 final var changes = liquibase.getDatabaseChangeLog().getChangeSets();
                 assertThat(changes).extracting(change -> change.getAuthor() + ":" + change.getId())
-                        .containsExactly("zeng:init-tenant-store", "zeng:seed-demo-tenant", "zeng:seed-hybrid-demo-tenants");
+                        .containsExactly("zeng:init-tenant-store", "zeng:seed-demo-tenant", "zeng:seed-hybrid-demo-tenants",
+                                "zeng:isolate-master-tenant", "zeng:tenant-managed-datasources");
                 assertThat(changes)
                         .extracting(change -> change.getFilePath())
                         .containsExactly(
                                 "db/changelog/tenant/" + dialect + "/V0001-2026-10-02-init-tenant-store.sql",
                                 "db/changelog/tenant/" + dialect + "/V0002-2026-10-02-seed-demo-tenant.sql",
-                                "db/changelog/tenant/" + dialect + "/V0003-2026-10-02-seed-hybrid-demo-tenants.sql"
+                                "db/changelog/tenant/" + dialect + "/V0003-2026-10-02-seed-hybrid-demo-tenants.sql",
+                                "db/changelog/tenant/" + dialect + "/V0004-2026-11-20-isolate-master-tenant.sql",
+                                "db/changelog/tenant/" + dialect + "/V0005-2026-11-22-tenant-datasources.sql"
                         );
             }
         }

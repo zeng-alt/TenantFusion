@@ -1,6 +1,11 @@
 package com.github.zeng.alt.tenant.local;
 
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
+import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
+import com.github.zeng.alt.tenant.api.TenantConnectionDto;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -24,7 +29,15 @@ import org.springframework.context.annotation.Role;
 @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 @ConditionalOnWebApplication
 @ConditionalOnProperty(prefix = "alt.tenant.store", name = "url")
+@RegisterReflectionForBinding(TenantConnectionDto.class)
 public class LocalTenantStoreWebAutoConfiguration {
+
+    @Bean
+    @ConditionalOnBean(TenantDataSourceResolver.class)
+    @ConditionalOnClass(name = "org.springframework.security.core.context.SecurityContextHolder")
+    public TenantConnectionEndpoint tenantConnectionEndpoint(ObjectProvider<TenantDataSourceResolver> resolvers) {
+        return new TenantConnectionEndpoint(resolvers);
+    }
 
     @Bean
     @ConditionalOnMissingBean(TenantMetadataEndpoint.class)

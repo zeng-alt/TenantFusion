@@ -7,6 +7,9 @@ import com.github.zeng.alt.tenant.api.TenantDiscriminatorPolicy;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
 import com.github.zeng.alt.tenant.api.TenantSqlRewriter;
+import com.github.zeng.alt.tenant.api.TenantDialect;
+import com.github.zeng.alt.tenant.api.TenantDialectResolver;
+import io.vavr.control.Option;
 import lombok.extern.apachecommons.CommonsLog;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.MultiTenancySettings;
@@ -48,6 +51,17 @@ import java.util.List;
 @ConditionalOnProperty(prefix = "alt.tenant", name = "enabled", havingValue = "true")
 @CommonsLog
 public class TenantAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean(TenantDialectTemplate.class)
+    public TenantDialectTemplate tenantDialectTemplate(
+            ObjectProvider<TenantDialectResolver> resolvers,
+            ObjectProvider<TenantDialect> dialects
+    ) {
+        return new TenantDialectTemplate(product -> Option.ofOptional(resolvers.orderedStream()
+                .flatMap(resolver -> resolver.resolve(product).toJavaStream()).findFirst())
+                .orElse(() -> Option.of(dialects.getIfAvailable())));
+    }
 
     /**
      * 元数据来源（单库回退）。{@code alt.tenant.metadata.enabled=false} 时不注册，此时路由完全由配置决定。

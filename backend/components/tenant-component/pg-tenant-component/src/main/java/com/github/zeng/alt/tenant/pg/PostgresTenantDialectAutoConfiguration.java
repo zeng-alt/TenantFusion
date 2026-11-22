@@ -1,6 +1,8 @@
 package com.github.zeng.alt.tenant.pg;
 
 import com.github.zeng.alt.tenant.api.TenantDialect;
+import com.github.zeng.alt.tenant.api.TenantDialectResolver;
+import io.vavr.control.Option;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -28,12 +30,18 @@ import org.springframework.context.annotation.Role;
 @AutoConfiguration(beforeName = "com.github.zeng.alt.tenant.h2.H2TenantDialectAutoConfiguration")
 @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 @ConditionalOnClass(name = "org.postgresql.Driver")
-@ConditionalOnProperty(prefix = "spring.datasource", name = "driver-class-name",
-        havingValue = "org.postgresql.Driver", matchIfMissing = true)
 public class PostgresTenantDialectAutoConfiguration {
 
     @Bean
+    public TenantDialectResolver postgresTenantDialectResolver() {
+        final var dialect = new PostgresTenantDialect();
+        return product -> "PostgreSQL".equalsIgnoreCase(product) ? Option.of(dialect) : Option.none();
+    }
+
+    @Bean
     @ConditionalOnMissingBean(TenantDialect.class)
+    @ConditionalOnProperty(prefix = "spring.datasource", name = "driver-class-name",
+            havingValue = "org.postgresql.Driver", matchIfMissing = true)
     public PostgresTenantDialect postgresTenantDialect() {
         return new PostgresTenantDialect();
     }

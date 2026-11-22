@@ -21,6 +21,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class TenantAuthRequestInterceptorTest {
 
+    @Test
+    void usesOnlyServiceAuthenticationForConnectionConfiguration() {
+        final var request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer user-jwt");
+        request.addHeader("X-Active-Tenant", "t002");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        final var template = new RequestTemplate();
+        template.uri("/v1/tenants/connections/managed");
+        interceptor("test-service-key").apply(template);
+        assertThat(template.headers()).doesNotContainKeys("Authorization", "X-Active-Tenant");
+        assertThat(template.headers().get("X-Tenant-Service-Key")).containsExactly("test-service-key");
+    }
+
     @AfterEach
     void cleanUp() {
         RequestContextHolder.resetRequestAttributes();

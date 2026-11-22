@@ -1,6 +1,7 @@
 package com.github.zeng.alt.tenant.remote.client;
 
 import com.github.zeng.alt.tenant.api.TenantMetadata;
+import com.github.zeng.alt.tenant.api.TenantConnectionDto;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +25,9 @@ import java.util.List;
         path = "${alt.tenant.remote.path-prefix:/v1/tenants}",
         configuration = TenantFeignConfiguration.class)
 public interface TenantAdminApi {
+
+    @GetMapping("/connections/{key}")
+    TenantConnectionDto getConnection(@PathVariable("key") String key);
 
     /**
      * 单租户查询，缺席时对端返回 404。

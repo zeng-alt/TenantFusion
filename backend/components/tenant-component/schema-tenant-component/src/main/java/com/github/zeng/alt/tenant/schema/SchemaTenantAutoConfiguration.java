@@ -2,6 +2,7 @@ package com.github.zeng.alt.tenant.schema;
 
 import com.github.zeng.alt.tenant.api.TenantDialect;
 import com.github.zeng.alt.tenant.core.TenantAutoConfiguration;
+import com.github.zeng.alt.tenant.core.TenantDialectTemplate;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -28,7 +29,7 @@ public class SchemaTenantAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(SchemaConnectionCustomizer.class)
-    public SchemaConnectionCustomizer schemaConnectionCustomizer(TenantDialect dialect) {
+    public SchemaConnectionCustomizer schemaConnectionCustomizer(TenantDialectTemplate dialect) {
         return new SchemaConnectionCustomizer(dialect);
     }
 }

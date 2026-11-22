@@ -51,6 +51,9 @@ function reqResolve(config) {
   }
   const url = config.url || ''
   const identityRequest = url.startsWith('/admin/api/config/')
+    || url === '/admin/v1/tenant'
+    || url.startsWith('/admin/v1/tenant/')
+    || url.startsWith('/admin/v1/tenant-datasource')
     || url.startsWith('/admin/v1/auth/')
     || url.startsWith('/admin/v1/user/detail')
     || url.startsWith('/admin/v1/user/profile/')

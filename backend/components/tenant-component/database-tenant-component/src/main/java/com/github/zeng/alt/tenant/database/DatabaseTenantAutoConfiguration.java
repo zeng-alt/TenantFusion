@@ -2,6 +2,9 @@ package com.github.zeng.alt.tenant.database;
 
 import com.github.zeng.alt.tenant.core.TenantAutoConfiguration;
 import com.github.zeng.alt.tenant.core.TenantProperties;
+import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
+import io.vavr.control.Option;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -25,8 +28,11 @@ public class DatabaseTenantAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(TenantDataSourceRegistry.class)
-    public TenantDataSourceRegistry tenantDataSourceRegistry(TenantProperties properties) {
-        return new TenantDataSourceRegistry(properties);
+    public TenantDataSourceRegistry tenantDataSourceRegistry(
+            TenantProperties properties, ObjectProvider<TenantDataSourceResolver> resolvers
+    ) {
+        return new TenantDataSourceRegistry(properties, key -> Option.ofOptional(resolvers.orderedStream()
+                .flatMap(resolver -> resolver.resolve(key).toJavaStream()).findFirst()));
     }
 
     @Bean

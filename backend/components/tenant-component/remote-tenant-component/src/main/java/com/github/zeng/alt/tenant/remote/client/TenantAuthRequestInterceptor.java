@@ -36,6 +36,14 @@ public class TenantAuthRequestInterceptor implements RequestInterceptor {
 
     @Override
     public void apply(RequestTemplate template) {
+        if (template.url().contains("/connections/")) {
+            template.removeHeader(AUTHORIZATION);
+            template.removeHeader("X-Active-Tenant");
+            if (StringUtils.hasText(properties.getServiceToken())) {
+                template.header(SERVICE_KEY_HEADER, properties.getServiceToken().trim());
+            }
+            return;
+        }
         if (!template.headers().containsKey(AUTHORIZATION)) {
             String auth = currentRequestHeader(AUTHORIZATION);
             if (StringUtils.hasText(auth)) {

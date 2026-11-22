@@ -8,6 +8,7 @@ import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.tenant.api.Tenant;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.tenant.api.TenantSingleDataSourceProvider;
+import io.vavr.control.Option;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -40,15 +42,11 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
         TenantSingleDataSourceProvider provider = tenantSingleDataSourceProvider.getIfAvailable();
 
-        if (provider != null) {
-            provider
-                .findById(TenantContextHolder.getTenantId())
-                .ifPresent(
-                        t -> {
-                            TenantContextHolder.setDatabase(t.getDb());
-                            TenantContextHolder.setSchema(t.getSchema());
-                        }
-                );
+        if (provider != null && StringUtils.hasText(TenantContextHolder.getTenantId())) {
+            final Tenant tenant = Option.ofOptional(provider.findById(TenantContextHolder.getTenantId()))
+                    .getOrElseThrow(() -> new UsernameNotFoundException("租户不存在或已停用"));
+            TenantContextHolder.setDatabase(tenant.getDb());
+            TenantContextHolder.setSchema(tenant.getSchema());
         }
 
         return userRepository
@@ -61,7 +59,10 @@ public class UserDetailsServiceImpl implements UserDetailsService {
                         authority.setName(r.getName());
                         return authority;
                     }).collect(Collectors.toSet());
-                    Tenant tenant = provider != null ? provider.findById(user.getTenantBy()).orElse(new Tenant()) : new Tenant();
+                    final Tenant tenant = provider != null
+                            ? provider.findById(user.getTenantBy()).orElseThrow(
+                                    () -> new UsernameNotFoundException("租户不存在或已停用"))
+                            : new Tenant();
                     SecurityUser securityUser = SecurityUser
                             .withUsername(user.getUsername())
                             .id(user.getId())

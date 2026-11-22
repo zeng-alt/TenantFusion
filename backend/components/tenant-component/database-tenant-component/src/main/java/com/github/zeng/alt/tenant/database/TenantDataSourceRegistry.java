@@ -1,6 +1,9 @@
 package com.github.zeng.alt.tenant.database;
 
 import com.github.zeng.alt.tenant.api.TenantRoutingException;
+import com.github.zeng.alt.tenant.api.TenantConnectionDto;
+import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
+import io.vavr.control.Option;
 import com.github.zeng.alt.tenant.core.TenantProperties;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -30,10 +33,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TenantDataSourceRegistry implements DisposableBean {
 
     private final TenantProperties properties;
+    private final TenantDataSourceResolver resolver;
     private final Map<String, DataSource> dataSources = new ConcurrentHashMap<>();
 
     public TenantDataSourceRegistry(TenantProperties properties) {
+        this(properties, key -> Option.none());
+    }
+
+    public TenantDataSourceRegistry(TenantProperties properties, TenantDataSourceResolver resolver) {
         this.properties = properties;
+        this.resolver = resolver;
     }
 
     /**
@@ -54,7 +63,7 @@ public class TenantDataSourceRegistry implements DisposableBean {
      * @return true 表示配置中存在
      */
     public boolean contains(String key) {
-        return properties.getDatasources().containsKey(key);
+        return properties.getDatasources().containsKey(key) || resolver.resolve(key).isDefined();
     }
 
     @Override
@@ -68,28 +77,31 @@ public class TenantDataSourceRegistry implements DisposableBean {
     }
 
     private DataSource create(String key) {
-        TenantProperties.DataSourceConfig config = properties.getDatasources().get(key);
-        if (config == null) {
-            throw new TenantRoutingException(
-                    "租户数据源键 [" + key + "] 未在 alt.tenant.datasources 下配置");
-        }
-        if (!StringUtils.hasText(config.getUrl())) {
+        final TenantConnectionDto config = resolver.resolve(key)
+                .orElse(() -> Option.of(properties.getDatasources().get(key)).map(source -> new TenantConnectionDto(
+                        source.getUrl(), source.getUsername(), source.getPassword(), source.getDriverClassName()
+                )))
+                .getOrElseThrow(() -> new TenantRoutingException("租户数据源键 [" + key + "] 不存在"));
+        if (!StringUtils.hasText(config.url())) {
             throw new TenantRoutingException("租户数据源 [" + key + "] 缺少 url");
         }
         HikariConfig hikariConfig = new HikariConfig();
         hikariConfig.setPoolName("tenant-" + key);
-        hikariConfig.setJdbcUrl(config.getUrl());
-        hikariConfig.setUsername(config.getUsername());
-        hikariConfig.setPassword(config.getPassword());
-        if (StringUtils.hasText(config.getDriverClassName())) {
-            hikariConfig.setDriverClassName(config.getDriverClassName());
+        hikariConfig.setJdbcUrl(config.url());
+        hikariConfig.setUsername(config.username());
+        hikariConfig.setPassword(config.password());
+        if (StringUtils.hasText(config.driverClassName())) {
+            hikariConfig.setDriverClassName(config.driverClassName());
         }
-        if (StringUtils.hasText(config.getSchema())) {
-            hikariConfig.setSchema(config.getSchema());
-        }
-        hikariConfig.setMaximumPoolSize(config.getMaximumPoolSize());
-        hikariConfig.setMinimumIdle(config.getMinimumIdle());
-        log.info("创建租户数据源 [" + key + "]，url=" + config.getUrl());
+        Option.of(properties.getDatasources().get(key)).peek(source -> {
+            hikariConfig.setSchema(source.getSchema());
+            hikariConfig.setMaximumPoolSize(source.getMaximumPoolSize());
+            hikariConfig.setMinimumIdle(source.getMinimumIdle());
+        }).onEmpty(() -> {
+            hikariConfig.setMaximumPoolSize(5);
+            hikariConfig.setMinimumIdle(0);
+        });
+        log.info(org.springframework.core.log.LogMessage.format("创建租户数据源 [%s]", key));
         return new HikariDataSource(hikariConfig);
     }
 }
