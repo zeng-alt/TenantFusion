@@ -1,25 +1,25 @@
 <template>
   <div aria-label="ABAC 表达式编辑器" @keydown.capture="shortcut">
-    <NSpace class="mb-12" align="center">
+    <div class="mb-12 flex flex-wrap items-center gap-x-16 gap-y-8">
       <NRadioGroup :value="mode" size="small" @update:value="setMode">
         <NRadioButton value="code">
-          代码编辑
+          表达式编辑
         </NRadioButton>
         <NRadioButton value="visual">
           可视化规则树
         </NRadioButton>
       </NRadioGroup>
-      <NText depth="3">
-        字段来自后端定义，运行与保存均由服务端校验。
+      <NText depth="3" class="text-12">
+        {{ mode === 'code' ? '直接编写表达式，支持字段补全' : '通过条件分组组合授权规则' }}
       </NText>
-    </NSpace>
+    </div>
     <NAlert v-if="conversionError" class="mb-12" type="warning" closable @close="conversionError = ''">
       {{ conversionError }}
     </NAlert>
     <QuerySpelEditor
       v-if="mode === 'code'" :model-value="modelValue" :authentication="bindings.authentication"
       :principal="bindings.principal" :locals="bindings.locals" :globals="bindings.globals"
-      :methods="methods" :height="260" :theme="theme" size="small" locale="zh"
+      :methods="methods" :height="280" :theme="theme" size="small" locale="zh"
       @update:model-value="emit('update:modelValue', $event)"
     />
     <RuleTree
