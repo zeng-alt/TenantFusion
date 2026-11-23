@@ -57,6 +57,7 @@ tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
 val activeProfile = project.findProperty("profiles.active") as? String ?: "dev"
 
 dependencies {
+    implementation(project(":backend:components:feign-component"))
     testImplementation("org.springframework.boot:spring-boot-web-server")
 
     implementation("org.springframework.boot:spring-boot-starter-actuator")

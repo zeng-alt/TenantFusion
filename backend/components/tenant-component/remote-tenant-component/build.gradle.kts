@@ -5,6 +5,7 @@ plugins {
 description = "remote-tenant-component"
 
 dependencies {
+    api(project(":backend:components:feign-component"))
     implementation("org.springframework.boot:spring-boot-http-converter")
     implementation("org.springframework.boot:spring-boot-jackson")
     api(project(":backend:components:tenant-component:core-tenant-component"))

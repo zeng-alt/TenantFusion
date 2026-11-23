@@ -6,6 +6,7 @@ plugins {
 description = "ABAC 服务端：规则管理、权威查询和变更分发"
 
 dependencies {
+    api(project(":backend:components:feign-component"))
     api(project(":backend:components:security-component:abac-security-component:core-abac-security-component"))
     implementation(project(":backend:components:security-component:core-security-component"))
     implementation(project(":backend:components:event-component:api-event-component"))

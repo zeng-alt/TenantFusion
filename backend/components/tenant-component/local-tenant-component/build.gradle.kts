@@ -5,6 +5,7 @@ plugins {
 description = "local-tenant-component"
 
 dependencies {
+    api(project(":backend:components:feign-component"))
     api(project(":backend:components:tenant-component:core-tenant-component"))
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework:spring-jdbc")

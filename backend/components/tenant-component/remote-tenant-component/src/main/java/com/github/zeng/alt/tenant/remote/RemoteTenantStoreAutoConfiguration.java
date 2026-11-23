@@ -1,16 +1,16 @@
 package com.github.zeng.alt.tenant.remote;
 
-import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
-import com.github.zeng.alt.tenant.api.TenantSingleDataSourceProvider;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
 import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
-import io.vavr.control.Option;
-import io.vavr.control.Try;
-import feign.FeignException;
-import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
+import com.github.zeng.alt.tenant.api.TenantSingleDataSourceProvider;
 import com.github.zeng.alt.tenant.core.TenantAutoConfiguration;
 import com.github.zeng.alt.tenant.remote.client.TenantAdminApi;
+import feign.FeignException;
+import io.vavr.control.Option;
+import io.vavr.control.Try;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -30,7 +30,7 @@ import org.springframework.context.annotation.Role;
  * 本配置的 provider Bean 不会创建。
  * <p>
  * 端点保持鉴权：用户链路透传当前请求 JWT，无用户上下文时用
- * {@code alt.tenant.remote.service-token}（M2M），无需开白名单。
+ * {@code feign.service.credential}（SERVICE），无需开白名单。
  *
  * @author zengJiaJun
  * @since 2026年10月02日

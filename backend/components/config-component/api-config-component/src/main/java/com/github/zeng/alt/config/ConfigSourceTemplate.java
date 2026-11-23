@@ -12,5 +12,6 @@ import java.util.List;
  */
 @FunctionalInterface
 public interface ConfigSourceTemplate {
+
     Either<String, List<ConfigItemDTO>> getAll(String appCode);
 }

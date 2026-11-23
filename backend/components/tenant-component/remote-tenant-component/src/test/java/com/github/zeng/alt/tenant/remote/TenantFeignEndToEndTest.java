@@ -39,7 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestPropertySource(properties = {
         "alt.tenant.remote.enabled=true",
         "alt.tenant.remote.base-url=http://127.0.0.1:${tenant.stub.port}",
-        "alt.tenant.remote.service-token=svc-test",
+        "spring.application.name=workflow",
+        "feign.service.credential=svc-test",
         "alt.tenant.remote.cache-ttl=PT10M"})
 class TenantFeignEndToEndTest {
 
@@ -58,8 +59,8 @@ class TenantFeignEndToEndTest {
         stub.createContext("/v1/tenants/t001", exchange -> {
             putIfPresent(seenHeaders, "Authorization",
                     firstOrNull(exchange.getRequestHeaders().get("Authorization")));
-            putIfPresent(seenHeaders, "X-Tenant-Service-Key",
-                    firstOrNull(exchange.getRequestHeaders().get("X-Tenant-Service-Key")));
+            putIfPresent(seenHeaders, "X-Service-Key",
+                    firstOrNull(exchange.getRequestHeaders().get("X-Service-Key")));
             putIfPresent(seenHeaders, "X-Tenant-Id",
                     firstOrNull(exchange.getRequestHeaders().get("X-Tenant-Id")));
             byte[] body = T001_JSON.getBytes(StandardCharsets.UTF_8);
@@ -114,12 +115,12 @@ class TenantFeignEndToEndTest {
         assertThat(found).isPresent();
         assertThat(found.get().schemaName()).isEqualTo("sch_t001");
         assertThat(seenHeaders).doesNotContainKey("Authorization");
-        assertThat(seenHeaders.get("X-Tenant-Service-Key")).isEqualTo("svc-test");
+        assertThat(seenHeaders.get("X-Service-Key")).isEqualTo("svc-test");
         assertThat(seenHeaders).doesNotContainKey("X-Tenant-Id");
     }
 
     @Test
-    @DisplayName("用户请求的 JWT 被透传，覆盖 service-token")
+    @DisplayName("元数据调用在用户请求中仍使用服务身份，不转发 JWT")
     void forwardsUserJwtOverHttp() {
         provider.evictAll();
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -128,8 +129,9 @@ class TenantFeignEndToEndTest {
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
             assertThat(provider.findById("t001")).isPresent();
-            assertThat(seenHeaders.get("Authorization")).isEqualTo("Bearer user-jwt");
-            assertThat(seenHeaders.get("X-Tenant-Id")).isEqualTo("t001");
+            assertThat(seenHeaders).doesNotContainKey("Authorization");
+            assertThat(seenHeaders.get("X-Service-Key")).isEqualTo("svc-test");
+            assertThat(seenHeaders).doesNotContainKey("X-Tenant-Id");
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }

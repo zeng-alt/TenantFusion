@@ -42,36 +42,17 @@ class FeignAbacPolicyQueryServiceTest {
     }
 
     @Test
-    void serviceInterceptorRemovesUserAuthorizationAndAddsOnlyServiceCredentials() {
-        final AbacClientProperties properties = properties();
-        final var request = new RequestTemplate();
-        request.header("Authorization", "Bearer unrelated-user");
-        new AbacServiceRequestInterceptor(properties).apply(request);
-        assertThat(request.headers()).doesNotContainKey("Authorization");
-        assertThat(request.headers().get(AbacPolicyQueryService.CLIENT_HEADER)).containsExactly("workflow");
-        assertThat(request.headers().get(AbacPolicyQueryService.KEY_HEADER)).containsExactly("test-key");
-    }
-
-    @Test
     void feignConfigurationIsIsolatedAndRequiresServiceCredentials() {
         final var configuration = new AbacFeignConfiguration();
         assertThat(configuration.abacFeignClientConfigurer().inheritParentConfiguration()).isFalse();
         assertThat(configuration.abacRequestOptions(properties()).connectTimeoutMillis()).isEqualTo(3000);
         assertThat(configuration.abacRequestOptions(properties()).readTimeoutMillis()).isEqualTo(5000);
         assertThat(configuration.abacRequestOptions(properties()).isFollowRedirects()).isFalse();
-        assertThat(configuration.abacServiceRequestInterceptor(properties())).isInstanceOf(AbacServiceRequestInterceptor.class);
-        assertThatThrownBy(() -> configuration.abacServiceRequestInterceptor(new AbacClientProperties()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client-id");
-        final var missingKey = properties();
-        missingKey.setServiceKey("");
-        assertThatThrownBy(() -> configuration.abacServiceRequestInterceptor(missingKey))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("service-key");
+
     }
 
     private AbacClientProperties properties() {
         final var properties = new AbacClientProperties();
-        properties.setClientId("workflow");
-        properties.setServiceKey("test-key");
         return properties;
     }
 }

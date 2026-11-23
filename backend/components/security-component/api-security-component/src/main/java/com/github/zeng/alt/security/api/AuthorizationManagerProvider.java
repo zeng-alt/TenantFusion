@@ -10,4 +10,9 @@ import org.springframework.security.authorization.AuthorizationManager;
 public interface AuthorizationManagerProvider<T> {
 
     AuthorizationManager<T> get();
+
+    /** 扩展身份通道不替代宿主的默认用户认证规则；已有提供者仍默认替代。 */
+    default boolean supplemental() {
+        return false;
+    }
 }

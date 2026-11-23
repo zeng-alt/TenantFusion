@@ -1,5 +1,7 @@
 package com.github.zeng.alt.tenant.local;
 
+import com.github.zeng.alt.feign.api.ServiceCallMode;
+import com.github.zeng.alt.feign.security.ServiceCallAuthentication;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
 import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,7 +29,8 @@ public class TenantConnectionEndpoint {
 
     @GetMapping("/connections/{key}")
     public ResponseEntity<TenantConnectionDto> get(@PathVariable String key) {
-        if (!(SecurityContextHolder.getContext().getAuthentication() instanceof TenantServiceAuthentication)) {
+        if (!(SecurityContextHolder.getContext().getAuthentication() instanceof ServiceCallAuthentication call)
+                || call.getMode() != ServiceCallMode.SERVICE) {
             return ResponseEntity.status(403).build();
         }
         return resolvers.orderedStream().flatMap(resolver -> resolver.resolve(key).toJavaStream()).findFirst()

@@ -18,7 +18,9 @@ implementation(project(":backend:components:config-component:jpa-config-componen
 
 同一服务同时引入客户端与任一种服务端存储模块即可兼任两个角色。服务端会贡献 `ConfigSourceTemplate`，客户端自动优先读取本地当前配置，启动时不请求自身 HTTP 接口。本地变更在事务提交后立即更新缓存、刷新 Bean，再通知业务监听器。
 
-只有客户端的服务通过 HTTP 获取配置，长轮询结束后重新拉取完整快照；超时也会校准，断线期间的更新能够在恢复后获取。
+独立客户端通过自动注册的 OpenFeign 客户端 `businessConfig` 获取配置和发起长轮询。
+宿主无需添加 `@EnableFeignClients`、编写 Feign 接口或创建 HTTP 客户端；长轮询结束后重新拉取完整快照，
+超时也会校准，断线期间的更新能够在恢复后获取。
 
 ```yaml
 config:
@@ -26,9 +28,16 @@ config:
     app-code: shop
     server-addr: http://config-server:8085 # 只有远程客户端需要设置
     cache-dir: ./config-cache
+spring:
+  application:
+    name: shop
+feign:
+  service:
+    credential: ${SERVICE_CREDENTIAL}
 ```
 
-服务端无需扫描组件包或自行创建 Controller、Service、RestTemplate。
+服务端无需扫描组件包或自行创建 Controller、Service；客户端的 Feign 接口和服务凭据拦截器也由组件自动注册。
+远程请求使用平台为本应用生成的 `feign.service.credential`，服务名取 `spring.application.name`；同进程优先读取本地数据源。
 
 ## 服务端模块
 
@@ -67,8 +76,37 @@ Admin 主 changelog 已追加此迁移。已执行的旧安装和升级脚本保
 `tenantId` 字段仅保留旧调用兼容性，不再持久化。默认 JDBC Bean 使用主数据源的 JDBC 事务，不经过宿主的 Hibernate 租户路由。
 
 Admin 已接入 JDBC 服务端与本地客户端，应用码为 `admin`。主 changelog 在非 tenant 上下文安装组件表，
-初始化内部配置空间，页面固定使用 `admin`。宿主对 `/api/config/**` 校验平台管理员，审计身份由现有 `AuditorAware<String>` 从登录上下文提供；
-切换工作租户不改变平台配置。远程客户端的服务身份授权由接入宿主提供。
+初始化内部配置空间，页面固定使用 `admin`。宿主对 `/api/config/admin/**` 校验平台管理员，审计身份由现有
+`AuditorAware<String>` 从登录上下文提供；切换工作租户不改变平台配置。
+
+Admin 的配置读取和监听端点通过独立服务凭据认证，不加入匿名白名单：
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/api/config/fetch` | 拉取应用当前配置 |
+| `GET` | `/api/config/fetch/{dataId}` | 读取指定分组的单项配置 |
+| `POST` | `/api/config/listener` | 等待配置变化，随后重新拉取 |
+
+Feign 使用公共组件的 `SERVICE` 模式，携带 `X-Service-Client`、`X-Service-Key`、`X-Service-Target`、`X-Service-Mode`，不透传用户 JWT。
+服务端要求 `config:read` 权限，并检查请求的 `appCode` 位于账号的 `resources.apps` 中。
+缺失或错误凭据返回 401；模式、接口或应用范围越权返回 403。长轮询异步派发复用该请求已验证的身份。
+
+平台管理员通过 `POST /api/service-credentials` 登记一次服务身份及资源范围：
+
+```json
+{
+  "serviceId": "shop",
+  "scopes": ["config:read"],
+  "resources": {"apps": ["shop"]}
+}
+```
+
+返回的凭据注入 shop 的 `SERVICE_CREDENTIAL`。各接收服务从共享平台记录校验身份，不再维护 clients 或 targets 清单。
+目标应用名默认 `admin-application`，可通过 `config.client.service-id` 设置；客户端别名仍为 `businessConfig`。
+管理接口可使用公共 `USER` 模式和 `config:manage` 调用权限，但始终继续校验用户的平台管理员身份。
+完整票据配置见 [公共 Feign 组件](../feign-component/README.md)。
+密钥不存入业务配置中心，也不由用户登录态提供；这些端点仍供内部服务使用，网关不向公网转发。
+管理接口继续校验平台身份及管理员权限，不通过服务凭据放行。
 
 ## 自定义服务端存储
 
@@ -330,7 +368,10 @@ subscription.close();
 
 缓存按分组和键保存，使用 Jackson 编解码。存在磁盘缓存也会尝试获取当前快照；获取失败保留原值，后台继续尝试。完整快照替换同时处理删除和空配置集。
 
-宿主可贡献有序的 `ConfigHttpClientCustomizer` Bean，为组件持有的 HTTP 客户端添加认证拦截器等配置。组件负责 HTTP 超时和客户端创建。
+远程传输使用 `ConfigFeignClient`，沿用 `config.client.server-addr`，不改变应用码、分组和缓存配置。
+组件按请求传入 Feign `Request.Options`：普通拉取使用 `request-timeout-ms`，长轮询读取超时为
+`long-poll-timeout-ms + request-timeout-ms`。原 RestTemplate 专用的 `ConfigHttpClientCustomizer` 已移除。
+`businessConfig` 使用独立的 Feign 配置，不继承其他 Feign 客户端的全局用户凭据拦截器。
 
 保留旧 `ConfigClientService` 入口：单个配置仍支持指定分组；旧批量接口固定读取 `DEFAULT_GROUP`。传入其他 `appCode` 会明确报错。新业务使用 `ConfigTemplate`。
 

@@ -7,13 +7,12 @@ import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import com.github.zeng.alt.tenant.api.TenantRouting;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
 import com.github.zeng.alt.tenant.api.TenantSqlRewriter;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * 混合模式独有的启动期校验。
@@ -73,7 +72,7 @@ public class HybridTenantValidator {
             if (properties.isFailOnUnavailable()) {
                 throw new IllegalStateException(
                         "多租户混合模式校验失败：租户元数据不可用，"
-                                + "远端源请检查 admin 是否启动、service-token 是否配置", e);
+                                + "远端源请检查 admin 是否启动、feign.service 服务凭据是否配置", e);
             }
             log.error("租户元数据不可用，跳过混合模式校验（alt.tenant.hybrid.fail-on-unavailable=false）："
                     + "配置错误将延迟到首个路由请求时暴露", e);

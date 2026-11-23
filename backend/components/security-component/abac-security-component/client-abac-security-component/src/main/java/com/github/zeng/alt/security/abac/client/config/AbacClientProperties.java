@@ -1,10 +1,9 @@
 package com.github.zeng.alt.security.abac.client.config;
 
+import java.time.Duration;
 import lombok.Data;
 import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-
-import java.time.Duration;
 
 /**
  * ABAC 客户端的规则来源、内存缓存和通知配置。
@@ -18,9 +17,7 @@ public class AbacClientProperties {
     private boolean enabled = true;
     private Source source = Source.LOCAL;
     private String serviceId = "admin-application";
-    private String clientId = "";
     @ToString.Exclude
-    private String serviceKey = "";
     private long maximumSize = 10000;
     private Duration cacheTtl = Duration.ofMinutes(5);
     private Duration connectTimeout = Duration.ofSeconds(3);

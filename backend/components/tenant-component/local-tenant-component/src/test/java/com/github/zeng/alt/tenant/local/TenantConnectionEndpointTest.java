@@ -36,7 +36,9 @@ class TenantConnectionEndpointTest {
                 UsernamePasswordAuthenticationToken.authenticated("admin", null, List.of())
         );
         assertThat(endpoint.get("managed").getStatusCode().value()).isEqualTo(403);
-        SecurityContextHolder.getContext().setAuthentication(new TenantServiceAuthentication());
+        SecurityContextHolder.getContext().setAuthentication(new com.github.zeng.alt.feign.security.ServiceCallAuthentication(new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of("tenant:connections"), java.util.Map.of()),
+                com.github.zeng.alt.feign.api.ServiceCallMode.SERVICE, io.vavr.control.Option.none(),
+                io.vavr.control.Option.none()));
         assertThat(endpoint.get("managed").getStatusCode().value()).isEqualTo(200);
         assertThat(endpoint.get("managed").getBody().password()).isEqualTo("private-password");
     }

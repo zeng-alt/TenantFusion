@@ -85,6 +85,23 @@ class JwtAuthenticationFilterTest {
         RequestContextHolder.resetRequestAttributes();
     }
 
+    @Test
+    void verifiedServiceAndUserCallsNeverInvokeJwtDecoder() throws Exception {
+        for (final var mode : com.github.zeng.alt.feign.api.ServiceCallMode.values()) {
+            final var decoder = mock(JwtTokenProvider.class);
+            final var identity = mode == com.github.zeng.alt.feign.api.ServiceCallMode.USER
+                    ? Option.of(user("active")) : Option.<SecurityUser>none();
+            final var internal = new com.github.zeng.alt.feign.security.ServiceCallAuthentication(new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of(), java.util.Map.of()), mode,
+                    identity, Option.none());
+            SecurityContextHolder.getContext().setAuthentication(internal);
+            final var filter = new JwtAuthenticationFilter(decoder, storage, users, "Authorization",
+                    properties.getLogin(), properties.getNewAccessTokenHeader(), properties.getRefreshCookieName());
+            filter.doFilter(request("not-even-a-jwt"), new MockHttpServletResponse(), (request, response) ->
+                    assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(internal));
+            verifyNoInteractions(decoder, users, storage);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"disabled", "locked", "expired", "credentialsExpired", "missing"})
     void shouldRejectExistingAccessForUnavailableAccount(String status) throws Exception {

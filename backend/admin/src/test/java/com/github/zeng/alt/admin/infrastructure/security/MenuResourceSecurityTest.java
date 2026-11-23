@@ -1,10 +1,12 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import com.github.zeng.alt.admin.interfaces.rest.MenuResourceController;
 import com.github.zeng.alt.admin.interfaces.rest.TenantSwitchController;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.admin.query.api.MenuResourceService;
 import com.github.zeng.alt.security.abac.AbacTemplate;
+import com.github.zeng.alt.feign.security.ServiceCallAuthorizationManager;
 import com.github.zeng.alt.security.api.AuthorizationManagerProvider;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.core.SecurityAutoConfiguration;
@@ -19,8 +21,6 @@ import com.github.zeng.alt.security.rbac.serve.router.RouteTemplateManager;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
-import com.github.zeng.alt.tenant.local.TenantServiceAuthorizationManager;
-import com.github.zeng.alt.security.abac.server.security.AbacServiceAuthorizationManager;
 import io.vavr.control.Try;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -231,15 +231,13 @@ class MenuResourceSecurityTest {
         AdminAbacAuthorizationConstraint constraint(
                 AdminAbacService service,
                 WhiteListTemplate whiteList,
-                ObjectProvider<TenantServiceAuthorizationManager> tenantServices,
-                ObjectProvider<AbacServiceAuthorizationManager> abacServices
+                ObjectProvider<ServiceCallAuthorizationManager> services
         ) {
             return new AdminAbacAuthorizationConstraint(
                     service,
                     mock(RouteTemplateManager.class),
                     whiteList,
-                    tenantServices,
-                    abacServices
+                    services
             );
         }
     }

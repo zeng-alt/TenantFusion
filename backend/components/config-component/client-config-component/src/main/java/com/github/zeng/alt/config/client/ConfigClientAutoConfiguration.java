@@ -1,7 +1,5 @@
 package com.github.zeng.alt.config.client;
 
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 import com.github.zeng.alt.config.ConfigException;
 import com.github.zeng.alt.config.ConfigSourceTemplate;
 import com.github.zeng.alt.config.ConfigTemplate;
@@ -20,20 +18,23 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.refresh.ContextRefresher;
+import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
-import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.core.env.ConfigurableEnvironment;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
-@AutoConfiguration(afterName = "com.github.zeng.alt.config.server.config.ServerConfigAutoConfiguration")
+@AutoConfiguration(afterName = {"com.github.zeng.alt.config.server.config.ServerConfigAutoConfiguration",
+        "org.springframework.cloud.openfeign.FeignAutoConfiguration"})
 @ConditionalOnProperty(prefix = "config.client", name = "enabled", havingValue = "true", matchIfMissing = true)
 @ConditionalOnProperty(prefix = "config.client", name = "app-code")
 @EnableConfigurationProperties(ConfigClientProperties.class)
 @ImportRuntimeHints(ConfigClientRuntimeHints.class)
+@EnableFeignClients(clients = ConfigFeignClient.class)
 public class ConfigClientAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
@@ -136,14 +137,9 @@ public class ConfigClientAutoConfiguration {
     public ConfigRemoteTemplate configRemoteTemplate(
         ConfigClientProperties properties,
         ObjectProvider<ObjectMapper> mappers,
-        ObjectProvider<ConfigHttpClientCustomizer> customizers
+        ObjectProvider<ConfigFeignClient> clients
     ) {
-        return new ConfigRemoteTemplate(
-            properties,
-            mapper(mappers),
-            client(properties, properties.getRequestTimeoutMs(), customizers),
-            client(properties, (int) properties.getLongPollTimeoutMs() + properties.getRequestTimeoutMs(), customizers)
-        );
+        return new ConfigRemoteTemplate(properties, mapper(mappers), clients);
     }
 
     @Bean
@@ -165,19 +161,6 @@ public class ConfigClientAutoConfiguration {
 
     private ObjectMapper mapper(ObjectProvider<ObjectMapper> mappers) {
         return mappers.getIfAvailable(() -> JsonMapper.builder().findAndAddModules().build());
-    }
-
-    private RestTemplate client(
-        ConfigClientProperties properties,
-        int readTimeout,
-        ObjectProvider<ConfigHttpClientCustomizer> customizers
-    ) {
-        final var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(properties.getConnectTimeoutMs());
-        factory.setReadTimeout(readTimeout);
-        final var client = new RestTemplate(factory);
-        customizers.orderedStream().forEach(customizer -> customizer.customize(client));
-        return client;
     }
 
     @Configuration(proxyBeanMethods = false)

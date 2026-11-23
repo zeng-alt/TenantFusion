@@ -110,3 +110,5 @@ include("backend:components:security-component:rbac-security-component:rbac-clie
 include("backend:components:security-component:data-permission-security-component:api-data-permission-security-component")
 include("backend:components:security-component:data-permission-security-component:core-data-permission-security-component")
 include("backend:components:security-component:data-permission-security-component:jpa-data-permission-security-component")
+
+include("backend:components:feign-component")

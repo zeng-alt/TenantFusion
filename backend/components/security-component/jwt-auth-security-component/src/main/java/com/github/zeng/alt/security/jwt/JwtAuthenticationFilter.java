@@ -1,19 +1,25 @@
 package com.github.zeng.alt.security.jwt;
 
+import com.github.zeng.alt.feign.api.VerifiedUserSession;
+import com.github.zeng.alt.feign.security.ServiceCallAuthentication;
 import com.github.zeng.alt.security.api.SecurityUser;
-import com.github.zeng.alt.security.core.properties.LoginProperties;
 import com.github.zeng.alt.security.core.TenantSwitchTemplate;
+import com.github.zeng.alt.security.core.properties.LoginProperties;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
-import io.vavr.control.Option;
 import io.vavr.control.Either;
+import io.vavr.control.Option;
 import io.vavr.control.Try;
-import lombok.extern.apachecommons.CommonsLog;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Objects;
+import lombok.extern.apachecommons.CommonsLog;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.log.LogMessage;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -22,15 +28,10 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
-import org.springframework.core.log.LogMessage;
-import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import org.springframework.util.StringUtils;
-
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.Objects;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 @CommonsLog
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -102,6 +103,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof ServiceCallAuthentication internal
+                && internal.isAuthenticated()) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         final String authHeader = request.getHeader(headerName);
         if (loginRequestMatcher.matches(request) || authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
@@ -124,8 +130,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             user.get().setActiveTenant(selected.get());
             setTenant(selected.get());
         }
-        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                user.get(), null, user.get().getAuthorities()));
+        final var authentication = UsernamePasswordAuthenticationToken.authenticated(user.get(), null, user.get().getAuthorities());
+        authentication.setDetails(request.getAttribute(VerifiedUserSession.class.getName()));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
         try {
             filterChain.doFilter(request, response);
         } finally {
@@ -143,7 +150,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             case VALID -> Option.of(jwtTokenProvider.getAccessCacheKey(parsed.jwt())).filter(jwtStorage::hasToken)
                     .peek(key -> log.debug("JWT access token cache hit"))
                     .onEmpty(() -> log.debug("JWT access token cache miss"))
-                    .isDefined() ? accessUser(parsed.jwt()) : refreshUser(token, request, response);
+                    .isDefined() ? accessUser(parsed.jwt()).peek(user -> request.setAttribute(VerifiedUserSession.class.getName(),
+                            new VerifiedUserSession(jwtTokenProvider.getAccessCacheKey(parsed.jwt()), parsed.jwt().getExpiresAt())))
+                            : refreshUser(token, request, response);
             case EXPIRED -> refreshUser(token, request, response);
             case INVALID -> Option.none();
         };
@@ -189,7 +198,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .peek(jwt -> setTenant(jwtTokenProvider.getClaimTenant(jwt)))
                 .flatMap(this::loadUser)
                 .peek(user -> restoreCurrentRole(user, jwtTokenProvider.getCurrentRoleFromExpiredToken(oldToken)))
-                .peek(user -> refreshAccessToken(user, oldToken, response));
+                .peek(user -> refreshAccessToken(user, oldToken, request, response));
     }
 
     private void restoreCurrentRole(SecurityUser user, String currentRole) {
@@ -198,10 +207,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .peek(role -> user.setCurrentRole(new SimpleGrantedAuthority(role)));
     }
 
-    private void refreshAccessToken(SecurityUser user, String oldToken, HttpServletResponse response) {
+    private void refreshAccessToken(SecurityUser user, String oldToken, HttpServletRequest request, HttpServletResponse response) {
         final String replacement = jwtTokenProvider.createToken(user);
-        Option.of(jwtTokenProvider.getAccessCacheKey(replacement))
-                .peek(key -> jwtStorage.setAccessToken(key, user.getUsername()));
+        final var parsed = jwtTokenProvider.parseAccessToken(replacement);
+        final String sessionKey = jwtTokenProvider.getAccessCacheKey(parsed.jwt());
+        jwtStorage.setAccessToken(sessionKey, user.getUsername());
+        request.setAttribute(VerifiedUserSession.class.getName(), new VerifiedUserSession(sessionKey, parsed.jwt().getExpiresAt()));
         Option.of(jwtTokenProvider.getCacheKeyFromExpiredToken(oldToken)).peek(jwtStorage::removeToken);
         response.setHeader(newAccessTokenHeader, replacement);
     }

@@ -1,26 +1,29 @@
 package com.github.zeng.alt.tenant.remote.client;
 
-import com.github.zeng.alt.tenant.api.TenantMetadata;
+import com.github.zeng.alt.feign.api.ServiceCall;
+import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
+import com.github.zeng.alt.tenant.api.TenantMetadata;
+import java.util.List;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-
-import java.util.List;
 
 /**
  * admin 租户元数据端点的 Feign 声明（对端是
  * {@code local-tenant-component} 的 {@code TenantMetadataEndpoint}）。
  * <p>
- * 名称固定为 {@code tenant-admin-api}，超时按标准键配置：
- * {@code feign.client.config.tenant-admin-api.connectTimeout/readTimeout}。
+ * 目标服务默认为 admin-application，contextId 为 tenant-admin-api；超时按标准键配置：
+ * {@code spring.cloud.openfeign.client.config.tenant-admin-api.connectTimeout/readTimeout}。
  *
  * @author zengJiaJun
  * @since 2026年10月02日
  * @version 1.0
  */
+@ServiceCall(mode = ServiceCallMode.SERVICE)
 @FeignClient(
-        name = "tenant-admin-api",
+        name = "${alt.tenant.remote.service-id:admin-application}",
+        contextId = "tenant-admin-api",
         url = "${alt.tenant.remote.base-url:http://127.0.0.1:8080}",
         path = "${alt.tenant.remote.path-prefix:/v1/tenants}",
         configuration = TenantFeignConfiguration.class)

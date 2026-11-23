@@ -107,5 +107,8 @@ alt:
       password: ${TENANT_STORE_PASSWORD:}
       driver-class-name: org.postgresql.Driver
       table: main_tenant
-      # 服务间调用密钥：无默认值，缺失时 M2M 通道关闭（workflow 启动校验会明确报错）。
-      service-key: ${TENANT_STORE_SERVICE_KEY:}
+
+# 本服务凭据由平台登记后注入，服务名自动使用 spring.application.name。
+feign:
+  service:
+    credential: ${SERVICE_CREDENTIAL:}

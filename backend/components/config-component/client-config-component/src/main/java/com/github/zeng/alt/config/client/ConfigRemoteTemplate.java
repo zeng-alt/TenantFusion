@@ -1,17 +1,17 @@
 package com.github.zeng.alt.config.client;
 
+import com.github.zeng.alt.config.ConfigException;
+import com.github.zeng.alt.config.model.ConfigItemDTO;
+import feign.Request;
+import io.vavr.control.Try;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.util.StringUtils;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import com.github.zeng.alt.config.ConfigException;
-import com.github.zeng.alt.config.model.ConfigItemDTO;
-import io.vavr.control.Try;
-import java.net.URI;
-import java.util.List;
-import lombok.RequiredArgsConstructor;
-import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * 配置服务 HTTP 边界；只接受成功的完整快照。
@@ -23,11 +23,12 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class ConfigRemoteTemplate {
     private final ConfigClientProperties properties;
     private final ObjectMapper mapper;
-    private final RestTemplate fetchClient;
-    private final RestTemplate pollClient;
+    private final ObjectProvider<ConfigFeignClient> clients;
 
     public List<ConfigItemDTO> getAll() {
-        final JsonNode response = Try.of(() -> fetchClient.getForObject(uri("fetch"), String.class))
+        final JsonNode response = Try.of(() -> clients.getObject().fetch(
+            properties.getAppCode(), options(properties.getRequestTimeoutMs())
+        ))
                 .mapTry(mapper::readTree)
                 .getOrElseThrow(error -> new ConfigException("无法获取配置"));
         if (response == null || response.path("status").asInt() != 200 || !response.path("data").isArray()) {
@@ -46,14 +47,12 @@ public class ConfigRemoteTemplate {
 
     /** 超时也会返回，由调用方再次获取全量快照，补偿断线期间的变更。 */
     public void awaitChanges() {
-        pollClient.postForObject(uri("listener"), null, String.class);
+        clients.getObject().listen(properties.getAppCode(), properties.getLongPollTimeoutMs(),
+                options(properties.getLongPollTimeoutMs() + properties.getRequestTimeoutMs()));
     }
 
-    private URI uri(String endpoint) {
-        return UriComponentsBuilder.fromUriString(properties.getServerAddr().replaceFirst("/+$", ""))
-                .path("/api/config/" + endpoint)
-                .queryParam("appCode", properties.getAppCode())
-                .queryParam("listenTimeoutMs", properties.getLongPollTimeoutMs())
-                .build().encode().toUri();
+    private Request.Options options(long readTimeoutMs) {
+        return new Request.Options(properties.getConnectTimeoutMs(), TimeUnit.MILLISECONDS,
+                readTimeoutMs, TimeUnit.MILLISECONDS, true);
     }
 }

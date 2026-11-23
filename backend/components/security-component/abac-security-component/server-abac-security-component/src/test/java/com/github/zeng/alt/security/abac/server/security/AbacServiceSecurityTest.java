@@ -47,11 +47,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AbacServiceSecurityTest {
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(SecurityAutoConfiguration.class,
-                    WebSecurityAutoConfiguration.class, AbacServerAutoConfiguration.class))
+                    WebSecurityAutoConfiguration.class, AbacServerAutoConfiguration.class,
+                    com.github.zeng.alt.feign.security.ServiceCallSecurityAutoConfiguration.class))
             .withUserConfiguration(Application.class)
+            .withBean(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class, this::credentials)
             .withPropertyValues("security.username-login.enabled=false", "security.abac.server.enabled=true",
-                    "security.abac.server.clients.workflow.key=test-key",
-                    "security.abac.server.clients.workflow.tenants[0]=t001");
+                    "spring.application.name=admin");
 
     @AfterEach
     void clearContexts() {
@@ -64,7 +65,7 @@ class AbacServiceSecurityTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             mvc(context).perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "update")
-                            .header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key")
+                            .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE")
                             .header("X-Tenant-Id", "t001"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.tenant").value("t001"));
         });
@@ -74,7 +75,7 @@ class AbacServiceSecurityTest {
     @CsvSource({"unknown,test-key", "workflow,wrong-key", "workflow,''", "'',test-key"})
     void rejectsInvalidServiceIdentity(String client, String key) {
         runner.run(context -> mvc(context).perform(serviceRequest("t001", "t001")
-                        .header("X-Abac-Client", client).header("X-Abac-Service-Key", key))
+                        .header("X-Service-Client", client).header("X-Service-Key", key).header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
                 .andExpect(status().isUnauthorized()));
     }
 
@@ -82,7 +83,7 @@ class AbacServiceSecurityTest {
     @CsvSource({"t002,t002", "t001,t002", "'',t001"})
     void rejectsUnpermittedOrMismatchedTenant(String headerTenant, String queryTenant) {
         runner.run(context -> mvc(context).perform(serviceRequest(headerTenant, queryTenant)
-                        .header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key"))
+                        .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
                 .andExpect(status().isForbidden()));
     }
 
@@ -92,10 +93,10 @@ class AbacServiceSecurityTest {
             final MockMvc mvc = mvc(context);
             mvc.perform(serviceRequest("t001", "t001")).andExpect(status().isUnauthorized());
             mvc.perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "update")
-                            .header("X-Abac-Service-Key", "test-key"))
+                            .header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
                     .andExpect(status().isUnauthorized());
             mvc.perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "update")
-                            .header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key"))
+                            .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
                     .andExpect(status().isForbidden());
         });
     }
@@ -108,13 +109,13 @@ class AbacServiceSecurityTest {
                 request.setRequestURI("/v1/user/detail");
                 request.setServletPath("/v1/user/detail");
                 return request;
-            }).header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key"))
-                    .andExpect(status().isUnauthorized());
+            }).header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
+                    .andExpect(status().isForbidden());
             mvc.perform(serviceRequest("t001", "t001").with(request -> {
                 request.setMethod("POST");
                 return request;
-            }).header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key"))
-                    .andExpect(status().isUnauthorized());
+            }).header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
+                    .andExpect(status().isForbidden());
         });
     }
 
@@ -122,29 +123,17 @@ class AbacServiceSecurityTest {
     void preservesGlobalConstraintAndReturns403ForAuthenticatedService() {
         runner.withUserConfiguration(DenyingConstraint.class).run(context ->
                 mvc(context).perform(serviceRequest("t001", "t001")
-                                .header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key"))
+                                .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
                         .andExpect(status().isForbidden()));
     }
 
-    @Test
-    void managerOnlyGrantsMatchingServicePrincipalAndCurrentTenant() {
-        final AbacServiceAuthorizationManager manager = new AbacServiceAuthorizationManager();
-        final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/internal/abac/policies");
-        request.setServletPath("/internal/abac/policies");
-        request.setParameter("tenant", "t001");
-        final RequestAuthorizationContext context = new RequestAuthorizationContext(request);
-        final AbacServiceAuthentication service = new AbacServiceAuthentication("workflow", "t001");
-        assertThat(manager.get()).isSameAs(manager);
-        assertThat(manager.getOrder()).isZero();
-        assertThat(manager.authorize(() -> service, context).isGranted()).isFalse();
-        TenantContextHolder.setTenantId("t001");
-        assertThat(manager.authorize(() -> service, context).isGranted()).isTrue();
-        assertThat(manager.authorize(() -> null, context).isGranted()).isFalse();
-        request.setParameter("tenant", "t002");
-        assertThat(manager.authorize(() -> service, context).isGranted()).isFalse();
-        request.setParameter("tenant", "t001");
-        service.setAuthenticated(false);
-        assertThat(manager.authorize(() -> service, context).isGranted()).isFalse();
+    private com.github.zeng.alt.feign.api.ServiceCredentialTemplate credentials() {
+        final var registry = org.mockito.Mockito.mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
+        final var account = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of("abac:read"), java.util.Map.of("tenants", java.util.Set.of("t001")));
+        org.mockito.Mockito.when(registry.getDetail(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(call -> io.vavr.control.Either.right(io.vavr.control.Option.of(
+                        "workflow".equals(call.getArgument(0)) ? account : null)));
+        return registry;
     }
 
     private MockHttpServletRequestBuilder serviceRequest(String headerTenant, String queryTenant) {

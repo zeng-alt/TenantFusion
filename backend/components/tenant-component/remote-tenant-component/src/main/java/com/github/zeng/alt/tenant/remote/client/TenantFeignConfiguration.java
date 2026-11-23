@@ -1,8 +1,9 @@
 package com.github.zeng.alt.tenant.remote.client;
 
-import com.github.zeng.alt.tenant.remote.RemoteTenantProperties;
-import feign.RequestInterceptor;
+import com.github.zeng.alt.feign.client.ServiceCallFeignConfiguration;
+import org.springframework.cloud.openfeign.clientconfig.FeignClientConfigurer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 
 /**
  * 租户 Feign 客户端专属配置。
@@ -16,10 +17,15 @@ import org.springframework.context.annotation.Bean;
  * @since 2026年10月02日
  * @version 1.0
  */
+@Import(ServiceCallFeignConfiguration.class)
 public class TenantFeignConfiguration {
-
     @Bean
-    public RequestInterceptor tenantAuthRequestInterceptor(RemoteTenantProperties properties) {
-        return new TenantAuthRequestInterceptor(properties);
+    public FeignClientConfigurer tenantFeignClientConfigurer() {
+        return new FeignClientConfigurer() {
+            @Override
+            public boolean inheritParentConfiguration() {
+                return false;
+            }
+        };
     }
 }

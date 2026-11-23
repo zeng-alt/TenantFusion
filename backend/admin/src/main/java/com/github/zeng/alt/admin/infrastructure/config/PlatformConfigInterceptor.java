@@ -12,7 +12,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * 平台配置的宿主权限边界，使用认证身份租户而非可切换的工作租户。
+ * 业务配置与服务凭据的宿主平台权限边界，使用认证身份租户而非可切换的工作租户。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -28,7 +28,7 @@ public class PlatformConfigInterceptor implements HandlerInterceptor {
         final boolean platformIdentity = Option.of(UserContextHolder.getSecurityUser())
                 .filter(user -> StringUtils.hasText(platform) && platform.equals(user.getTenant())).isDefined();
         if (!platformIdentity || !auth.hasAdmin()) {
-            throw new AccessDeniedException("系统参数仅允许平台管理员维护");
+            throw new AccessDeniedException("仅允许平台管理员维护");
         }
         return true;
     }

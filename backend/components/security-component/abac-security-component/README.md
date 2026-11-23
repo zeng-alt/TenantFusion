@@ -53,10 +53,11 @@ security:
       enabled: true
       source: remote
       service-id: admin-application
-      client-id: workflow
-      service-key: ${ABAC_WORKFLOW_SERVICE_KEY}
       connect-timeout: 3s
       read-timeout: 5s
+feign:
+  service:
+    credential: ${SERVICE_CREDENTIAL}
 spring:
   cloud:
     refresh:
@@ -67,22 +68,21 @@ spring:
       lazy-attributes-resolution: false
 ```
 
-远程客户端使用 OpenFeign + Spring Cloud LoadBalancer，通过注册中心按 `service-id` 查找实例；无注册中心的开发环境可使用 `spring.cloud.discovery.client.simple.instances.<service-id>[0].uri`。不配置固定 Feign URL。远程模式缺失 `client-id` 或 `service-key` 时启动失败，本地模式不需要服务凭据。Feign 命名子上下文不继承父级用户凭据拦截器，服务拦截器移除用户 `Authorization`，只发送 `X-Abac-Client`、`X-Abac-Service-Key` 与查询对应的 `X-Tenant-Id`。后台通知刷新同样使用此服务身份。
+远程客户端使用 OpenFeign + Spring Cloud LoadBalancer，通过注册中心按 `service-id` 查找实例；开发时可配置 `spring.cloud.discovery.client.simple.instances.<service-id>[0].uri`。
+公共 Feign 组件的 `SERVICE` 模式统一传递服务凭据，不转发用户 JWT；查询对应的 `X-Tenant-Id` 仍由接口参数明确传递。
+调用方身份自动取 `spring.application.name`，Feign name 使用目标应用名，contextId 为 `abacPolicies`。
 
-服务端登记独立的服务账户与允许租户，例如：
+平台管理员通过 `POST /api/service-credentials` 一次登记调用方及其资源范围：
 
-```yaml
-security:
-  abac:
-    server:
-      enabled: true
-      clients:
-        workflow:
-          key: ${ABAC_WORKFLOW_SERVICE_KEY}
-          tenants: [t001, t002]
-    client:
-      enabled: false
+```json
+{
+  "serviceId": "workflow-application",
+  "scopes": ["abac:read"],
+  "resources": {"tenants": ["t001", "t002"]}
+}
 ```
+
+把返回的凭据注入该应用的 `SERVICE_CREDENTIAL`；接收方通过共享平台记录验证，不再维护本地调用方清单。启用服务端仍设置 `security.abac.server.enabled=true`。
 
 服务端查询端点为 `GET /internal/abac/policies?tenant=...&permission=...`，返回策略快照本身，未加入公开白名单。服务身份只获得此 GET 端点的读取能力，不冒充管理员或用户，不获得策略写入与其他业务接口权限。无效服务凭据返回 401；租户未授权、租户头与查询不一致返回 403。校验后建立独立租户上下文，清除旧数据库/schema/路由，让已有租户组件按该租户选择真实数据源；JPA 仓库继续检查数据租户。请求结束还原全部上下文，其他全局约束继续执行。
 

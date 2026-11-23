@@ -1,22 +1,18 @@
 package com.github.zeng.alt.security.abac.server.security;
 
-import com.github.zeng.alt.security.abac.server.config.AbacServerProperties;
-import com.github.zeng.alt.security.core.web.SecurityBuilderCustomizer;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import com.github.zeng.alt.feign.api.ServiceCallMode;
+import com.github.zeng.alt.feign.security.ServiceCallRule;
+import com.github.zeng.alt.feign.security.ServiceCallRulesCustomizer;
+import com.github.zeng.alt.security.abac.policy.AbacPolicyQueryService;
+import io.vavr.control.Option;
+import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
-import org.springframework.security.web.AuthenticationEntryPoint;
-import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.access.ExceptionTranslationFilter;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
- * 使用宿主安全链的窄扩展点接入内部服务身份，不创建公开白名单或替换安全链。
+ * 策略查询的服务权限及租户范围；公共组件负责身份认证和上下文生命周期。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -24,22 +20,12 @@ import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class AbacServiceSecurityAutoConfiguration {
     @Bean
-    @Order(Ordered.HIGHEST_PRECEDENCE)
-    @ConditionalOnMissingBean(name = "abacServiceSecurityCustomizer")
-    public SecurityBuilderCustomizer abacServiceSecurityCustomizer(
-            AbacServerProperties properties,
-            ObjectProvider<AuthenticationEntryPoint> entryPoints,
-            ObjectProvider<AccessDeniedHandler> deniedHandlers
-    ) {
-        return http -> http.addFilterBefore(new AbacServiceAuthenticationFilter(properties,
-                        entryPoints.getIfAvailable(() -> new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)),
-                        deniedHandlers.getIfAvailable(AccessDeniedHandlerImpl::new)),
-                ExceptionTranslationFilter.class);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(AbacServiceAuthorizationManager.class)
-    public AbacServiceAuthorizationManager abacServiceAuthorizationManager() {
-        return new AbacServiceAuthorizationManager();
+    public ServiceCallRulesCustomizer abacServiceRules() {
+        return rules -> rules.add(new ServiceCallRule(PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, AbacPolicyQueryService.PATH), ServiceCallMode.SERVICE, "abac:read",
+                (client, request) -> Option.of(request.getParameter("tenant")).filter(tenant -> !tenant.isBlank())
+                        .exists(tenant -> tenant.equals(request.getHeader(AbacPolicyQueryService.TENANT_HEADER))
+                                && client.resources().getOrDefault("tenants", Set.of()).contains(tenant)),
+                request -> Option.of(request.getParameter("tenant"))));
     }
 }

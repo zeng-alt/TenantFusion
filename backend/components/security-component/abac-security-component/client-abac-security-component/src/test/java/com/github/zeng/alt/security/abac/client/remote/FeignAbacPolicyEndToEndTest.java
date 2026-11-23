@@ -40,7 +40,8 @@ class FeignAbacPolicyEndToEndTest {
         try {
             new ApplicationContextRunner().withUserConfiguration(Application.class).withPropertyValues(
                     "security.abac.client.source=remote", "security.abac.client.service-id=policy-server",
-                    "security.abac.client.client-id=workflow", "security.abac.client.service-key=test-key",
+                    "spring.application.name=workflow",
+                    "feign.service.credential=test-key",
                     "security.abac.method.enabled=false", "spring.cloud.refresh.enabled=false",
                     "spring.cloud.discovery.client.simple.instances.policy-server[0].uri=http://127.0.0.1:"
                             + server.getAddress().getPort())
@@ -76,8 +77,8 @@ class FeignAbacPolicyEndToEndTest {
         final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext(AbacPolicyQueryService.PATH, exchange -> {
             authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            clientId.set(exchange.getRequestHeaders().getFirst(AbacPolicyQueryService.CLIENT_HEADER));
-            serviceKey.set(exchange.getRequestHeaders().getFirst(AbacPolicyQueryService.KEY_HEADER));
+            clientId.set(exchange.getRequestHeaders().getFirst(com.github.zeng.alt.feign.api.ServiceCallHeaders.CLIENT));
+            serviceKey.set(exchange.getRequestHeaders().getFirst(com.github.zeng.alt.feign.api.ServiceCallHeaders.KEY));
             tenant.set(exchange.getRequestHeaders().getFirst(AbacPolicyQueryService.TENANT_HEADER));
             final byte[] body = """
                     {"tenant":"t001","permission":"update","revision":"empty","policies":[]}

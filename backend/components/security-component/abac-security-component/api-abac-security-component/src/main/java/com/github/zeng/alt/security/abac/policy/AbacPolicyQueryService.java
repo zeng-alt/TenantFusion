@@ -12,8 +12,6 @@ import io.vavr.control.Either;
 @FunctionalInterface
 public interface AbacPolicyQueryService {
     String PATH = "/internal/abac/policies";
-    String CLIENT_HEADER = "X-Abac-Client";
-    String KEY_HEADER = "X-Abac-Service-Key";
     String TENANT_HEADER = "X-Tenant-Id";
 
     Either<AbacFailure, AbacPolicySnapshotDto> get(AbacPolicyQuery query);

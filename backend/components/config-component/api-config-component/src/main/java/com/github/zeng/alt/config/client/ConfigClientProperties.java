@@ -16,6 +16,9 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "config.client")
 public class ConfigClientProperties {
     private boolean enabled = true;
+    /** 目标应用名，与配置服务的 spring.application.name 一致。 */
+    @NotBlank
+    private String serviceId = "admin-application";
     @NotBlank
     @Pattern(regexp = "https?://.+")
     private String serverAddr = "http://localhost:8085";

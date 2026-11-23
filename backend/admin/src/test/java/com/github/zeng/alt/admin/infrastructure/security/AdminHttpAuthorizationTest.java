@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.admin.interfaces.rest.LoginLogController;
@@ -11,6 +12,7 @@ import com.github.zeng.alt.security.abac.AbacFailure;
 import com.github.zeng.alt.security.abac.AbacTemplate;
 import com.github.zeng.alt.security.abac.server.config.AbacServerAutoConfiguration;
 import com.github.zeng.alt.security.abac.server.spi.AbacPolicyRepository;
+import com.github.zeng.alt.feign.security.ServiceCallAuthorizationManager;
 import com.github.zeng.alt.security.api.AuthorizationConstraint;
 import com.github.zeng.alt.security.api.AuthorizationManagerProvider;
 import com.github.zeng.alt.security.api.HttpResource;
@@ -26,8 +28,6 @@ import com.github.zeng.alt.security.rbac.serve.manager.AdminAuthorizationManager
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import com.github.zeng.alt.security.rbac.serve.router.RouteTemplateManager;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
-import com.github.zeng.alt.tenant.local.TenantServiceAuthorizationManager;
-import com.github.zeng.alt.security.abac.server.security.AbacServiceAuthorizationManager;
 import io.vavr.control.Either;
 import io.vavr.control.Option;
 import org.junit.jupiter.api.AfterEach;
@@ -211,22 +211,31 @@ class AdminHttpAuthorizationTest {
 
     @Test
     void policyServiceIdentityPassesAdminConstraintWithoutBecomingAnAdminUser() {
-        runner(user("1")).withConfiguration(AutoConfigurations.of(AbacServerAutoConfiguration.class))
+        runner(user("1")).withConfiguration(AutoConfigurations.of(AbacServerAutoConfiguration.class, com.github.zeng.alt.feign.security.ServiceCallSecurityAutoConfiguration.class))
                 .withBean(AbacPolicyRepository.class, () -> query -> Either.right(List.of()))
+                .withBean(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class, this::credentials)
                 .withPropertyValues("security.abac.server.enabled=true",
-                        "security.abac.server.clients.workflow.key=test-key",
-                        "security.abac.server.clients.workflow.tenants[0]=t001")
+                        "spring.application.name=admin")
                 .run(context -> {
                     mvc(context).perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "read")
-                                    .header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key")
+                                    .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE")
                                     .header("X-Tenant-Id", "t001"))
                             .andExpect(status().isOk());
                     verifyNoInteractions(context.getBean(UserRepository.class), context.getBean(AbacTemplate.class));
                     mvc(context).perform(get("/v1/log/oper/list")
-                                    .header("X-Abac-Client", "workflow").header("X-Abac-Service-Key", "test-key")
+                                    .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE")
                                     .header("X-Tenant-Id", "t001"))
-                            .andExpect(status().isUnauthorized());
+                            .andExpect(status().isForbidden());
                 });
+    }
+
+    private com.github.zeng.alt.feign.api.ServiceCredentialTemplate credentials() {
+        final var registry = org.mockito.Mockito.mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
+        final var account = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of("abac:read"), java.util.Map.of("tenants", java.util.Set.of("t001")));
+        org.mockito.Mockito.when(registry.getDetail(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(call -> io.vavr.control.Either.right(io.vavr.control.Option.of(
+                        "workflow".equals(call.getArgument(0)) ? account : null)));
+        return registry;
     }
 
     private WebApplicationContextRunner runner(SecurityUser user) {
@@ -346,12 +355,11 @@ class AdminHttpAuthorizationTest {
         AdminAbacAuthorizationConstraint constraint(
                 AdminAbacService service,
                 WhiteListTemplate whiteList,
-                ObjectProvider<TenantServiceAuthorizationManager> tenantServices,
-                ObjectProvider<AbacServiceAuthorizationManager> abacServices
+                ObjectProvider<ServiceCallAuthorizationManager> services
         ) {
             final var routes = mock(RouteTemplateManager.class);
             when(routes.match(anyString(), anyString())).thenAnswer(invocation -> invocation.getArgument(1));
-            return new AdminAbacAuthorizationConstraint(service, routes, whiteList, tenantServices, abacServices);
+            return new AdminAbacAuthorizationConstraint(service, routes, whiteList, services);
         }
     }
 }

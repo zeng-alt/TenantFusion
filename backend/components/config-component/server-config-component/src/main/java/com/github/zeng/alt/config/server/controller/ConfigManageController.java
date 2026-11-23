@@ -1,12 +1,14 @@
 package com.github.zeng.alt.config.server.controller;
 
 import com.github.zeng.alt.api.rest.RestResponse;
-import com.github.zeng.alt.config.storage.model.ConfigAppDto;
-import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
 import com.github.zeng.alt.config.server.model.ConfigAppCmd;
 import com.github.zeng.alt.config.server.model.ConfigCreateCmd;
 import com.github.zeng.alt.config.server.model.ConfigUpdateCmd;
 import com.github.zeng.alt.config.server.service.ConfigManageService;
+import com.github.zeng.alt.config.storage.model.ConfigAppDto;
+import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
+import com.github.zeng.alt.feign.api.ServiceCall;
+import com.github.zeng.alt.feign.api.ServiceCallMode;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@ServiceCall(mode = ServiceCallMode.USER, scope = "config:manage")
 @RestController
 @RequestMapping("/api/config/admin")
 @RequiredArgsConstructor

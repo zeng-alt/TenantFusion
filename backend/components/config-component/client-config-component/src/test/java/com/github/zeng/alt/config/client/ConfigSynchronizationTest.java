@@ -1,26 +1,27 @@
 package com.github.zeng.alt.config.client;
 
-import tools.jackson.databind.json.JsonMapper;
 import com.github.zeng.alt.config.ConfigException;
 import com.github.zeng.alt.config.ConfigSourceTemplate;
 import com.github.zeng.alt.config.model.ConfigItemDTO;
+import feign.Request;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
  * 远程协议、旧缓存校准和失败后重试测试。
@@ -35,22 +36,25 @@ class ConfigSynchronizationTest {
     @Test
     void readsTypedSnapshotsAndRejectsBusinessFailureResponses() {
         final var properties = properties();
-        final var fetch = new RestTemplate();
-        final var server = MockRestServiceServer.bindTo(fetch).build();
-        final var remote = new ConfigRemoteTemplate(properties, new JsonMapper(), fetch, new RestTemplate());
-        final String uri = "http://localhost:8085/api/config/fetch?appCode=shop&listenTimeoutMs=30000";
-        server.expect(requestTo(uri)).andRespond(withSuccess(
-            """
-                    {"status":200,"data":[{"configId":"4000000000","dataId":"enabled","group":"payment",
-                    "content":"true","format":"text","version":3,"appCode":"shop"}]}
-                    """,
-            MediaType.APPLICATION_JSON
-        ));
-        server.expect(requestTo(uri)).andRespond(withSuccess("{\"status\":600,\"data\":[]}", MediaType.APPLICATION_JSON));
-
+        final var client = mock(ConfigFeignClient.class);
+        when(client.fetch(eq("shop"), any())).thenReturn("""
+                {"status":200,"data":[{"configId":"4000000000","dataId":"enabled","group":"payment",
+                "content":"true","format":"text","version":3,"appCode":"shop"}]}
+                """).thenReturn("{\"status\":600,\"data\":[]}");
+        final var beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("client", client);
+        final var remote = new ConfigRemoteTemplate(
+            properties, new JsonMapper(), beans.getBeanProvider(ConfigFeignClient.class)
+        );
         assertThat(remote.getAll().getFirst().getConfigId()).isEqualTo(4000000000L);
         assertThatThrownBy(remote::getAll).isInstanceOf(ConfigException.class);
-        server.verify();
+        remote.awaitChanges();
+        final var timeout = ArgumentCaptor.forClass(Request.Options.class);
+        verify(client, times(2)).fetch(eq("shop"), timeout.capture());
+        assertThat(timeout.getAllValues()).extracting(Request.Options::readTimeoutMillis).containsExactly(5000, 5000);
+        assertThat(timeout.getAllValues()).extracting(Request.Options::connectTimeoutMillis).containsOnly(3000);
+        verify(client).listen(eq("shop"), eq(30000L), timeout.capture());
+        assertThat(timeout.getValue().readTimeoutMillis()).isEqualTo(35000);
     }
 
     @Test

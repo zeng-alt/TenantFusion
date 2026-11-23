@@ -1,0 +1,2 @@
+com.github.zeng.alt.feign.client.ServiceCallClientAutoConfiguration
+com.github.zeng.alt.feign.security.ServiceCallSecurityAutoConfiguration

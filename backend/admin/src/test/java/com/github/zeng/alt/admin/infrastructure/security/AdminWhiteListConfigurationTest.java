@@ -9,6 +9,7 @@ import io.vavr.control.Try;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -50,7 +51,7 @@ class AdminWhiteListConfigurationTest {
     }
 
     @Test
-    void developmentKeepsExactlyItsExistingEightPublicPaths() {
+    void developmentPropertyRulesKeepExactlyTheExistingEightPublicPaths() {
         runner("dev").run(context -> assertThat(context.getBean(WhiteListService.class).getPermitAll())
                 .containsExactlyInAnyOrder(new WhiteListRule("/h2-console/**"), new WhiteListRule("/v1/test/**"),
                         new WhiteListRule("/v1/camunda-identity/**"), new WhiteListRule("/v1/auth/captcha"),
@@ -59,7 +60,7 @@ class AdminWhiteListConfigurationTest {
     }
 
     @Test
-    void productionKeepsOnlyCaptchaPublic() {
+    void productionPropertyRulesKeepOnlyCaptchaPublic() {
         runner("prod").run(context -> {
             assertThat(context.getBean(WhiteListService.class).getPermitAll())
                     .containsExactly(new WhiteListRule("/v1/auth/captcha"));
@@ -67,6 +68,21 @@ class AdminWhiteListConfigurationTest {
             Stream.of("/v1/test/example", "/v3/api-docs/swagger-config", "/v1/camunda-identity/users/admin")
                     .forEach(path -> assertThat(template.resolve(new MockHttpServletRequest("GET", path)))
                             .isEqualTo(WhiteListAccess.PROTECTED));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dev", "prod"})
+    void keepsConfigurationReadsListeningAndManagementProtectedInBothProfiles(String profile) {
+        runner(profile).run(context -> {
+            assertThat(context).hasNotFailed();
+            final var whiteList = context.getBean(WhiteListTemplate.class);
+            Stream.of(new WhiteListRule("GET", "/api/config/fetch"),
+                    new WhiteListRule("GET", "/api/config/fetch/enabled"),
+                    new WhiteListRule("POST", "/api/config/listener"),
+                    new WhiteListRule("GET", "/api/config/admin/app"))
+                    .forEach(rule -> assertThat(whiteList.resolve(new MockHttpServletRequest(
+                            rule.method(), rule.path()))).isEqualTo(WhiteListAccess.PROTECTED));
         });
     }
 

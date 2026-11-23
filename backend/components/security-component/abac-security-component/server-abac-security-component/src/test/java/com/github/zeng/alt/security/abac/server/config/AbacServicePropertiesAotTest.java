@@ -28,15 +28,15 @@ class AbacServicePropertiesAotTest {
                     new ClassNameGenerator(ClassName.get(Application.class)), new InMemoryGeneratedFiles());
             new ApplicationContextAotGenerator().processAheadOfTime(context, generation);
             assertThat(RuntimeHintsPredicates.reflection()
-                    .onMethod(AbacServiceClientProperties.class.getMethod("setKey", String.class))
+                    .onMethod(com.github.zeng.alt.feign.api.ServiceCallProperties.class.getMethod("setCredential", String.class))
                     .test(generation.getRuntimeHints())).isTrue();
             assertThat(RuntimeHintsPredicates.reflection()
-                    .onMethod(AbacServiceClientProperties.class.getMethod("setTenants", java.util.Set.class))
+                    .onMethod(com.github.zeng.alt.feign.api.ServiceCallProperties.class.getMethod("setTicketTtl", java.time.Duration.class))
                     .test(generation.getRuntimeHints())).isTrue();
         }
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(AbacServerProperties.class)
+    @EnableConfigurationProperties(com.github.zeng.alt.feign.api.ServiceCallProperties.class)
     static class Application { }
 }

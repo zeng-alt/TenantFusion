@@ -70,6 +70,43 @@ class WebSecurityAutoConfigurationTest {
     }
 
     @Test
+    void supplementalIdentityProviderPreservesAuthenticatedUserFallback() {
+        runner.withBean("serviceProvider", AuthorizationManagerProvider.class, () -> supplementalProvider())
+                .run(context -> assertThat(authorizationManager(context).authorize(
+                        () -> new TestingAuthenticationToken("user", "unused", "ROLE_USER"), request("/secured")
+                ).isGranted()).isTrue());
+    }
+
+    @Test
+    void supplementalIdentityProviderDoesNotBypassHostUserAuthorization() {
+        runner.withBean("serviceProvider", AuthorizationManagerProvider.class, () -> supplementalProvider())
+                .withBean("rbacProvider", AuthorizationManagerProvider.class,
+                        () -> new AuthorizationManagerProvider<RequestAuthorizationContext>() {
+                            @Override
+                            public AuthorizationManager<RequestAuthorizationContext> get() {
+                                return (authentication, context) -> new AuthorizationDecision(false);
+                            }
+                        })
+                .run(context -> assertThat(authorizationManager(context).authorize(
+                        () -> new TestingAuthenticationToken("user", "unused", "ROLE_USER"), request("/secured")
+                ).isGranted()).isFalse());
+    }
+
+    private AuthorizationManagerProvider<RequestAuthorizationContext> supplementalProvider() {
+        return new AuthorizationManagerProvider<>() {
+            @Override
+            public AuthorizationManager<RequestAuthorizationContext> get() {
+                return (authentication, context) -> new AuthorizationDecision(false);
+            }
+
+            @Override
+            public boolean supplemental() {
+                return true;
+            }
+        };
+    }
+
+    @Test
     void constraintsVetoWhitelistInOrderAndShortCircuit() {
         runner.withUserConfiguration(OrderedConstraints.class).run(context -> {
             assertThat(authorizationManager(context).authorize(() -> null, request("/public")).isGranted()).isFalse();

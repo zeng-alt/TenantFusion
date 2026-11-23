@@ -6,6 +6,7 @@ plugins {
 description = "ABAC 客户端：策略缓存、远程查询、预解析和变更刷新"
 
 dependencies {
+    api(project(":backend:components:feign-component"))
     api(project(":backend:components:security-component:abac-security-component:core-abac-security-component"))
     implementation(project(":backend:components:event-component:api-event-component"))
     implementation("org.springframework.boot:spring-boot-autoconfigure")

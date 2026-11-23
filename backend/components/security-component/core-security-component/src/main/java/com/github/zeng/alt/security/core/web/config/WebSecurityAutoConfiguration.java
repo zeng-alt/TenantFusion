@@ -43,7 +43,6 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
-import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -159,10 +158,9 @@ public class WebSecurityAutoConfiguration {
 			WhiteListTemplate whiteList
 	) {
 		List<AuthorizationManager<RequestAuthorizationContext>> list = new ArrayList<>();
-		List<AuthorizationManager<RequestAuthorizationContext>> managers = authorizationManagerProviders.orderedStream()
-				.map(AuthorizationManagerProvider::get).toList();
-		list.addAll(managers);
-		if (CollectionUtils.isEmpty(managers)) {
+		final var providers = authorizationManagerProviders.orderedStream().toList();
+		list.addAll(providers.stream().map(AuthorizationManagerProvider::get).toList());
+		if (providers.stream().allMatch(AuthorizationManagerProvider::supplemental)) {
 			list.add(AuthenticatedAuthorizationManager.authenticated());
 		}
 		return new WhiteListAuthorizationManager(whiteList, new CompositeAuthorizationManager(list));

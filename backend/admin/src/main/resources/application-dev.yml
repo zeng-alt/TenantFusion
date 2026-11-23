@@ -103,9 +103,6 @@ alt:
       password:
       driver-class-name: org.h2.Driver
       table: main_tenant
-      # 服务间调用密钥：workflow 经 X-Tenant-Service-Key 调元数据端点，仅放行该端点。
-      # dev 固定值联调，生产必须换（见 prod 的 TENANT_STORE_SERVICE_KEY）。
-      service-key: ${TENANT_STORE_SERVICE_KEY:dev-tenant-sync-key}
 
 security:
   jwt-auth:
@@ -207,3 +204,8 @@ oss:
 
   thumbnail:
     enabled: true
+
+# 本服务凭据由平台登记后注入，服务名自动使用 spring.application.name。
+feign:
+  service:
+    credential: ${SERVICE_CREDENTIAL:}

@@ -40,14 +40,6 @@ public class TenantStoreProperties {
      */
     private String path = "/v1/tenants";
 
-    /**
-     * 服务间调用密钥（M2M）：workflow 这类无用户上下文的调用方
-     * 经 {@code X-Tenant-Service-Key} 头携带，admin 侧仅放行元数据端点。
-     * 为空时不启用该通道（只剩用户 JWT 一种方式）。
-     * 生产必须经环境变量注入，dev 可用固定值联调。
-     */
-    private String serviceKey;
-
     private Integer maximumPoolSize = 5;
 
     private Integer minimumIdle = 0;

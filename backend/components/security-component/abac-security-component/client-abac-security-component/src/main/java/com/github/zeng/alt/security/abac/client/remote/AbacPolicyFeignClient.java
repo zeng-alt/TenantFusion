@@ -1,5 +1,7 @@
 package com.github.zeng.alt.security.abac.client.remote;
 
+import com.github.zeng.alt.feign.api.ServiceCall;
+import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQueryService;
 import com.github.zeng.alt.security.abac.policy.AbacPolicySnapshotDto;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */
+@ServiceCall(mode = ServiceCallMode.SERVICE)
 @FeignClient(name = "${security.abac.client.service-id:admin-application}", contextId = "abacPolicies",
         configuration = AbacFeignConfiguration.class)
 public interface AbacPolicyFeignClient {
