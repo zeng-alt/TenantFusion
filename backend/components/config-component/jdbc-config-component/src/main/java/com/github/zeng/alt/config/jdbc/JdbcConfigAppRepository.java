@@ -24,8 +24,8 @@ final class JdbcConfigAppRepository {
                         (app_code, app_name, description, status, created_by, created_date,
                          last_modified_by, last_modified_date)
                     VALUES (:appCode, :appName, :description, COALESCE(:status, 1), :createdBy,
-                            COALESCE(:createdDate, CURRENT_TIMESTAMP), :lastModifiedBy,
-                            COALESCE(:lastModifiedDate, CURRENT_TIMESTAMP))
+                            CURRENT_TIMESTAMP, :lastModifiedBy,
+                            CURRENT_TIMESTAMP)
                     """,
             app,
             "app_id"

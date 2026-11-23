@@ -57,7 +57,7 @@ public class ConfigStartupInitializer implements SmartLifecycle {
     }
 
     private void poll() {
-        // 本地发布由事务提交事件立即通知；定时校准覆盖同数据库其他实例的发布。
+        // 本地变更由事务提交事件立即通知；定时校准覆盖同数据库其他实例的修改。
         if (localSources.getIfAvailable() == null) {
             Try.run(remote::awaitChanges).onFailure(this::logFailure);
         }

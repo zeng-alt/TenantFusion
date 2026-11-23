@@ -6,13 +6,9 @@ import com.github.zeng.alt.config.jpa.JpaConfigStorageTemplate;
 import com.github.zeng.alt.config.server.config.ServerConfigAutoConfiguration;
 import com.github.zeng.alt.config.server.model.ConfigAppCmd;
 import com.github.zeng.alt.config.server.model.ConfigCreateCmd;
-import com.github.zeng.alt.config.server.model.ConfigPublishCmd;
-import com.github.zeng.alt.config.server.model.ConfigRollbackCmd;
 import com.github.zeng.alt.config.server.service.ConfigManageService;
-import com.github.zeng.alt.config.server.service.ConfigPublishService;
 import com.github.zeng.alt.config.storage.ConfigStorageTemplate;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
-import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -46,20 +42,14 @@ class ConfigStorageCompatibilityTest {
                 context.getBean(PlatformTransactionManager.class)
             );
             final var manage = context.getBean(ConfigManageService.class);
-            final var publish = context.getBean(ConfigPublishService.class);
             final Long appId = manage.createApp(new ConfigAppCmd("shop", "Shop", null)).get().appId();
             final Long id = manage.create(new ConfigCreateCmd("shop", "enabled", "payment", "true", "text", null))
                     .get().configId();
-            publish.publish(new ConfigPublishCmd("shop", List.of(id), "JPA publication")).get();
             assertThat(jdbc.getApp(appId)).isEqualTo(jpa.getApp(appId));
             assertThat(jdbc.getConfig(id)).isEqualTo(jpa.getConfig(id));
             final ConfigEntryDto saved = jdbc.execute(() -> jdbc.updateConfig(jdbc.getConfig(id).get().toBuilder()
-                    .content("false").status("draft").build()));
+                    .content("false").status("active").build()));
             assertThat(jpa.getConfig(id).get()).isEqualTo(saved);
-            publish.publish(new ConfigPublishCmd("shop", List.of(id), "publication after JDBC update")).get();
-            assertThat(jdbc.getLatestRelease(appId).get().snapshot()).contains("false");
-            publish.rollback(new ConfigRollbackCmd("shop")).get();
-            assertThat(jdbc.getLatestRelease(appId).get().snapshot()).contains("true");
         });
     }
 

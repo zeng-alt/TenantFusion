@@ -79,6 +79,12 @@ public class ConfigClientAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    public static ConfigValueBeanPostProcessor configValueBeanPostProcessor(ConfigurableListableBeanFactory beans) {
+        return new ConfigValueBeanPostProcessor(beans);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public static ConfigPropertiesBeanPostProcessor configPropertiesBeanPostProcessor(
         ConfigurableListableBeanFactory beans
     ) {

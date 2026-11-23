@@ -32,9 +32,9 @@ final class JdbcConfigEntryRepository {
                     VALUES (:appId, :dataId, COALESCE(:group, 'DEFAULT_GROUP'), :content,
                             COALESCE(:format, 'properties'), :description, COALESCE(CAST(:displayName AS VARCHAR(128)), :dataId),
                             COALESCE(:valueType, 'STRING'), :categoryId, COALESCE(:version, 0),
-                            COALESCE(:status, 'draft'), :createdBy,
-                            COALESCE(:createdDate, CURRENT_TIMESTAMP), :lastModifiedBy,
-                            COALESCE(:lastModifiedDate, CURRENT_TIMESTAMP))
+                            COALESCE(:status, 'active'), :createdBy,
+                            CURRENT_TIMESTAMP, :lastModifiedBy,
+                            CURRENT_TIMESTAMP)
                     """,
             config,
             "config_id"

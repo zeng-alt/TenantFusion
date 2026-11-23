@@ -69,10 +69,10 @@ public class ConfigRefreshScope extends GenericScope implements ApplicationListe
                 field -> {
                     final ConfigValue value = field.getAnnotation(ConfigValue.class);
                     if (value != null) {
-                        dependencies.add(new ConfigChangedKey(
-                            value.value(),
+                        ConfigValueHelper.getKeys(value.value()).forEach(key -> dependencies.add(new ConfigChangedKey(
+                            key,
                             StringUtils.hasText(value.group()) ? value.group() : binding.group()
-                        ));
+                        )));
                     }
                 }
             );

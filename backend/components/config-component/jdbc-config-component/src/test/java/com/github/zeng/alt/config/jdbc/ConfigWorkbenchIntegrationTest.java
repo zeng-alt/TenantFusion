@@ -7,12 +7,9 @@ import com.github.zeng.alt.config.server.config.ServerConfigAutoConfiguration;
 import com.github.zeng.alt.config.server.model.ConfigAppCmd;
 import com.github.zeng.alt.config.server.model.ConfigCreateCmd;
 import com.github.zeng.alt.config.server.model.ConfigPageQuery;
-import com.github.zeng.alt.config.server.model.ConfigPublishCmd;
 import com.github.zeng.alt.config.server.model.ConfigUpdateCmd;
 import com.github.zeng.alt.config.server.service.ConfigManageService;
-import com.github.zeng.alt.config.server.service.ConfigPublishService;
 import com.github.zeng.alt.config.server.service.ConfigQueryService;
-import com.github.zeng.alt.config.storage.ConfigStorageTemplate;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +23,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import com.github.zeng.alt.config.annotation.ConfigValue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -42,34 +40,69 @@ class ConfigWorkbenchIntegrationTest {
     Path directory;
 
     @Test
-    void savesUpdatesAndDeletesImmediatelyWithoutCreatingReleaseRecords() {
+    void upgradesLegacyInstallationToDirectSavesWithoutLosingConfiguration() {
+        final var source = new DriverManagerDataSource(
+            "jdbc:h2:mem:direct_save_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""
+        );
+        new ResourceDatabasePopulator(new ClassPathResource("db/config/install-platform-v1.sql")).execute(source);
+        final var jdbc = JdbcClient.create(source);
+        jdbc.sql("INSERT INTO sys_config_app (app_id, app_code) VALUES (1, 'legacy')").update();
+        jdbc.sql("""
+                INSERT INTO sys_config_info (app_id, data_id, content, status, created_by)
+                VALUES (1, 'enabled', 'true', 'draft', 'creator'),
+                       (1, 'obsolete', 'false', 'deleted', 'creator')
+                """).update();
+        new ResourceDatabasePopulator(
+            new ClassPathResource("db/config/upgrade-workbench.sql"),
+            new ClassPathResource("db/config/upgrade-categories.sql"),
+            new ClassPathResource("db/config/upgrade-direct-config.sql")
+        ).execute(source);
+        assertThat(jdbc.sql("SELECT status FROM sys_config_info WHERE data_id = 'enabled'")
+                .query(String.class).single()).isEqualTo("active");
+        assertThat(jdbc.sql("SELECT status FROM sys_config_info WHERE data_id = 'obsolete'")
+                .query(String.class).single()).isEqualTo("deleted");
+        assertThat(jdbc.sql("SELECT content FROM sys_config_info WHERE data_id = 'enabled'")
+                .query(String.class).single()).isEqualTo("true");
+        assertThat(jdbc.sql("SELECT created_by FROM sys_config_info WHERE data_id = 'enabled'")
+                .query(String.class).single()).isEqualTo("creator");
+        assertThat(jdbc.sql("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_NAME IN ('SYS_CONFIG_HISTORY', 'SYS_CONFIG_RELEASE')
+                """).query(Integer.class).single()).isZero();
+        jdbc.sql("INSERT INTO sys_config_info (app_id, data_id, content) VALUES (1, 'new', 'value')").update();
+        assertThat(jdbc.sql("SELECT status FROM sys_config_info WHERE data_id = 'new'")
+                .query(String.class).single()).isEqualTo("active");
+    }
+
+    @Test
+    void savesUpdatesAndDeletesImmediately() {
         final var remote = mock(ConfigRemoteTemplate.class);
         runner().withConfiguration(AutoConfigurations.of(ConfigClientAutoConfiguration.class))
                 .withBean(ConfigRemoteTemplate.class, () -> remote)
+                .withBean(ParameterConsumer.class)
                 .withPropertyValues("config.client.app-code=admin", "config.client.cache-dir=" + directory)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     final var manage = context.getBean(ConfigManageService.class);
-                    final var publish = context.getBean(ConfigPublishService.class);
-                    final var storage = context.getBean(ConfigStorageTemplate.class);
                     final var queries = context.getBean(ConfigQueryService.class);
                     final var config = context.getBean(ConfigTemplate.class);
-                    final Long appId = manage.createApp(new ConfigAppCmd("admin", "内部配置", null)).get().appId();
+                    final var consumer = context.getBean(ParameterConsumer.class);
+                    manage.createApp(new ConfigAppCmd("admin", "内部配置", null)).get();
                     final Long id = manage.create(new ConfigCreateCmd(
                         "admin", "export.limit", null, "1000", "text", null, "导出上限", "INTEGER"
                     )).get().configId();
                     assertThat(config.opsForValue().getString("export.limit").get()).isEqualTo("1000");
+                    assertThat(consumer.customLimit).isEqualTo(1000);
                     manage.update(id, new ConfigUpdateCmd("2000", null, "forged")).get();
                     assertThat(config.opsForValue().getString("export.limit").get()).isEqualTo("2000");
+                    assertThat(consumer.customLimit).isEqualTo(2000);
                     assertThat(queries.page(new ConfigPageQuery("admin", null, "导出", 1, 10, null))
                             .get().records()).singleElement()
                             .satisfies(row -> assertThat(row.config().content()).isEqualTo("2000"));
                     manage.delete(id).get();
                     assertThat(config.opsForValue().getString("export.limit").isEmpty()).isTrue();
+                    assertThat(consumer.customLimit).isZero();
                     assertThat(queries.page(new ConfigPageQuery("admin", null, null, 1, 10, null)).get().total()).isZero();
-                    assertThat(storage.listRecentReleases(appId, 10)).isEmpty();
-                    assertThat(publish.publish(new ConfigPublishCmd("admin", List.of(id), null)).isLeft()).isTrue();
-                    assertThat(storage.listHistories(id)).extracting(item -> item.operator()).containsOnly("system");
                     verifyNoInteractions(remote);
                 });
     }
@@ -106,6 +139,7 @@ class ConfigWorkbenchIntegrationTest {
             final var jdbc = JdbcClient.create(source);
             jdbc.sql("ALTER TABLE sys_config_info DROP COLUMN display_name").update();
             jdbc.sql("ALTER TABLE sys_config_info DROP COLUMN value_type").update();
+            jdbc.sql("CREATE TABLE sys_config_release (id BIGINT)").update();
             List.of("app", "info", "release", "client_instance").forEach(table ->
                     jdbc.sql("ALTER TABLE sys_config_" + table + " ADD COLUMN tenant_id VARCHAR(255)").update());
             jdbc.sql("INSERT INTO sys_config_app (app_id, app_code, tenant_id) VALUES (1, 'legacy', 'master')").update();
@@ -129,12 +163,23 @@ class ConfigWorkbenchIntegrationTest {
         return new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(
             DataSourceTransactionManagerAutoConfiguration.class, JdbcConfigAutoConfiguration.class,
             ServerConfigAutoConfiguration.class
-        )).withPropertyValues("config.server.immediate=true").withBean(DataSource.class, () -> {
+        )).withBean(DataSource.class, () -> {
             final var source = new DriverManagerDataSource(
                 "jdbc:h2:mem:workbench_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""
             );
             new ResourceDatabasePopulator(new ClassPathResource("db/config/schema.sql")).execute(source);
             return source;
         });
+    }
+
+    /**
+     * 数据库变更后直接刷新的普通业务单例。
+     *
+     * @author zeng-alt
+     * @since 0.0.1-SNAPSHOT
+     */
+    static class ParameterConsumer {
+        @ConfigValue(value = "export.limit", defaultValue = "0")
+        private int customLimit;
     }
 }

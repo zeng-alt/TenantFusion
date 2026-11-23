@@ -4,8 +4,6 @@ import com.github.zeng.alt.config.storage.ConfigStorageTemplate;
 import com.github.zeng.alt.config.storage.model.ConfigAppDto;
 import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
-import com.github.zeng.alt.config.storage.model.ConfigHistoryDto;
-import com.github.zeng.alt.config.storage.model.ConfigReleaseDto;
 import io.vavr.control.Option;
 import java.util.List;
 import java.util.function.Supplier;
@@ -23,8 +21,6 @@ import org.springframework.transaction.support.TransactionOperations;
 public class JdbcConfigStorageTemplate implements ConfigStorageTemplate {
     private final JdbcConfigAppRepository apps;
     private final JdbcConfigEntryRepository configs;
-    private final JdbcConfigHistoryRepository histories;
-    private final JdbcConfigReleaseRepository releases;
     private final TransactionOperations transactions;
     private final JdbcConfigCategoryRepository categories;
 
@@ -98,35 +94,5 @@ public class JdbcConfigStorageTemplate implements ConfigStorageTemplate {
     @Override
     public Option<ConfigEntryDto> deleteConfig(Long configId) {
         return configs.delete(configId);
-    }
-
-    @Override
-    public ConfigHistoryDto createHistory(ConfigHistoryDto history) {
-        return histories.create(history);
-    }
-
-    @Override
-    public List<ConfigHistoryDto> listHistories(Long configId) {
-        return histories.list(configId);
-    }
-
-    @Override
-    public ConfigReleaseDto createRelease(ConfigReleaseDto release) {
-        return releases.create(release);
-    }
-
-    @Override
-    public ConfigReleaseDto updateRelease(ConfigReleaseDto release) {
-        return releases.update(release);
-    }
-
-    @Override
-    public Option<ConfigReleaseDto> getLatestRelease(Long appId) {
-        return releases.getLatest(appId);
-    }
-
-    @Override
-    public List<ConfigReleaseDto> listRecentReleases(Long appId, int limit) {
-        return releases.listRecent(appId, limit);
     }
 }

@@ -69,7 +69,5 @@ security:
     administrator-all: true
 
 config:
-  server:
-    immediate: true
   client:
     app-code: admin

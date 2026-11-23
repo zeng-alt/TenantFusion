@@ -47,8 +47,9 @@ class ConfigCategoryIntegrationTest {
             manage.createApp(new ConfigAppCmd("admin", "内部配置", null)).get();
             final var payment = categories.create(new ConfigCategoryCmd("admin", null, "支付配置", 0)).get();
             final var wechat = categories.create(new ConfigCategoryCmd("admin", payment.categoryId(), "微信支付", 0)).get();
-            manage.create(new ConfigCreateCmd("admin", "merchant-id", null, "merchant", "text", null,
-                    "商户号", "STRING", wechat.categoryId())).get();
+            final Long configId = manage.create(new ConfigCreateCmd(
+                "admin", "merchant-id", null, "merchant", "text", null, "商户号", "STRING", wechat.categoryId()
+            )).get().configId();
             assertThat(categories.update(payment.categoryId(),
                     new ConfigCategoryCmd("admin", wechat.categoryId(), "循环父级", 0)).isLeft()).isTrue();
             assertThat(queries.page(new ConfigPageQuery("admin", null, null, 1, 20, payment.categoryId()))
@@ -62,6 +63,9 @@ class ConfigCategoryIntegrationTest {
             final var empty = categories.create(new ConfigCategoryCmd("admin", null, "空分类", 0)).get();
             assertThat(categories.delete(empty.categoryId()).isRight()).isTrue();
             assertThat(categories.list("admin").get()).hasSize(2);
+            manage.delete(configId).get();
+            assertThat(categories.delete(wechat.categoryId()).isRight()).isTrue();
+            assertThat(categories.delete(payment.categoryId()).isRight()).isTrue();
         });
     }
 }

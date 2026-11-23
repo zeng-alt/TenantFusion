@@ -22,8 +22,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ConfigCategoryServiceImpl implements ConfigCategoryService {
     private final ConfigStorageTemplate storage;
-    private final ConfigPublishService publish;
-    private final ConfigOperatorResolver operator;
 
     @Override
     public Either<String, List<ConfigCategoryDto>> list(String appCode) {
@@ -35,7 +33,7 @@ public class ConfigCategoryServiceImpl implements ConfigCategoryService {
     public Either<String, ConfigCategoryDto> create(ConfigCategoryCmd command) {
         return storage.execute(() -> storage.getApp(command.appCode()).toEither("内部配置空间不存在")
                 .flatMap(app -> save(ConfigCategoryDto.builder().appId(app.appId())
-                        .group("category-" + UUID.randomUUID()).createdBy(operator.getOperator()).build(), command)));
+                        .group("category-" + UUID.randomUUID()).build(), command)));
     }
 
     @Override
@@ -61,8 +59,7 @@ public class ConfigCategoryServiceImpl implements ConfigCategoryService {
             return Either.left("同一父分类下已存在同名分类");
         }
         return Either.right(storage.saveCategory(category.toBuilder().parentId(command.parentId())
-                .name(command.name().trim()).sortOrder(Option.of(command.sortOrder()).getOrElse(0))
-                .lastModifiedBy(operator.getOperator()).build()));
+                .name(command.name().trim()).sortOrder(Option.of(command.sortOrder()).getOrElse(0)).build()));
     }
 
     @Override
@@ -71,19 +68,12 @@ public class ConfigCategoryServiceImpl implements ConfigCategoryService {
             if (storage.listCategories(category.appId()).stream().anyMatch(item -> categoryId.equals(item.parentId()))) {
                 return Either.left("请先删除或移动子分类");
             }
-            return storage.getApp(category.appId()).toEither("内部配置空间不存在")
-                    .flatMap(app -> publish.getPublishedConfigs(app.appCode())).flatMap(items -> {
-                        final var configs = storage.listConfigs(category.appId()).stream()
-                                .filter(config -> Objects.equals(config.categoryId(), categoryId)).toList();
-                        final var ids = configs.stream().map(config -> config.configId()).collect(Collectors.toSet());
-                        final boolean hasPublished = items.stream().anyMatch(item -> ids.contains(item.getConfigId()));
-                        final boolean hasDraft = configs.stream().anyMatch(config -> !"deleted".equals(config.status()));
-                        if (hasPublished || hasDraft) {
-                            return Either.left("分类仍有参数，请先删除参数或保留该分类");
-                        }
-                        storage.deleteCategory(categoryId);
-                        return Either.right(categoryId);
-                    });
+            if (storage.listConfigs(category.appId()).stream().anyMatch(config ->
+                    Objects.equals(config.categoryId(), categoryId) && !"deleted".equals(config.status()))) {
+                return Either.left("分类仍有参数，请先删除参数或保留该分类");
+            }
+            storage.deleteCategory(categoryId);
+            return Either.right(categoryId);
         }));
     }
 

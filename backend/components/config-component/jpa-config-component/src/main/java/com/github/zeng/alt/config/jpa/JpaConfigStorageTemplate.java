@@ -4,19 +4,14 @@ import com.github.zeng.alt.config.ConfigException;
 import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
 import com.github.zeng.alt.config.server.repository.ConfigCategoryRepository;
 import com.github.zeng.alt.config.server.repository.ConfigAppRepository;
-import com.github.zeng.alt.config.server.repository.ConfigHistoryRepository;
 import com.github.zeng.alt.config.server.repository.ConfigInfoRepository;
-import com.github.zeng.alt.config.server.repository.ConfigReleaseRepository;
 import com.github.zeng.alt.config.storage.ConfigStorageTemplate;
 import com.github.zeng.alt.config.storage.model.ConfigAppDto;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
-import com.github.zeng.alt.config.storage.model.ConfigHistoryDto;
-import com.github.zeng.alt.config.storage.model.ConfigReleaseDto;
 import io.vavr.control.Option;
 import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionOperations;
 import com.github.zeng.alt.config.jpa.mapper.JpaConfigMapper;
 
@@ -30,8 +25,6 @@ import com.github.zeng.alt.config.jpa.mapper.JpaConfigMapper;
 public class JpaConfigStorageTemplate implements ConfigStorageTemplate {
     private final ConfigAppRepository apps;
     private final ConfigInfoRepository configs;
-    private final ConfigHistoryRepository histories;
-    private final ConfigReleaseRepository releases;
     private final JpaConfigMapper mapper;
     private final TransactionOperations transactions;
     private final ConfigCategoryRepository categories;
@@ -118,39 +111,5 @@ public class JpaConfigStorageTemplate implements ConfigStorageTemplate {
             entity.setStatus("deleted");
             return mapper.toDto(configs.saveAndFlush(entity));
         });
-    }
-
-    @Override
-    public ConfigHistoryDto createHistory(ConfigHistoryDto history) {
-        return mapper.toDto(histories.save(mapper.toEntity(history)));
-    }
-
-    @Override
-    public List<ConfigHistoryDto> listHistories(Long configId) {
-        return histories.findByConfigIdOrderByVersionDesc(configId).stream().map(mapper::toDto).toList();
-    }
-
-    @Override
-    public ConfigReleaseDto createRelease(ConfigReleaseDto release) {
-        return mapper.toDto(releases.save(mapper.toEntity(release)));
-    }
-
-    @Override
-    public ConfigReleaseDto updateRelease(ConfigReleaseDto release) {
-        return releases.findById(release.releaseId()).map(entity -> {
-            mapper.merge(release, entity);
-            return mapper.toDto(releases.save(entity));
-        }).getOrElseThrow(() -> new ConfigException("发布记录不存在: " + release.releaseId()));
-    }
-
-    @Override
-    public Option<ConfigReleaseDto> getLatestRelease(Long appId) {
-        return releases.findTopByAppIdOrderByReleaseIdDesc(appId).map(mapper::toDto);
-    }
-
-    @Override
-    public List<ConfigReleaseDto> listRecentReleases(Long appId, int limit) {
-        return releases.findByAppIdOrderByReleaseIdDesc(appId, PageRequest.of(0, limit))
-                .stream().map(mapper::toDto).toList();
     }
 }

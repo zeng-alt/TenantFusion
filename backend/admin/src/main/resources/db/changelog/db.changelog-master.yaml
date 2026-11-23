@@ -37,3 +37,12 @@ databaseChangeLog:
         - sqlFile:
             path: db/config/upgrade-categories.sql
             relativeToChangelogFile: false
+
+  - changeSet:
+      id: platform-config-direct-save-2026-11-23
+      author: zeng-alt
+      context: "!tenant"
+      changes:
+        - sqlFile:
+            path: db/config/upgrade-direct-config.sql
+            relativeToChangelogFile: false

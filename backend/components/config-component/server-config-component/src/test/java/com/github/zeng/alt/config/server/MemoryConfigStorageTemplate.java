@@ -2,12 +2,10 @@ package com.github.zeng.alt.config.server;
 
 import com.github.zeng.alt.config.storage.ConfigStorageTemplate;
 import com.github.zeng.alt.config.storage.model.ConfigAppDto;
+import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
-import com.github.zeng.alt.config.storage.model.ConfigHistoryDto;
-import com.github.zeng.alt.config.storage.model.ConfigReleaseDto;
 import io.vavr.control.Option;
 import io.vavr.control.Try;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,25 +22,44 @@ class MemoryConfigStorageTemplate implements ConfigStorageTemplate {
     private final AtomicLong ids = new AtomicLong();
     private final Map<Long, ConfigAppDto> apps = new ConcurrentHashMap<>();
     private final Map<Long, ConfigEntryDto> configs = new ConcurrentHashMap<>();
-    private final Map<Long, ConfigHistoryDto> histories = new ConcurrentHashMap<>();
-    private final Map<Long, ConfigReleaseDto> releases = new ConcurrentHashMap<>();
+    private final Map<Long, ConfigCategoryDto> categories = new ConcurrentHashMap<>();
 
     @Override
     public synchronized <T> T execute(Supplier<T> action) {
         final Map<Long, ConfigAppDto> previousApps = Map.copyOf(apps);
         final Map<Long, ConfigEntryDto> previousConfigs = Map.copyOf(configs);
-        final Map<Long, ConfigHistoryDto> previousHistories = Map.copyOf(histories);
-        final Map<Long, ConfigReleaseDto> previousReleases = Map.copyOf(releases);
+        final Map<Long, ConfigCategoryDto> previousCategories = Map.copyOf(categories);
         return Try.of(action::get).onFailure(error -> {
             apps.clear();
             apps.putAll(previousApps);
             configs.clear();
             configs.putAll(previousConfigs);
-            histories.clear();
-            histories.putAll(previousHistories);
-            releases.clear();
-            releases.putAll(previousReleases);
+            categories.clear();
+            categories.putAll(previousCategories);
         }).get();
+    }
+
+    @Override
+    public List<ConfigCategoryDto> listCategories(Long appId) {
+        return categories.values().stream().filter(category -> category.appId().equals(appId)).toList();
+    }
+
+    @Override
+    public Option<ConfigCategoryDto> getCategory(Long categoryId) {
+        return Option.of(categories.get(categoryId));
+    }
+
+    @Override
+    public ConfigCategoryDto saveCategory(ConfigCategoryDto category) {
+        final var saved = category.categoryId() == null
+                ? category.toBuilder().categoryId(ids.incrementAndGet()).build() : category;
+        categories.put(saved.categoryId(), saved);
+        return saved;
+    }
+
+    @Override
+    public void deleteCategory(Long categoryId) {
+        categories.remove(categoryId);
     }
 
     @Override
@@ -105,41 +122,5 @@ class MemoryConfigStorageTemplate implements ConfigStorageTemplate {
     @Override
     public Option<ConfigEntryDto> deleteConfig(Long configId) {
         return getConfig(configId).map(config -> updateConfig(config.toBuilder().status("deleted").build()));
-    }
-
-    @Override
-    public ConfigHistoryDto createHistory(ConfigHistoryDto history) {
-        final ConfigHistoryDto saved = history.toBuilder().historyId(ids.incrementAndGet()).build();
-        histories.put(saved.historyId(), saved);
-        return saved;
-    }
-
-    @Override
-    public List<ConfigHistoryDto> listHistories(Long configId) {
-        return histories.values().stream().filter(history -> history.configId().equals(configId)).toList();
-    }
-
-    @Override
-    public ConfigReleaseDto createRelease(ConfigReleaseDto release) {
-        final ConfigReleaseDto saved = release.toBuilder().releaseId(ids.incrementAndGet()).build();
-        releases.put(saved.releaseId(), saved);
-        return saved;
-    }
-
-    @Override
-    public ConfigReleaseDto updateRelease(ConfigReleaseDto release) {
-        releases.put(release.releaseId(), release);
-        return release;
-    }
-
-    @Override
-    public Option<ConfigReleaseDto> getLatestRelease(Long appId) {
-        return Option.ofOptional(listRecentReleases(appId, 1).stream().findFirst());
-    }
-
-    @Override
-    public List<ConfigReleaseDto> listRecentReleases(Long appId, int limit) {
-        return releases.values().stream().filter(release -> release.appId().equals(appId))
-                .sorted(Comparator.comparing(ConfigReleaseDto::releaseId).reversed()).limit(limit).toList();
     }
 }

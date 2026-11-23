@@ -3,9 +3,7 @@ package com.github.zeng.alt.config.jpa.aot;
 import com.github.zeng.alt.config.server.entity.ConfigAppEntity;
 import com.github.zeng.alt.config.server.entity.ConfigCategoryEntity;
 import com.github.zeng.alt.config.server.entity.ConfigClientInstanceEntity;
-import com.github.zeng.alt.config.server.entity.ConfigHistoryEntity;
 import com.github.zeng.alt.config.server.entity.ConfigInfoEntity;
-import com.github.zeng.alt.config.server.entity.ConfigReleaseEntity;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
@@ -25,8 +23,6 @@ public class JpaConfigRuntimeHints implements RuntimeHintsRegistrar {
             ConfigAppEntity.class,
             ConfigCategoryEntity.class,
             ConfigInfoEntity.class,
-            ConfigHistoryEntity.class,
-            ConfigReleaseEntity.class,
             ConfigClientInstanceEntity.class
         );
     }

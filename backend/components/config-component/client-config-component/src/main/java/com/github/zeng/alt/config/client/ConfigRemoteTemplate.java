@@ -29,7 +29,7 @@ public class ConfigRemoteTemplate {
     public List<ConfigItemDTO> getAll() {
         final JsonNode response = Try.of(() -> fetchClient.getForObject(uri("fetch"), String.class))
                 .mapTry(mapper::readTree)
-                .getOrElseThrow(error -> new ConfigException("无法获取已发布配置"));
+                .getOrElseThrow(error -> new ConfigException("无法获取配置"));
         if (response == null || response.path("status").asInt() != 200 || !response.path("data").isArray()) {
             throw new ConfigException("配置服务没有返回成功的配置快照");
         }

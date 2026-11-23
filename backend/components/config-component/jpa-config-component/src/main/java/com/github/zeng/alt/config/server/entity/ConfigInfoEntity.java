@@ -65,7 +65,7 @@ public class ConfigInfoEntity extends BaseEntity<Long> {
     private Integer version = 0;
 
     @Column(name = "status", length = 32)
-    private String status = "draft";
+    private String status = "active";
 
     public ConfigInfoEntity() {
     }

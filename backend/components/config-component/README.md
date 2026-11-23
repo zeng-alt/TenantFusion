@@ -16,7 +16,7 @@ implementation(project(":backend:components:config-component:jpa-config-componen
 // implementation(project(":backend:components:config-component:jdbc-config-component"))
 ```
 
-同一服务同时引入客户端与任一种服务端存储模块即可兼任两个角色。服务端会贡献 `ConfigSourceTemplate`，客户端自动优先读取本地已发布快照，启动时不请求自身 HTTP 接口。本地发布在事务提交后立即更新缓存、刷新 Bean，再通知业务监听器。
+同一服务同时引入客户端与任一种服务端存储模块即可兼任两个角色。服务端会贡献 `ConfigSourceTemplate`，客户端自动优先读取本地当前配置，启动时不请求自身 HTTP 接口。本地变更在事务提交后立即更新缓存、刷新 Bean，再通知业务监听器。
 
 只有客户端的服务通过 HTTP 获取配置，长轮询结束后重新拉取完整快照；超时也会校准，断线期间的更新能够在恢复后获取。
 
@@ -34,7 +34,7 @@ config:
 
 | 模块 | 职责 | 依赖 |
 | --- | --- | --- |
-| `server-config-component` | 管理接口、发布、回滚、通知与共享表结构 | 存储 SPI，不依赖 ORM |
+| `server-config-component` | 管理接口、即时保存、通知与共享表结构 | 存储 SPI，不依赖 ORM |
 | `jpa-config-component` | `JpaConfigStorageTemplate`，实体和 Repository | 共享服务端、Spring Data JPA |
 | `jdbc-config-component` | `JdbcConfigStorageTemplate`，参数化 SQL 与记录映射 | 共享服务端、Spring JDBC，不依赖 JPA |
 
@@ -55,7 +55,9 @@ databaseChangeLog:
             relativeToChangelogFile: false
 ```
 
-已有配置表执行 [upgrade-snapshot.sql](server-config-component/src/main/resources/db/config/upgrade-snapshot.sql)，增加 `sys_config_release.snapshot` 列。旧发布记录没有保存当时的完整内容，升级后须把仍需生效的配置一起重新发布。旧记录不能用于恢复历史内容。
+已有安装执行 [upgrade-direct-config.sql](server-config-component/src/main/resources/db/config/upgrade-direct-config.sql)：
+删除历史、发布记录表，将现有未删除配置设为生效状态。旧草稿值会直接成为当前值；已删除的配置保持删除。
+Admin 主 changelog 已追加此迁移。已执行的旧安装和升级脚本保持不变，以保留 Liquibase 校验和。
 
 模块提供脚本，由宿主迁移工具执行。
 
@@ -65,7 +67,7 @@ databaseChangeLog:
 `tenantId` 字段仅保留旧调用兼容性，不再持久化。默认 JDBC Bean 使用主数据源的 JDBC 事务，不经过宿主的 Hibernate 租户路由。
 
 Admin 已接入 JDBC 服务端与本地客户端，应用码为 `admin`。主 changelog 在非 tenant 上下文安装组件表，
-初始化内部配置空间，页面固定使用 `admin`。宿主对 `/api/config/**` 校验平台管理员，审计身份来自登录上下文；
+初始化内部配置空间，页面固定使用 `admin`。宿主对 `/api/config/**` 校验平台管理员，审计身份由现有 `AuditorAware<String>` 从登录上下文提供；
 切换工作租户不改变平台配置。远程客户端的服务身份授权由接入宿主提供。
 
 ## 自定义服务端存储
@@ -97,21 +99,24 @@ ConfigEntryDto updateConfig(ConfigEntryDto config);
 Option<ConfigEntryDto> deleteConfig(Long configId);
 ```
 
-完整接口还包含应用创建/读取/列表、历史追加/读取、发布快照创建/更新/最近记录读取，以及 `execute(Supplier<T>)` 原子操作边界。这些操作是保留管理、发布和回滚行为所需的存储能力。
+完整接口还包含应用与分类维护，以及 `execute(Supplier<T>)` 原子操作边界。
+JPA 通过实体审计监听器填充审计字段；JDBC 在统一 SQL 写入边界复用宿主的 `AuditorAware<String>`，
+自动填充创建人、更新人及时间，更新时保留原创建人和创建时间。没有当前审计人时 JDBC 使用 `system`。
+业务 Service 无需逐个设置审计字段，客户端传入的操作人不作为审计来源。
 
 实现约定：
 
 - 创建时分配 ID，更新配置时维护 `version`；返回持久化后的模型。
 - 缺失返回 `Option.none()`，查询集合返回不可变集合；存储故障抛出 `ConfigException` 或底层真正的存储异常。
-- `deleteConfig` 标记 `deleted` 并保留内容和 ID；发布后才从有效快照移除，便于回滚。
+- `deleteConfig` 标记 `deleted` 并保留内容和 ID；事务提交后立即从有效配置移除。
 - `execute` 必须提供原子写入和异常回滚。自有事务提交后返回；如果加入外层 Spring 事务，则随外层事务提交或回滚。
 - 业务层在存储操作成功后发出变更事件。若存在外层 Spring 事务，客户端仍等待事务提交后生效。
 
 `JpaConfigStorageTemplate` 和 `JdbcConfigStorageTemplate` 均通过 Spring 事务执行原子操作，支持加入宿主事务。贡献自定义存储后，两个适配都会退让。
 
-选择 JPA 时引入 `jpa-config-component`；选择纯 JDBC 时引入 `jdbc-config-component`。两者均传递包含服务端业务模块，并共用建表与升级脚本；切换适配不需要转换配置或发布快照。JDBC 更新使用相同的版本列，旧版本不会覆盖新内容。完全自定义存储时仅引入 `server-config-component`。
+选择 JPA 时引入 `jpa-config-component`；选择纯 JDBC 时引入 `jdbc-config-component`。两者均传递包含服务端业务模块，并共用建表与升级脚本；切换适配不需要转换配置。JDBC 更新使用相同的版本列，旧版本不会覆盖新内容。完全自定义存储时仅引入 `server-config-component`。
 
-配置实体及 Repository 的 Java 包名保留，现位于 JPA 适配模块；服务端 Service 和 REST 使用中立的 `ConfigAppDto`、`ConfigEntryDto`、`ConfigReleaseDto`。REST 路径、返回包装及业务字段名保持原有约定。
+配置实体及 Repository 的 Java 包名保留，现位于 JPA 适配模块；服务端 Service 和 REST 使用中立的 `ConfigAppDto`、`ConfigEntryDto`、`ConfigCategoryDto`。保留的 REST 接口路径、返回包装及业务字段名保持原有约定。
 
 ## 直接读取
 
@@ -149,7 +154,37 @@ public record PaymentRules(
 }
 ```
 
-## 推荐：像 Spring Boot 一样定义配置类
+## 普通 Bean 字段注入与刷新
+
+普通 Spring Bean 可以直接使用 `@ConfigValue`，无需 `@ConfigBean`。支持实际键与默认值、占位符两种写法：
+
+```java
+@ConfigValue(value = "payment.enabled", defaultValue = "false")
+private boolean enabled;
+
+@ConfigValue("${payment.limit:1000}")
+private int limit;
+
+@ConfigValue(value = "rules", group = "payment", defaultValue = "{\"limit\":1000}")
+private PaymentRules rules;
+```
+
+实际键写法在配置缺失时使用 `defaultValue`；占位符写法在表达式内声明默认值，支持嵌套默认值。
+两种写法都只读取指定分组的业务配置，保留标量、JSON 对象及集合转换能力。
+显式 `group` 优先，其次继承所在 `@ConfigBean` 的分组，普通 Bean 则使用客户端默认分组。
+组件只处理 `@ConfigValue`，不向 Spring Environment 注册业务属性，也不接管原生 `@Value`。
+
+非 `final`、非 `static` 单例字段会在配置缓存更新后、业务监听回调前原地刷新，
+已注入的单例和普通 Spring AOP 代理保持不变。配置作用域 Bean 仍通过原有代理重建。
+首次注入的格式错误会阻止 Bean 创建；运行中转换失败会记录日志并保留该字段的上次有效值。
+需要重建资源时使用 `@ConfigBean`。Kotlin 字段使用 `var`，占位符字符串中的 `$` 需要转义：
+
+```kotlin
+@field:ConfigValue("\${payment.enabled:false}")
+var enabled: Boolean = false
+```
+
+## 像 Spring Boot 一样定义配置类
 
 一个类级注解即可自动注册和刷新，字段不需要配置注解，默认值直接声明在 Java 字段上。配置类需要被应用正常的组件扫描覆盖。
 
@@ -200,11 +235,13 @@ public PaymentClient paymentClient(PaymentSettings settings) {
 }
 ```
 
-旧实例的 Spring 销毁回调会执行。`keys` 使用实际存储的 `dataId`；若逐个属性保存，则声明相关属性键。已有 `@ConfigBean + @ConfigValue` 写法继续兼容；新配置类优先使用 `@ConfigProperties`。
+旧实例的 Spring 销毁回调会执行。`keys` 使用实际存储的 `dataId`；若逐个属性保存，则声明相关属性键。
+`@ConfigBean` 专用于配置变化时需要重建的资源 Bean；普通字段注入不需要它。
+已有 `@ConfigBean + @ConfigValue` 写法继续兼容；整组配置可以使用 `@ConfigProperties`。
 
 ## 监听变化
 
-方法注解按分组和键订阅；方法必须为 public，支持无参数方法或一个 `ConfigChangeEvent` 参数的方法。事件中的键是发布条目的 `dataId`，JSON 文档内部字段不会额外生成变更键。同一发布同时修改多个匹配键时，该方法调用一次。
+方法注解按分组和键订阅；方法必须为 public，支持无参数方法或一个 `ConfigChangeEvent` 参数的方法。事件中的键是配置条目的 `dataId`，JSON 文档内部字段不会额外生成变更键。同一同步同时修改多个匹配键时，该方法调用一次。
 
 ```java
 @Component
@@ -238,30 +275,25 @@ subscription.close();
 
 内容或格式实际变化、新增和删除都会通知；重复同步相同快照不通知。单个监听器失败会记录错误并继续通知其他监听器。监听器在配置缓存更新和相关 Bean 失效后执行，回调中可读取新值。
 
-## 编辑、发布与回滚
+## 配置维护
 
 接口返回继续使用项目的 `RestResponse`，预期业务失败由 `Either` 折叠为失败响应。
 
 | 操作 | 接口 | 请求内容 |
 | --- | --- | --- |
 | 创建应用 | `POST /api/config/admin/app` | `{"appCode":"shop","appName":"Shop"}` |
-| 创建草稿 | `POST /api/config/admin/config` | `{"appCode":"shop","dataId":"enabled","group":"payment","content":"true","format":"text"}` |
-| 修改草稿 | `PUT /api/config/admin/config/{id}` | `{"content":"false"}` |
+| 创建配置 | `POST /api/config/admin/config` | `{"appCode":"shop","dataId":"enabled","group":"payment","content":"true","format":"text"}` |
+| 修改配置 | `PUT /api/config/admin/config/{id}` | `{"content":"false"}` |
 | 查看编辑内容 | `GET /api/config/admin/config/list/{appCode}` | — |
-| 发布所选配置 | `POST /api/config/admin/publish` | `{"appCode":"shop","configIds":[1],"releaseNote":"启用支付"}` |
-| 回滚上一份发布快照 | `POST /api/config/admin/rollback` | `{"appCode":"shop"}` |
-| 标记删除 | `DELETE /api/config/admin/config/{id}` | — |
-| 拉取已发布配置 | `GET /api/config/fetch?appCode=shop` | 可加 `dataIds` 过滤 |
-| 拉取单个已发布配置 | `GET /api/config/fetch/{dataId}?appCode=shop&group=payment` | — |
+| 删除配置 | `DELETE /api/config/admin/config/{id}` | — |
+| 拉取当前配置 | `GET /api/config/fetch?appCode=shop` | 可加 `dataIds` 过滤 |
+| 拉取单个当前配置 | `GET /api/config/fetch/{dataId}?appCode=shop&group=payment` | — |
 
-编辑内容和已发布内容分开保存。部分发布会合并到上一份完整快照，其余配置继续沿用已发布值。删除先形成待发布标记，随后发布该配置 ID 才会从有效快照移除。回滚生成新的发布记录并恢复上一份快照，同时通知客户端；编辑区内容保留。
-
-发布集合中不存在或属于其他应用的 ID 会使整个请求失败。
+创建、修改和删除在事务提交后立即生效，同时刷新本地客户端并通知长轮询。组件不再保留历史记录、发布和版本回滚功能。
 
 ## 平台参数与父子分类
 
-Admin 使用 `config.server.immediate=true`：参数直接持久化，保存、修改、删除提交后刷新配置缓存，
-不会生成发布记录，也不提供发布或版本回滚操作。组件默认 `immediate=false`，保留既有接入方的发布契约。
+所有接入方统一采用保存即生效，不再需要 `config.server.immediate` 配置。
 页面固定使用内部配置空间 `admin`，不提供所属应用选择。
 
 管理接口统一在 `/api/config/admin`：

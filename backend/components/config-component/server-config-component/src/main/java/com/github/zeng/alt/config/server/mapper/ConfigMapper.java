@@ -5,7 +5,6 @@ import com.github.zeng.alt.config.server.model.ConfigAppCmd;
 import com.github.zeng.alt.config.server.model.ConfigCreateCmd;
 import com.github.zeng.alt.config.storage.model.ConfigAppDto;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
-import com.github.zeng.alt.config.storage.model.ConfigHistoryDto;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -23,14 +22,13 @@ public interface ConfigMapper {
     @Mapping(target = "group", source = "group", defaultValue = "DEFAULT_GROUP")
     @Mapping(target = "format", source = "format", defaultValue = "properties")
     @Mapping(target = "valueType", source = "valueType", defaultValue = "STRING")
-    @Mapping(target = "status", constant = "draft")
+    @Mapping(target = "status", constant = "active")
     @Mapping(target = "version", constant = "0")
     ConfigEntryDto toEntry(ConfigCreateCmd command);
 
     @Mapping(target = "status", constant = "1")
     ConfigAppDto toApp(ConfigAppCmd command);
 
-    @Mapping(target = "historyId", ignore = true)
-    @Mapping(target = "createdDate", ignore = true)
-    ConfigHistoryDto toHistory(ConfigEntryDto config);
+    @Mapping(target = "appCode", source = "appCode")
+    ConfigItemDTO toDto(ConfigEntryDto config, String appCode);
 }

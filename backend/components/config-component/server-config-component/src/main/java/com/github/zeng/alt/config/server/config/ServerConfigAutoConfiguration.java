@@ -14,9 +14,6 @@ import com.github.zeng.alt.config.server.mapper.ConfigMapper;
 import com.github.zeng.alt.config.server.mapper.ConfigMapperImpl;
 import com.github.zeng.alt.config.server.service.ConfigManageService;
 import com.github.zeng.alt.config.server.service.ConfigManageServiceImpl;
-import com.github.zeng.alt.config.server.service.ConfigPublishService;
-import com.github.zeng.alt.config.server.service.ConfigPublishServiceImpl;
-import com.github.zeng.alt.config.server.service.ConfigSnapshotHelper;
 import org.springframework.beans.factory.ObjectProvider;
 import com.github.zeng.alt.config.server.controller.ConfigQueryController;
 import com.github.zeng.alt.config.server.controller.ConfigCategoryController;
@@ -25,9 +22,7 @@ import com.github.zeng.alt.config.server.service.ConfigCategoryServiceImpl;
 import com.github.zeng.alt.config.server.service.ConfigQueryService;
 import com.github.zeng.alt.config.server.service.ConfigQueryServiceImpl;
 import com.github.zeng.alt.config.server.service.ConfigStateHelper;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import com.github.zeng.alt.config.server.service.ConfigValueValidator;
-import com.github.zeng.alt.config.server.service.ConfigOperatorResolver;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -35,7 +30,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 
 @AutoConfiguration
-@EnableConfigurationProperties(ConfigServerProperties.class)
 @ImportRuntimeHints(ConfigServerRuntimeHints.class)
 @ConditionalOnProperty(prefix = "config.server", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ServerConfigAutoConfiguration {
@@ -47,21 +41,6 @@ public class ServerConfigAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ConfigSnapshotHelper configSnapshotHelper(ObjectProvider<ObjectMapper> mappers, ConfigMapper mapper) {
-        return new ConfigSnapshotHelper(
-            mappers.getIfAvailable(() -> JsonMapper.builder().findAndAddModules().build()),
-            mapper
-        );
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public ConfigOperatorResolver configOperatorResolver() {
-        return () -> "system";
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
     public ConfigValueValidator configValueValidator(ObjectProvider<ObjectMapper> mappers) {
         return new ConfigValueValidator(mappers.getIfAvailable(() -> JsonMapper.builder().findAndAddModules().build()));
     }
@@ -69,10 +48,9 @@ public class ServerConfigAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public ConfigStateHelper configStateHelper(
-        ConfigStorageTemplate storage, ConfigSnapshotHelper snapshots, ConfigServerProperties properties,
-        ApplicationEventPublisher publisher
+        ConfigStorageTemplate storage, ConfigMapper mapper, ApplicationEventPublisher publisher
     ) {
-        return new ConfigStateHelper(storage, snapshots, properties, publisher);
+        return new ConfigStateHelper(storage, mapper, publisher);
     }
 
     @Bean
@@ -83,10 +61,8 @@ public class ServerConfigAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ConfigCategoryService configCategoryService(
-        ConfigStorageTemplate storage, ConfigPublishService publish, ConfigOperatorResolver operator
-    ) {
-        return new ConfigCategoryServiceImpl(storage, publish, operator);
+    public ConfigCategoryService configCategoryService(ConfigStorageTemplate storage) {
+        return new ConfigCategoryServiceImpl(storage);
     }
 
     @Bean
@@ -104,27 +80,15 @@ public class ServerConfigAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(ConfigManageService.class)
     public ConfigManageService configManageService(
-        ConfigStorageTemplate storage, ConfigMapper mapper, ConfigValueValidator validator, ConfigOperatorResolver operator,
-        ConfigStateHelper state
+        ConfigStorageTemplate storage, ConfigMapper mapper, ConfigValueValidator validator, ConfigStateHelper state
     ) {
-        return new ConfigManageServiceImpl(storage, mapper, validator, operator, state);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(ConfigPublishService.class)
-    public ConfigPublishService configPublishService(
-        ConfigStorageTemplate storage,
-        ConfigSnapshotHelper snapshots,
-        ApplicationEventPublisher publisher,
-        ConfigStateHelper state
-    ) {
-        return new ConfigPublishServiceImpl(storage, snapshots, publisher, state);
+        return new ConfigManageServiceImpl(storage, mapper, validator, state);
     }
 
     @Bean
     @ConditionalOnMissingBean(ConfigSourceTemplate.class)
-    public ConfigSourceTemplate configSourceTemplate(ConfigPublishService publish) {
-        return publish::getPublishedConfigs;
+    public ConfigSourceTemplate configSourceTemplate(ConfigStateHelper state) {
+        return state::getAll;
     }
 
     @Bean
@@ -135,14 +99,14 @@ public class ServerConfigAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ConfigClientController configClientController(ConfigPublishService publish) {
-        return new ConfigClientController(publish);
+    public ConfigClientController configClientController(ConfigSourceTemplate source) {
+        return new ConfigClientController(source);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ConfigManageController configManageController(ConfigManageService manage, ConfigPublishService publish) {
-        return new ConfigManageController(manage, publish);
+    public ConfigManageController configManageController(ConfigManageService manage) {
+        return new ConfigManageController(manage);
     }
 
     @Bean

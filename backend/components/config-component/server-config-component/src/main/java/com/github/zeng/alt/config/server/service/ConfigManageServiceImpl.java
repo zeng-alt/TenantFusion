@@ -12,7 +12,6 @@ import com.github.zeng.alt.config.storage.model.ConfigAppDto;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
 import io.vavr.control.Either;
 import io.vavr.control.Option;
-import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 
@@ -21,7 +20,6 @@ public class ConfigManageServiceImpl implements ConfigManageService {
     private final ConfigStorageTemplate storage;
     private final ConfigMapper mapper;
     private final ConfigValueValidator validator;
-    private final ConfigOperatorResolver operator;
     private final ConfigStateHelper state;
 
     @Override
@@ -30,8 +28,7 @@ public class ConfigManageServiceImpl implements ConfigManageService {
             if (storage.getApp(command.appCode()).isDefined()) {
                 return Either.left("应用已存在: " + command.appCode());
             }
-            return Either.right(storage.createApp(mapper.toApp(command).toBuilder()
-                    .createdBy(operator.getOperator()).lastModifiedBy(operator.getOperator()).build()));
+            return Either.right(storage.createApp(mapper.toApp(command)));
         });
     }
 
@@ -59,15 +56,12 @@ public class ConfigManageServiceImpl implements ConfigManageService {
                     if (previous.exists(config -> !"deleted".equals(config.status()))) {
                         return Either.left("配置已存在: " + command.dataId());
                     }
-                    final var draft = mapper.toEntry(command).toBuilder().appId(app.appId()).valueType(type)
+                    final var entry = mapper.toEntry(command).toBuilder().appId(app.appId()).valueType(type)
                             .displayName(Option.of(command.displayName()).getOrElse(command.dataId()))
-                            .createdBy(operator.getOperator()).lastModifiedBy(operator.getOperator())
-                            .status(state.isImmediate() ? "active" : "draft").build();
-                    final var saved = previous.map(config -> storage.updateConfig(draft.toBuilder()
+                            .status("active").build();
+                    return Either.right(previous.map(config -> storage.updateConfig(entry.toBuilder()
                             .configId(config.configId()).version(config.version()).build()))
-                            .getOrElse(() -> storage.createConfig(draft));
-                    saveHistory(saved, "CREATE", operator.getOperator());
-                    return Either.right(saved);
+                            .getOrElse(() -> storage.createConfig(entry)));
                 }))).peek(config -> state.notifyChange(config.appId()));
     }
 
@@ -75,20 +69,17 @@ public class ConfigManageServiceImpl implements ConfigManageService {
     public Either<String, ConfigEntryDto> update(Long configId, ConfigUpdateCmd command) {
         return storage.execute(() -> storage.getConfig(configId).toEither("配置不存在: " + configId)
                 .flatMap(config -> validator.validate(command.content(),
-                        validator.getType(config.valueType(), config.format())).map(ignored -> {
-                            final var saved = storage.updateConfig(config.toBuilder().content(command.content())
+                        validator.getType(config.valueType(), config.format())).map(ignored ->
+                            storage.updateConfig(config.toBuilder().content(command.content())
                                     .description(Option.of(command.description()).getOrElse(config.description()))
                                     .displayName(Option.of(command.displayName()).getOrElse(config.displayName()))
-                                    .lastModifiedBy(operator.getOperator()).status(state.isImmediate() ? "active" : "draft").build());
-                            saveHistory(saved, "UPDATE", operator.getOperator());
-                            return saved;
-                        }))).peek(config -> state.notifyChange(config.appId()));
+                                    .status("active").build())
+                        ))).peek(config -> state.notifyChange(config.appId()));
     }
 
     @Override
     public Either<String, Long> delete(Long configId) {
-        return storage.execute(() -> storage.deleteConfig(configId).toEither("配置不存在: " + configId)
-                .peek(config -> saveHistory(config, "DELETE", operator.getOperator())))
+        return storage.execute(() -> storage.deleteConfig(configId).toEither("配置不存在: " + configId))
                 .peek(config -> state.notifyChange(config.appId())).map(ConfigEntryDto::configId);
     }
 
@@ -139,10 +130,5 @@ public class ConfigManageServiceImpl implements ConfigManageService {
     @Override
     public ConfigItemDTO toDTO(ConfigEntryDto config) {
         return mapper.toDto(config);
-    }
-
-    private void saveHistory(ConfigEntryDto config, String operation, String operator) {
-        storage.createHistory(mapper.toHistory(config).toBuilder().operation(operation).operator(operator)
-                .createdDate(LocalDateTime.now()).build());
     }
 }

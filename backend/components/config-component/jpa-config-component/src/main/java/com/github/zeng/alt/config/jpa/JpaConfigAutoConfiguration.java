@@ -7,9 +7,7 @@ import com.github.zeng.alt.config.server.config.ServerConfigAutoConfiguration;
 import com.github.zeng.alt.config.server.entity.ConfigAppEntity;
 import com.github.zeng.alt.config.server.repository.ConfigAppRepository;
 import com.github.zeng.alt.config.server.repository.ConfigCategoryRepository;
-import com.github.zeng.alt.config.server.repository.ConfigHistoryRepository;
 import com.github.zeng.alt.config.server.repository.ConfigInfoRepository;
-import com.github.zeng.alt.config.server.repository.ConfigReleaseRepository;
 import com.github.zeng.alt.config.storage.ConfigStorageTemplate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -51,15 +49,11 @@ public class JpaConfigAutoConfiguration {
         ConfigStorageTemplate configStorageTemplate(
             ConfigAppRepository apps,
             ConfigInfoRepository configs,
-            ConfigHistoryRepository histories,
-            ConfigReleaseRepository releases,
             JpaConfigMapper mapper
         ) {
             return new JpaConfigStorageTemplate(
                 apps,
                 configs,
-                histories,
-                releases,
                 mapper,
                 new TransactionTemplate(transactions),
                 categories

@@ -5,6 +5,7 @@ import com.github.zeng.alt.config.annotation.ConfigValue;
 import com.github.zeng.alt.config.annotation.ConfigProperties;
 import lombok.Data;
 import com.github.zeng.alt.config.client.aot.ConfigBindingAotProcessor;
+import org.springframework.beans.factory.annotation.Value;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.generate.GenerationContext;
 import org.springframework.aot.hint.RuntimeHints;
@@ -36,6 +37,8 @@ class ConfigBindingAotProcessorTest {
 
         assertThat(hints.reflection().getTypeHint(Settings.class).fields())
                 .anyMatch(field -> field.getName().equals("rules"));
+        assertThat(hints.reflection().getTypeHint(Settings.class).fields())
+                .noneMatch(field -> field.getName().equals("enabled"));
         assertThat(hints.reflection().getTypeHint(Settings.class).methods())
                 .anyMatch(method -> method.getName().equals("changed"));
         assertThat(hints.reflection().getTypeHint(Rules.class)).isNotNull();
@@ -66,6 +69,9 @@ class ConfigBindingAotProcessorTest {
     }
 
     private static class Settings {
+        @Value("${payment.enabled:false}")
+        private boolean enabled;
+
         @ConfigValue("rules")
         private Rules rules;
 

@@ -3,14 +3,10 @@ package com.github.zeng.alt.config.server.controller;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.config.storage.model.ConfigAppDto;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
-import com.github.zeng.alt.config.storage.model.ConfigReleaseDto;
 import com.github.zeng.alt.config.server.model.ConfigAppCmd;
 import com.github.zeng.alt.config.server.model.ConfigCreateCmd;
-import com.github.zeng.alt.config.server.model.ConfigPublishCmd;
-import com.github.zeng.alt.config.server.model.ConfigRollbackCmd;
 import com.github.zeng.alt.config.server.model.ConfigUpdateCmd;
 import com.github.zeng.alt.config.server.service.ConfigManageService;
-import com.github.zeng.alt.config.server.service.ConfigPublishService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ConfigManageController {
     private final ConfigManageService manage;
-    private final ConfigPublishService publish;
 
     @PostMapping("/app")
     public RestResponse<ConfigAppDto> createApp(@Valid @RequestBody ConfigAppCmd command) {
@@ -67,15 +62,5 @@ public class ConfigManageController {
     public RestResponse<List<ConfigEntryDto>> listConfigs(@PathVariable String appCode) {
         return manage.getApp(appCode).map(app -> manage.listByAppId(app.appId()))
                 .fold(RestResponse::fail, RestResponse::success);
-    }
-
-    @PostMapping("/publish")
-    public RestResponse<ConfigReleaseDto> publish(@Valid @RequestBody ConfigPublishCmd command) {
-        return publish.publish(command).fold(RestResponse::fail, RestResponse::success);
-    }
-
-    @PostMapping("/rollback")
-    public RestResponse<ConfigReleaseDto> rollback(@Valid @RequestBody ConfigRollbackCmd command) {
-        return publish.rollback(command).fold(RestResponse::fail, RestResponse::success);
     }
 }

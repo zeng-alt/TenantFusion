@@ -104,7 +104,7 @@ class ConfigAnnotationIntegrationTest {
      * @since 0.0.1-SNAPSHOT
      */
     public static class Flags {
-        @ConfigValue(value = "enabled", defaultValue = "false")
+        @ConfigValue("${enabled:false}")
         private boolean enabled;
 
         public boolean enabled() {

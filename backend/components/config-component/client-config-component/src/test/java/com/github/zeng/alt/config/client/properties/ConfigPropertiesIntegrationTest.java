@@ -106,6 +106,15 @@ class ConfigPropertiesIntegrationTest {
         });
     }
 
+    @Test
+    void doesNotUseAnotherGroupsValuesAsLocalFallback() {
+        runner().withPropertyValues("payment.enabled=false").run(context -> {
+            context.getBean(ConfigSubscriber.class).acceptSnapshot(List.of(item("payment.enabled", "true", "text")));
+            assertThat(context.getBean(CheckoutSettings.class).isEnabled()).isFalse();
+            assertThat(context.getBean(PaymentSettings.class).isEnabled()).isTrue();
+        });
+    }
+
     private ConfigItemDTO item(String key, String content, String format) {
         return new ConfigItemDTO(key, "DEFAULT_GROUP", content, format);
     }
@@ -148,6 +157,18 @@ class ConfigPropertiesIntegrationTest {
         private Duration timeout = Duration.ofSeconds(5);
         @Min(1)
         private int maxRetries = 2;
+    }
+
+    /**
+     * 独立分组的配置只能回退到宿主本地属性。
+     *
+     * @author zeng-alt
+     * @since 0.0.1-SNAPSHOT
+     */
+    @Data
+    @ConfigProperties(prefix = "payment", group = "checkout")
+    public static class CheckoutSettings {
+        private boolean enabled;
     }
 
     /**
