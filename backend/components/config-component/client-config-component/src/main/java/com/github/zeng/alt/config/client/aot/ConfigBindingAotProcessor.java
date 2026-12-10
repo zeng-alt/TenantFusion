@@ -3,6 +3,7 @@ package com.github.zeng.alt.config.client.aot;
 import com.github.zeng.alt.config.annotation.ConfigListener;
 import com.github.zeng.alt.config.annotation.ConfigProperties;
 import com.github.zeng.alt.config.annotation.ConfigValue;
+import io.vavr.control.Option;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.ExecutableMode;
 import org.springframework.aot.hint.ReflectionHints;
@@ -24,7 +25,9 @@ public class ConfigBindingAotProcessor implements BeanRegistrationAotProcessor {
     public BeanRegistrationAotContribution processAheadOfTime(RegisteredBean bean) {
         return (context, code) -> {
             final ReflectionHints hints = context.getRuntimeHints().reflection();
-            if (bean.getBeanFactory().findAnnotationOnBean(bean.getBeanName(), ConfigProperties.class, false) != null) {
+            if (AnnotatedElementUtils.findMergedAnnotation(bean.getBeanClass(), ConfigProperties.class) != null
+                    || Option.of(bean.getMergedBeanDefinition().getResolvedFactoryMethod())
+                            .exists(method -> AnnotatedElementUtils.findMergedAnnotation(method, ConfigProperties.class) != null)) {
                 new BindingReflectionHintsRegistrar().registerReflectionHints(hints, bean.getBeanClass());
             }
             ReflectionUtils.doWithFields(

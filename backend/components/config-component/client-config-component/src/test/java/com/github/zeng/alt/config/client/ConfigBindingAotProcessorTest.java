@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aot.generate.GenerationContext;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.beans.factory.aot.BeanRegistrationCode;
+import org.springframework.beans.factory.config.ObjectFactoryCreatingFactoryBean;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RegisteredBean;
 import org.springframework.beans.factory.support.RootBeanDefinition;
@@ -55,6 +56,69 @@ class ConfigBindingAotProcessorTest {
                 .applyTo(generation, mock(BeanRegistrationCode.class));
         assertThat(hints.reflection().getTypeHint(Properties.class)).isNotNull();
         assertThat(hints.reflection().getTypeHint(Rules.class)).isNotNull();
+    }
+
+    @Test
+    void processesInternalFactoryBeansWithoutLookingThemUpAsTopLevelBeans() {
+        final var beans = new DefaultListableBeanFactory();
+        beans.registerBeanDefinition("parent", new RootBeanDefinition(Object.class));
+        final var inner = RegisteredBean.ofInnerBean(RegisteredBean.of(beans, "parent"),
+                new RootBeanDefinition(ObjectFactoryCreatingFactoryBean.class));
+        final var hints = new RuntimeHints();
+        final var generation = mock(GenerationContext.class);
+        when(generation.getRuntimeHints()).thenReturn(hints);
+
+        new ConfigBindingAotProcessor().processAheadOfTime(inner)
+                .applyTo(generation, mock(BeanRegistrationCode.class));
+
+        assertThat(hints.reflection().getTypeHint(ObjectFactoryCreatingFactoryBean.class)).isNull();
+    }
+
+    @Test
+    void registersConfigurationPropertiesOnInnerBeans() {
+        final var beans = new DefaultListableBeanFactory();
+        beans.registerBeanDefinition("parent", new RootBeanDefinition(Object.class));
+        final var inner = RegisteredBean.ofInnerBean(RegisteredBean.of(beans, "parent"),
+                new RootBeanDefinition(Properties.class));
+        final var hints = new RuntimeHints();
+        final var generation = mock(GenerationContext.class);
+        when(generation.getRuntimeHints()).thenReturn(hints);
+
+        new ConfigBindingAotProcessor().processAheadOfTime(inner)
+                .applyTo(generation, mock(BeanRegistrationCode.class));
+
+        assertThat(hints.reflection().getTypeHint(Properties.class)).isNotNull();
+        assertThat(hints.reflection().getTypeHint(Rules.class)).isNotNull();
+    }
+
+    @Test
+    void registersConfigurationPropertiesDeclaredOnFactoryMethods() throws NoSuchMethodException {
+        final var beans = new DefaultListableBeanFactory();
+        final var definition = new RootBeanDefinition(PropertiesFactory.class);
+        definition.setFactoryMethodName("properties");
+        definition.setResolvedFactoryMethod(PropertiesFactory.class.getDeclaredMethod("properties"));
+        beans.registerBeanDefinition("properties", definition);
+        final var hints = new RuntimeHints();
+        final var generation = mock(GenerationContext.class);
+        when(generation.getRuntimeHints()).thenReturn(hints);
+
+        new ConfigBindingAotProcessor().processAheadOfTime(RegisteredBean.of(beans, "properties"))
+                .applyTo(generation, mock(BeanRegistrationCode.class));
+
+        assertThat(hints.reflection().getTypeHint(FactoryProperties.class)).isNotNull();
+        assertThat(hints.reflection().getTypeHint(Rules.class)).isNotNull();
+    }
+
+    private static class PropertiesFactory {
+        @ConfigProperties(prefix = "payment")
+        static FactoryProperties properties() {
+            return new FactoryProperties();
+        }
+    }
+
+    @Data
+    private static class FactoryProperties {
+        private Rules rules = new Rules(3);
     }
 
     @Data
