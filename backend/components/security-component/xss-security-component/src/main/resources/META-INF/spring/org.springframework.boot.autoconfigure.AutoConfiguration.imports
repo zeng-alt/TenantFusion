@@ -1,0 +1,3 @@
+com.github.zeng.alt.security.xss.XssWebAutoConfiguration
+com.github.zeng.alt.security.xss.web.XssAutoConfiguration
+com.github.zeng.alt.security.xss.reactive.XssWebFluxAutoConfiguration

@@ -23,6 +23,7 @@ fesod = "2.0.2-incubating"
 mapstruct = "1.6.3"
 jpa-search-helper = "3.6.4"
 rxjava3 = "3.1.11"
+owasp-html-sanitizer = "20261110.1"
 ip2region = "3.3.8"
 uap-java = "1.6.1"
 [libraries]
@@ -63,6 +64,7 @@ commons-lang3 = {module = "org.apache.commons:commons-lang3"}
 guava = {module = "com.google.guava:guava", version.ref = "guava"}
 vavr = {module = "io.vavr:vavr", version.ref = "vavr"}
 rxjava3 = {module = "io.reactivex.rxjava3:rxjava", version.ref = "rxjava3"}
+owasp-html-sanitizer = {module = "com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer", version.ref = "owasp-html-sanitizer"}
 querydsl-jpa = {module = "io.github.openfeign.querydsl:querydsl-jpa", version.ref = "querydsl"}
 querydsl-apt = {module = "io.github.openfeign.querydsl:querydsl-apt", version.ref = "querydsl"}
 swagger-annotations-jakarta = {module = "io.swagger.core.v3:swagger-annotations-jakarta", version.ref = "swagger"}
