@@ -1,9 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.infrastructure.entity.HttpResource;
-import com.github.zeng.alt.admin.infrastructure.entity.Permission;
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
-import com.github.zeng.alt.admin.infrastructure.repository.PermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.AbacPolicy;
 import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
@@ -38,7 +36,7 @@ class JpaAbacPolicyStoreTest {
     @Mock
     private PolicyRuleRepository repository;
     @Mock
-    private PermissionRepository permissions;
+    private SecurityOperationCatalog catalog;
 
     private final AbacPolicyMapper mapper = Mappers.getMapper(AbacPolicyMapper.class);
     private final AbacPolicyCreateCmd cmd = new AbacPolicyCreateCmd("t001",
@@ -51,7 +49,8 @@ class JpaAbacPolicyStoreTest {
     void setUp() {
         TenantContextHolder.clear();
         TenantContextHolder.setTenantId("t001");
-        store = new JpaAbacPolicyStore(repository, permissions, mapper);
+        store = new JpaAbacPolicyStore(repository, catalog, mapper);
+        org.mockito.Mockito.lenient().when(catalog.serviceId()).thenReturn("admin");
     }
 
     @AfterEach
@@ -61,7 +60,7 @@ class JpaAbacPolicyStoreTest {
 
     @Test
     void shouldReadPreviousPolicyForScopedChangeNotifications() {
-        when(repository.findById(11L)).thenReturn(Option.of(rule(11L, "true")));
+        when(repository.findBusinessRule(11L, "t001", "admin")).thenReturn(Option.of(rule(11L, "true")));
         final AbacPolicy previous = store.findById("t001", "11").get();
         assertThat(previous.id()).isEqualTo("11");
         assertThat(previous.tenant()).isEqualTo("t001");
@@ -72,7 +71,7 @@ class JpaAbacPolicyStoreTest {
     void shouldNotReadPreviousPolicyOutsideCurrentTenantOrForInvalidId() {
         assertThat(store.findById("t002", "11")).isEmpty();
         assertThat(store.findById("t001", "invalid")).isEmpty();
-        verifyNoInteractions(repository, permissions);
+        verifyNoInteractions(repository, catalog);
     }
 
     @Test
@@ -83,7 +82,7 @@ class JpaAbacPolicyStoreTest {
         assertThat(store.update(policy("11", "t001")).getLeft().code()).isEqualTo("TENANT_MISMATCH");
         assertThat(store.delete("t001", "11").getLeft().code()).isEqualTo("TENANT_MISMATCH");
 
-        verifyNoInteractions(repository, permissions);
+        verifyNoInteractions(repository, catalog);
     }
 
     @Test
@@ -92,12 +91,12 @@ class JpaAbacPolicyStoreTest {
 
         assertThat(store.create(cmd).getLeft().code()).isEqualTo("TENANT_MISMATCH");
 
-        verifyNoInteractions(repository, permissions);
+        verifyNoInteractions(repository, catalog);
     }
 
     @Test
     void shouldCreateRuleWithResolvedPermission() {
-        when(permissions.findByTenantAndCode("t001", "user:update")).thenReturn(Option.of(permission()));
+        when(catalog.findPermission(SecurityOperationKind.ABAC, "user:update")).thenReturn(Option.of(permission()));
         when(repository.save(any(PolicyRule.class))).thenAnswer(invocation -> {
             final PolicyRule rule = invocation.getArgument(0);
             rule.setPolicyRuleId(11L);
@@ -116,13 +115,13 @@ class JpaAbacPolicyStoreTest {
         assertThat(created.tenant()).isEqualTo("t001");
         assertThat(created.permission()).isEqualTo("user:update");
         assertThat(created.condition()).isEqualTo(cmd.condition());
-        verify(permissions).findByTenantAndCode("t001", "user:update");
-        verifyNoMoreInteractions(repository, permissions);
+        verify(catalog).findPermission(SecurityOperationKind.ABAC, "user:update");
+        verifyNoMoreInteractions(repository);
     }
 
     @Test
     void shouldRejectUnknownPermission() {
-        when(permissions.findByTenantAndCode("t001", "user:update")).thenReturn(Option.none());
+        when(catalog.findPermission(SecurityOperationKind.ABAC, "user:update")).thenReturn(Option.none());
 
         assertThat(store.create(cmd).getLeft().code()).isEqualTo("PERMISSION_NOT_FOUND");
 
@@ -132,8 +131,8 @@ class JpaAbacPolicyStoreTest {
     @Test
     void shouldUpdateConditionAndPermissionOnManagedRule() {
         final var rule = rule(11L, "true");
-        when(repository.findById(11L)).thenReturn(Option.of(rule));
-        when(permissions.findByTenantAndCode("t001", "user:update")).thenReturn(Option.of(permission()));
+        when(repository.findBusinessRule(11L, "t001", "admin")).thenReturn(Option.of(rule));
+        when(catalog.findPermission(SecurityOperationKind.ABAC, "user:update")).thenReturn(Option.of(permission()));
         when(repository.save(rule)).thenReturn(rule);
         final var updated = new AbacPolicy("11", "t001", "user:update", "false", false);
 
@@ -141,27 +140,27 @@ class JpaAbacPolicyStoreTest {
         assertThat(rule.getCondition()).isEqualTo("false");
         assertThat(rule.getPreAuth()).isFalse();
 
-        verify(repository).findById(11L);
+        verify(repository).findBusinessRule(11L, "t001", "admin");
         verify(repository).save(rule);
-        verify(permissions).findByTenantAndCode("t001", "user:update");
-        verifyNoMoreInteractions(repository, permissions);
+        verify(catalog).findPermission(SecurityOperationKind.ABAC, "user:update");
+        verifyNoMoreInteractions(repository);
     }
 
     @Test
     void shouldReportMissingPolicyForUnknownOrMalformedId() {
-        when(repository.findById(404L)).thenReturn(Option.none());
+        when(repository.findBusinessRule(404L, "t001", "admin")).thenReturn(Option.none());
 
         assertThat(store.update(policy("404", "t001")).getLeft().code()).isEqualTo("POLICY_NOT_FOUND");
         assertThat(store.update(policy("abc", "t001")).getLeft().code()).isEqualTo("POLICY_NOT_FOUND");
         assertThat(store.delete("t001", "404").getLeft().code()).isEqualTo("POLICY_NOT_FOUND");
 
-        verifyNoInteractions(permissions);
+        verify(catalog, never()).findPermission(any(), any());
     }
 
     @Test
     void shouldRejectUpdateToUnknownPermission() {
-        when(repository.findById(11L)).thenReturn(Option.of(rule(11L, "true")));
-        when(permissions.findByTenantAndCode("t001", "user:update")).thenReturn(Option.none());
+        when(repository.findBusinessRule(11L, "t001", "admin")).thenReturn(Option.of(rule(11L, "true")));
+        when(catalog.findPermission(SecurityOperationKind.ABAC, "user:update")).thenReturn(Option.none());
 
         assertThat(store.update(policy("11", "t001")).getLeft().code()).isEqualTo("PERMISSION_NOT_FOUND");
 
@@ -171,11 +170,11 @@ class JpaAbacPolicyStoreTest {
     @Test
     void shouldDelegateDeletionToRepositorySoftDelete() {
         final var rule = rule(11L, "true");
-        when(repository.findById(11L)).thenReturn(Option.of(rule));
+        when(repository.findBusinessRule(11L, "t001", "admin")).thenReturn(Option.of(rule));
 
         assertThat(store.delete("t001", "11").get()).isTrue();
 
-        verify(repository).findById(11L);
+        verify(repository).findBusinessRule(11L, "t001", "admin");
         verify(repository).delete(rule);
         verifyNoMoreInteractions(repository);
     }
@@ -184,9 +183,8 @@ class JpaAbacPolicyStoreTest {
         return new AbacPolicy(id, tenant, "user:update", "true", true);
     }
 
-    private Permission permission() {
-        final var permission = new HttpResource();
-        permission.setPermissionId(1L);
+    private AbacPermissionResource permission() {
+        final var permission = new AbacPermissionResource();
         permission.setCode("user:update");
         return permission;
     }

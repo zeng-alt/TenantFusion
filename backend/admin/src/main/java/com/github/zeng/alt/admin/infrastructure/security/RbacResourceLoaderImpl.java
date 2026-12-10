@@ -60,6 +60,7 @@ public class RbacResourceLoaderImpl implements RbacResourceLoader {
                 .join(perm.rolePermissions, rp)
                 .join(rp.role, role)
                 .where(role.code.in(authorities))
+                .where(perm.resourceType.eq("HTTP"))
                 .where(perm.enabled.isTrue())
                 .fetch();
 

@@ -41,7 +41,7 @@ class ServiceCallClientAutoConfigurationTest {
                             .body("ok", java.nio.charset.StandardCharsets.UTF_8).build();
                 })
                 .withBean(RequestInterceptor.class, () -> request -> request.header("Authorization", "Bearer external"))
-                .withPropertyValues("spring.application.name=workflow", "feign.service.credential=test-key")
+                .withPropertyValues("spring.application.name=workflow", "feign.service.shared-credential=test-key")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(Calls.class).get()).isEqualTo("ok");
@@ -50,6 +50,77 @@ class ServiceCallClientAutoConfigurationTest {
                             .hasMessageContaining("user ticket service");
                     assertThat(context.getBean(ExternalCalls.class).get()).isEqualTo("ok");
                     assertThat(sent.get().headers()).doesNotContainKey(ServiceCallHeaders.CLIENT).containsKey("Authorization");
+                });
+    }
+
+    @Test
+    void disablingProtocolPreservesExistingHeadersWithoutCredentialsOrUserTickets() {
+        final var sent = new AtomicReference<Request>();
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(
+                FeignAutoConfiguration.class, ServiceCallClientAutoConfiguration.class))
+                .withUserConfiguration(Application.class)
+                .withBean(Client.class, () -> (request, options) -> {
+                    sent.set(request);
+                    return Response.builder().request(request).status(200).headers(Map.of())
+                            .body("ok", java.nio.charset.StandardCharsets.UTF_8).build();
+                })
+                .withBean(RequestInterceptor.class, () -> request -> {
+                    request.header("Authorization", "Bearer existing");
+                    request.header("X-Active-Tenant", "master");
+                })
+                .withPropertyValues("feign.service.enabled=false", "feign.service.shared-credential=shared-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    final var calls = context.getBean(Calls.class);
+                    assertThat(calls.get()).isEqualTo("ok");
+                    assertThat(calls.user()).isEqualTo("ok");
+                    assertThat(sent.get().headers())
+                            .containsEntry("Authorization", java.util.List.of("Bearer existing"))
+                            .containsEntry("X-Active-Tenant", java.util.List.of("master"))
+                            .doesNotContainKeys(ServiceCallHeaders.CLIENT, ServiceCallHeaders.KEY,
+                                    ServiceCallHeaders.TARGET, ServiceCallHeaders.MODE, ServiceCallHeaders.TICKET);
+                });
+    }
+
+    @Test
+    void disablingProtocolAlsoAppliesToExplicitClientConfiguration() {
+        new ApplicationContextRunner().withUserConfiguration(ServiceCallFeignConfiguration.class)
+                .withPropertyValues("feign.service.enabled=false")
+                .run(context -> assertThat(context).hasNotFailed()
+                        .doesNotHaveBean(ServiceCallRequestInterceptor.class)
+                        .doesNotHaveBean(ServiceCallCapability.class));
+    }
+
+    @Test
+    void sharedCredentialIsSentToTheTargetService() {
+        final var sent = new AtomicReference<Request>();
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(
+                FeignAutoConfiguration.class, ServiceCallClientAutoConfiguration.class))
+                .withUserConfiguration(Application.class)
+                .withBean(Client.class, () -> (request, options) -> {
+                    sent.set(request);
+                    return Response.builder().request(request).status(200).headers(Map.of())
+                            .body("ok", java.nio.charset.StandardCharsets.UTF_8).build();
+                })
+                .withPropertyValues("spring.application.name=workflow", "feign.service.shared-credential=shared-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(Calls.class).get()).isEqualTo("ok");
+                    assertThat(sent.get().headers()).containsEntry(ServiceCallHeaders.KEY, java.util.List.of("shared-key"));
+                });
+    }
+
+    @Test
+    void perServiceCredentialCannotReplaceTheSharedCredential() {
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(
+                FeignAutoConfiguration.class, ServiceCallClientAutoConfiguration.class))
+                .withUserConfiguration(Application.class)
+                .withPropertyValues("spring.application.name=workflow", "feign.service.credential=old-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThatThrownBy(() -> context.getBean(Calls.class).get())
+                            .isInstanceOf(IllegalArgumentException.class)
+                            .hasMessageContaining("feign.service.shared-credential");
                 });
     }
 

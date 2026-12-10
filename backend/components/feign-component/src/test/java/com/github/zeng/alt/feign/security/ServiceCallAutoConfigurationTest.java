@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,7 +50,11 @@ class ServiceCallAutoConfigurationTest {
                     StorageAutoConfiguration.class, ServiceCallSecurityAutoConfiguration.class))
             .withUserConfiguration(Application.class)
             .withBean(tools.jackson.databind.ObjectMapper.class, () -> tools.jackson.databind.json.JsonMapper.builder().build())
-            .withPropertyValues("security.username-login.enabled=false", "spring.application.name=admin", "feign.service.credential=caller-key")
+            .withPropertyValues(
+                    "security.username-login.enabled=false",
+                    "spring.application.name=admin",
+                    "feign.service.shared-credential=test-key"
+            )
             .withBean(AuthenticationManager.class, () -> authentication -> authentication);
 
     @AfterEach
@@ -86,12 +91,67 @@ class ServiceCallAutoConfigurationTest {
     }
 
     @Test
-    void declarativeRulesAreInstalledAndScoped() {
+    void missingSharedCredentialRejectsServiceCalls() {
+        runner.withPropertyValues("feign.service.shared-credential=").run(context -> {
+            final var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+            mvc.perform(get("/service").header("X-Service-Client", "workflow").header("X-Service-Key", "test-key")
+                    .header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
+                    .andExpect(status().isUnauthorized());
+        });
+    }
+
+    @Test
+    void disablingProtocolLeavesInboundRequestsToHostSecurity() {
+        runner.withPropertyValues("feign.service.enabled=false", "feign.service.shared-credential=shared-key").run(context -> {
+            assertThat(context).hasNotFailed().doesNotHaveBean(ServiceCallAuthenticationResolver.class)
+                    .doesNotHaveBean(ServiceCallPolicy.class);
+            final var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+            final var user = SecurityUser.builder().id("1").username("admin").tenant("master").build();
+            final var authenticated = UsernamePasswordAuthenticationToken.authenticated(user, null, java.util.List.of());
+            mvc.perform(get("/user").with(authentication(authenticated)).header("X-Service-Key", "unused"))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/user")).andExpect(status().isUnauthorized());
+        });
+    }
+
+    @Test
+    void sharedCredentialAuthenticatesWithoutARegistryAndStillRestrictsEndpointModes() {
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(SecurityAutoConfiguration.class,
+                WebSecurityAutoConfiguration.class, ServiceCallSecurityAutoConfiguration.class))
+                .withUserConfiguration(SharedApplication.class)
+                .withBean(AuthenticationManager.class, () -> authentication -> authentication)
+                .withBean(tools.jackson.databind.ObjectMapper.class, () -> tools.jackson.databind.json.JsonMapper.builder().build())
+                .withPropertyValues("security.username-login.enabled=false", "spring.application.name=admin",
+                        "feign.service.shared-credential=shared-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed().doesNotHaveBean("serviceCredentialTemplate");
+                    final var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+                    mvc.perform(get("/service").header("X-Service-Client", "unregistered")
+                            .header("X-Service-Key", "shared-key").header("X-Service-Target", "admin")
+                            .header("X-Service-Mode", "SERVICE")).andExpect(status().isOk());
+                    mvc.perform(get("/service").header("X-Service-Client", "unregistered")
+                            .header("X-Service-Key", "wrong-key").header("X-Service-Target", "admin")
+                            .header("X-Service-Mode", "SERVICE")).andExpect(status().isUnauthorized());
+                    mvc.perform(get("/user").header("X-Service-Client", "unregistered")
+                            .header("X-Service-Key", "shared-key").header("X-Service-Target", "admin")
+                            .header("X-Service-Mode", "SERVICE")).andExpect(status().isForbidden());
+                    mvc.perform(get("/user").header("X-Service-Client", "unregistered")
+                            .header("X-Service-Key", "shared-key").header("X-Service-Target", "admin")
+                            .header("X-Service-Mode", "USER")).andExpect(status().isUnauthorized());
+                    mvc.perform(get("/unregistered").header("X-Service-Client", "unregistered")
+                            .header("X-Service-Key", "shared-key").header("X-Service-Target", "admin")
+                            .header("X-Service-Mode", "SERVICE")).andExpect(status().isForbidden());
+                });
+    }
+
+    @Test
+    void declarativeRulesRestrictTheCallMode() {
         runner.withPropertyValues("feign.service.rules[0].method=GET", "feign.service.rules[0].path=/declared",
-                "feign.service.rules[0].mode=SERVICE", "feign.service.rules[0].scope=ops:read").run(context -> {
+                "feign.service.rules[0].mode=SERVICE").run(context -> {
                     final var request = new org.springframework.mock.web.MockHttpServletRequest("GET", "/declared");
                     request.setServletPath("/declared");
-                    assertThat(context.getBean(ServiceCallPolicy.class).resolve(request).get().scope()).isEqualTo("ops:read");
+                    assertThat(context.getBean(ServiceCallPolicy.class).resolve(request).get().allows(ServiceCallMode.SERVICE)).isTrue();
+                    assertThat(context.getBean(ServiceCallPolicy.class).resolve(request).get().allows(ServiceCallMode.USER)).isFalse();
                 });
     }
 
@@ -115,7 +175,7 @@ class ServiceCallAutoConfigurationTest {
                     assertThat(context.getBean(PeerCalls.class).get()).isEqualTo("peer");
                     assertThat(sent.get().headers()).containsEntry("X-Service-Client", java.util.List.of("admin"))
                             .containsEntry("X-Service-Target", java.util.List.of("peer"))
-                            .containsEntry("X-Service-Key", java.util.List.of("caller-key"))
+                            .containsEntry("X-Service-Key", java.util.List.of("test-key"))
                             .containsEntry("X-Service-Mode", java.util.List.of("SERVICE"))
                             .doesNotContainKeys("Authorization", "X-Service-User-Ticket");
                     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
@@ -144,17 +204,13 @@ class ServiceCallAutoConfigurationTest {
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @Import(Endpoints.class)
-    static class Application {
-        @Bean
-        com.github.zeng.alt.feign.api.ServiceCredentialTemplate credentials() {
-            final var credentials = org.mockito.Mockito.mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
-            final var profile = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", ServiceCredentialHelper.hash("test-key"),
-                    true, java.util.Set.of("orders:read", "ops:read"), java.util.Map.of());
-            org.mockito.Mockito.when(credentials.getDetail(org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(io.vavr.control.Either.right(io.vavr.control.Option.of(profile)));
-            return credentials;
-        }
+    static class SharedApplication {
+    }
 
+    @Configuration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @Import(Endpoints.class)
+    static class Application {
         @Bean
         AuthorizationManagerProvider<RequestAuthorizationContext> userPermissions() {
             return () -> (authentication, context) -> new AuthorizationDecision(
@@ -163,11 +219,11 @@ class ServiceCallAutoConfigurationTest {
     }
 
     @RestController
-    @ServiceCall(mode = ServiceCallMode.USER, scope = "orders:read")
+    @ServiceCall(mode = ServiceCallMode.USER)
     static class Endpoints {
         @GetMapping("/user") String user() { return "user"; }
         @GetMapping("/service")
-        @ServiceCall(mode = ServiceCallMode.SERVICE, scope = "ops:read")
+        @ServiceCall(mode = ServiceCallMode.SERVICE)
         String service() { return "service"; }
     }
 }

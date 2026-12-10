@@ -27,10 +27,9 @@ public class PolicyRule extends TenantBaseEntity<Long> {
     private String name;
     private String description;
 
-    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "permission_id")
-    private Permission permission;
+    private AbacPermissionResource permission;
 
     @Column(columnDefinition = "text")
     private String condition;

@@ -1,0 +1,123 @@
+databaseChangeLog:
+  - changeSet:
+      id: service-event-jdbc-v2
+      author: zeng-alt
+      changes:
+        - sqlFile:
+            path: tables.sql
+            relativeToChangelogFile: true
+  - changeSet:
+      id: move-legacy-publications
+      author: zeng-alt
+      preConditions:
+        - onFail: MARK_RAN
+        - changeLogPropertyDefined:
+            property: migrateLegacy
+            value: "true"
+        - tableExists:
+            schemaName: ${legacySchema}
+            tableName: event_publication
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO ${eventSchema}.event_publication
+                (id, completion_date, event_type, listener_id, publication_date, serialized_event,
+                 completion_attempts, last_resubmission_date, status)
+              SELECT id, completion_date, event_type, listener_id, publication_date, serialized_event,
+                     COALESCE(completion_attempts, 0), last_resubmission_date,
+                     COALESCE(status, CASE WHEN completion_date IS NULL THEN 'PUBLISHED' ELSE 'COMPLETED' END)
+              FROM ${legacySchema}.event_publication;
+        - dropTable:
+            schemaName: ${legacySchema}
+            tableName: event_publication
+  - changeSet:
+      id: move-legacy-outbox
+      author: zeng-alt
+      preConditions:
+        - onFail: MARK_RAN
+        - changeLogPropertyDefined:
+            property: migrateLegacy
+            value: "true"
+        - tableExists:
+            schemaName: ${legacySchema}
+            tableName: outbox_record
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO ${eventSchema}.${outboxPrefix}outbox_record
+                (id, status, record_key, record_type, payload, context, created_at, completed_at,
+                 failure_count, failure_reason, next_retry_at, partition_no, handler_id)
+              SELECT id, status, record_key, record_type, payload, context, created_at, completed_at,
+                     failure_count, failure_reason, next_retry_at, partition_no, handler_id
+              FROM ${legacySchema}.outbox_record;
+        - dropTable:
+            schemaName: ${legacySchema}
+            tableName: outbox_record
+  - changeSet:
+      id: remove-legacy-outbox-partitions
+      author: zeng-alt
+      preConditions:
+        - onFail: MARK_RAN
+        - changeLogPropertyDefined:
+            property: migrateLegacy
+            value: "true"
+        - tableExists:
+            schemaName: ${legacySchema}
+            tableName: outbox_partition
+      changes:
+        - dropTable:
+            schemaName: ${legacySchema}
+            tableName: outbox_partition
+  - changeSet:
+      id: remove-legacy-outbox-instances
+      author: zeng-alt
+      preConditions:
+        - onFail: MARK_RAN
+        - changeLogPropertyDefined:
+            property: migrateLegacy
+            value: "true"
+        - tableExists:
+            schemaName: ${legacySchema}
+            tableName: outbox_instance
+      changes:
+        - dropTable:
+            schemaName: ${legacySchema}
+            tableName: outbox_instance
+  - changeSet:
+      id: create-event-publication-archive
+      author: zeng-alt
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE ${eventSchema}.event_publication_archive (
+                id UUID PRIMARY KEY,
+                completion_date TIMESTAMP WITH TIME ZONE,
+                event_type ${largeTextType} NOT NULL,
+                listener_id VARCHAR(255) NOT NULL,
+                publication_date TIMESTAMP WITH TIME ZONE NOT NULL,
+                serialized_event ${largeTextType} NOT NULL,
+                completion_attempts INTEGER DEFAULT 0 NOT NULL,
+                last_resubmission_date TIMESTAMP WITH TIME ZONE,
+                status VARCHAR(20) NOT NULL
+              );
+              CREATE INDEX idx_publication_archive_status_date
+                ON ${eventSchema}.event_publication_archive (status, publication_date, id);
+  - changeSet:
+      id: archive-completed-event-publications
+      author: zeng-alt
+      preConditions:
+        - onFail: CONTINUE
+        - changeLogPropertyDefined:
+            property: archivePublications
+            value: "true"
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO ${eventSchema}.event_publication_archive
+                (id, completion_date, event_type, listener_id, publication_date, serialized_event,
+                 completion_attempts, last_resubmission_date, status)
+              SELECT id, completion_date, event_type, listener_id, publication_date, serialized_event,
+                     completion_attempts, last_resubmission_date, status
+                FROM ${eventSchema}.event_publication
+               WHERE status = 'COMPLETED';
+              DELETE FROM ${eventSchema}.event_publication WHERE status = 'COMPLETED';

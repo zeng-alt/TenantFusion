@@ -48,6 +48,7 @@ spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-star
 
 spring-modulith-starter-core = { module = "org.springframework.modulith:spring-modulith-starter-core" }
 spring-modulith-starter-jpa = { module = "org.springframework.modulith:spring-modulith-starter-jpa" }
+spring-modulith-starter-jdbc = { module = "org.springframework.modulith:spring-modulith-starter-jdbc" }
 spring-modulith-starter-namastack = { module = "org.springframework.modulith:spring-modulith-starter-namastack" }
 namastack-outbox-api = { module = "io.namastack:namastack-outbox-api", version.ref = "namastack" }
 namastack-outbox-core = { module = "io.namastack:namastack-outbox-core", version.ref = "namastack" }

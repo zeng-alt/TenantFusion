@@ -1,8 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
-import com.github.zeng.alt.admin.infrastructure.entity.Permission;
-import com.github.zeng.alt.admin.query.api.dto.AbacPermissionVO;
 import com.github.zeng.alt.security.abac.AbacPolicy;
 import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
 import org.mapstruct.BeanMapping;
@@ -19,15 +17,6 @@ import org.mapstruct.ReportingPolicy;
  */
 @Mapper(componentModel = "spring")
 public interface AbacPolicyMapper {
-    @Mapping(target = "id", source = "permissionId")
-    @Mapping(target = "name", source = "name", defaultValue = "")
-    AbacPermissionVO toPermissionVO(Permission permission);
-
-
-    /**
-     * 未声明预授权的规则映射为后置授权，运行时要求活动事务。
-     * 所属权限取自惰性关联，读取侧查询必须 join fetch，避免过滤器链中脱管后抛异常。
-     */
     @Mapping(
             target = "id",
             source = "policyRuleId"
@@ -47,8 +36,7 @@ public interface AbacPolicyMapper {
     AbacPolicy toPolicy(PolicyRule rule);
 
     /**
-     * 新建规则骨架：主键由存储生成，租户列由调用方显式赋当前租户（与 {@code @TenantId} 插入回填一致），
-     * 权限关联由调用方查库后设置。
+     * 主键由存储生成，租户由调用方按认证上下文设置。
      */
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     @Mapping(
@@ -66,7 +54,7 @@ public interface AbacPolicyMapper {
     PolicyRule toEntity(AbacPolicyCreateCmd cmd);
 
     /**
-     * 仅替换条件与授权阶段；身份、租户、权限关联由调用方设置。
+     * 更新条件、授权阶段和业务权限，保留规则主键及租户。
      */
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     @Mapping(

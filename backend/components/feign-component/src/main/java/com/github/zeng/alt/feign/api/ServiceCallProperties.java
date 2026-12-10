@@ -10,7 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 本服务凭据及可选调用策略；服务身份自动使用 spring.application.name。
+ * 共享凭据及可选调用策略；服务身份自动使用 spring.application.name。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -21,13 +21,13 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("feign.service")
 public class ServiceCallProperties {
     private boolean enabled = true;
-    private String credential = "";
+    private String sharedCredential = "";
     private Duration ticketTtl = Duration.ofSeconds(60);
     private String ticketPrefix = "feign:user-ticket:";
     private List<@Valid RuleProperties> rules = List.of();
 
     /**
-     * 可声明的接口规则；资源边界通过 ServiceCallRulesCustomizer 贡献。
+     * 可声明的接口规则；数据租户上下文通过 ServiceCallRulesCustomizer 贡献。
      *
      * @author zeng-alt
      * @since 0.0.1-SNAPSHOT
@@ -39,8 +39,6 @@ public class ServiceCallProperties {
         private String method;
         @NotBlank
         private String path;
-        @NotBlank
-        private String scope;
         private ServiceCallMode mode = ServiceCallMode.USER;
     }
 }

@@ -1,16 +1,19 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
 import com.github.zeng.alt.admin.infrastructure.security.AbacWorkbenchService;
-import com.github.zeng.alt.admin.query.api.dto.AbacPermissionVO;
+import com.github.zeng.alt.admin.infrastructure.security.SecurityOperationVO;
 import com.github.zeng.alt.admin.query.api.dto.AbacPolicyCmd;
 import com.github.zeng.alt.admin.query.api.dto.AbacSimulationCmd;
 import com.github.zeng.alt.admin.query.api.dto.AbacSimulationVO;
+import com.github.zeng.alt.admin.query.api.dto.RoleOperationCmd;
+import com.github.zeng.alt.admin.query.service.RoleOperationService;
 import com.github.zeng.alt.api.exception.BaseException;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.security.abac.method.AbacSchemaDto;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyDto;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * ABAC 编辑、字段元数据及后端模拟求值端点。
@@ -32,11 +36,25 @@ import java.util.List;
 @RestController
 @RequestMapping("/v1/abac")
 @RequiredArgsConstructor
+@RegisterReflectionForBinding(RoleOperationCmd.class)
 public class AbacController {
     private final AbacWorkbenchService service;
+    private final RoleOperationService grants;
 
     @GetMapping("/permissions")
-    public RestResponse<List<AbacPermissionVO>> permissions() { return RestResponse.success(service.listPermissions()); }
+    public RestResponse<List<SecurityOperationVO>> permissions() { return RestResponse.success(service.listPermissions()); }
+
+    @GetMapping("/role-grants")
+    public RestResponse<Set<String>> listRoleGrants(@RequestParam String permission) {
+        return RestResponse.success(grants.listRoles(permission));
+    }
+
+    @PutMapping("/role-grants")
+    public RestResponse<Set<String>> updateRoleGrants(
+            @RequestParam String permission, @Valid @RequestBody RoleOperationCmd command
+    ) {
+        return grants.update(permission, command.roleCodes()).fold(RestResponse::fail, RestResponse::success);
+    }
 
     @GetMapping("/metadata")
     public RestResponse<AbacSchemaDto> metadata(@RequestParam String permission) {

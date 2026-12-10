@@ -41,6 +41,9 @@ class AdminAbacServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final RbacResourceService rbac = mock(RbacResourceService.class);
     private final SecurityProperties properties = new SecurityProperties();
+    private final com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository operationGrants =
+            mock(com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository.class);
+    private final SecurityOperationCatalog catalog = mock(SecurityOperationCatalog.class);
     private AdminAbacService service;
     private Authentication authentication;
 
@@ -49,7 +52,10 @@ class AdminAbacServiceTest {
         TenantContextHolder.setTenantId("t001");
         authentication = authentication("7");
         UserContextHolder.setAuthentication(authentication);
-        service = new AdminAbacService(rbac, users, properties, Mappers.getMapper(AbacUserMapper.class));
+        service = new AdminAbacService(rbac, users, properties, Mappers.getMapper(AbacUserMapper.class), operationGrants, catalog);
+        when(catalog.serviceId()).thenReturn("admin-application");
+        when(catalog.find(SecurityOperationKind.ABAC, "user:update")).thenReturn(Option.of(
+                new SecurityOperationVO("user:update", "更新用户", "", java.util.List.of(), false, "admin-application")));
         when(users.findById(7L)).thenReturn(Option.of(user(7L, 10L, "t001")));
     }
 
@@ -100,8 +106,9 @@ class AdminAbacServiceTest {
     }
 
     @Test
-    void shouldResolveTrustedSubjectWhenRbacGrants() {
-        when(rbac.findRolePermission(any(), eq("7"), eq("t001"))).thenReturn(Set.of("user:update"));
+    void shouldResolveTrustedSubjectWithIndependentMethodGrant() {
+        when(rbac.findUserRole("7", "t001")).thenReturn(Set.of("operator"));
+        when(operationGrants.listMethodOperations("t001", "admin-application", java.util.List.of("operator"))).thenReturn(Set.of("user:update"));
         final Either<String, AbacSubject> subject = service.resolve("user:update");
         assertThat(subject.isRight()).isTrue();
         assertThat(subject.get().tenant()).isEqualTo("t001");
@@ -109,9 +116,12 @@ class AdminAbacServiceTest {
     }
 
     @Test
-    void shouldRejectSubjectWhenRbacDenies() {
-        when(rbac.findRolePermission(any(), eq("7"), eq("t001"))).thenReturn(Set.of());
-        assertThat(service.resolve("user:update").isLeft()).isTrue();
+    void shouldRejectMethodEvenWhenHttpPermissionExists() {
+        when(rbac.findUserRole("7", "t001")).thenReturn(Set.of("operator"));
+        when(rbac.findPermission(eq("t001"), any(HttpResource.class))).thenReturn("user:update");
+        when(rbac.findRolePermission(any(), eq("7"), eq("t001"))).thenReturn(Set.of("user:update"));
+        assertThat(service.authorizeHttp(authentication, "PATCH", "/v1/user/{id}")).isEqualTo(Either.right(true));
+        assertThat(service.resolve("user:update").getLeft()).isEqualTo("没有方法执行权限");
     }
 
     @Test

@@ -1,5 +1,8 @@
 package com.github.zeng.alt.config.server.model;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -10,6 +13,7 @@ import jakarta.validation.constraints.Size;
  * @since 0.0.1-SNAPSHOT
  */
 public record ConfigUpdateCmd(
+    @XssPolicy(XssMode.STRUCTURED)
     @NotNull String content,
     @Size(max = 512) String description,
     String operator,

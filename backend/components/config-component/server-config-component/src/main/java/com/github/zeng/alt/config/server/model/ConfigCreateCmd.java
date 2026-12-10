@@ -1,5 +1,8 @@
 package com.github.zeng.alt.config.server.model;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -15,6 +18,7 @@ public record ConfigCreateCmd(
     @NotBlank String appCode,
     @NotBlank @Size(max = 255) String dataId,
     @Size(min = 1, max = 128) @Pattern(regexp = "(?s).*\\S.*") String group,
+    @XssPolicy(XssMode.STRUCTURED)
     @NotNull String content,
     @Size(max = 32) String format,
     @Size(max = 512) String description,

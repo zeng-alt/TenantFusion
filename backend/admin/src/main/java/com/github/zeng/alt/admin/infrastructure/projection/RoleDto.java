@@ -25,7 +25,10 @@ public class RoleDto {
     private Set<RolePermissionDto> rolePermissions = new HashSet<>();
 
     public Set<Long> getPermissionIds() {
-        return rolePermissions.stream().map(RolePermissionDto::getPermission).map(PermissionDto::getPermissionId).collect(Collectors.toSet());
+        return rolePermissions.stream().map(RolePermissionDto::getPermission)
+                .filter(permission -> !"DATA".equals(permission.getResourceType())
+                        && !"ABAC".equals(permission.getResourceType()))
+                .map(PermissionDto::getPermissionId).collect(Collectors.toSet());
     }
 
     @Data
@@ -37,5 +40,6 @@ public class RoleDto {
     @Data
     public static class PermissionDto {
         private Long permissionId;
+        private String resourceType;
     }
 }

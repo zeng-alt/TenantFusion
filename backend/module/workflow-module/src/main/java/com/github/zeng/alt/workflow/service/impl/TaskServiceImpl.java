@@ -12,16 +12,20 @@ import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.workflow.model.*;
 import com.github.zeng.alt.workflow.service.TaskFormResolver;
 import com.github.zeng.alt.workflow.service.TaskService;
+import com.github.zeng.alt.workflow.service.WorkflowFormXss;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 用户任务服务实现
@@ -37,6 +41,8 @@ public class TaskServiceImpl implements TaskService {
     private final HistoryApi historyApi;
     private final TaskFormResolver taskFormResolver;
     private final AuthHelper authHelper;
+    private final WorkflowFormXss formXss;
+    private final ObjectMapper objectMapper;
 
     @Override
     public PageRestResponse<TaskVO> queryTasks(com.github.zeng.alt.workflow.model.TaskQuery query) {
@@ -102,8 +108,21 @@ public class TaskServiceImpl implements TaskService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void completeTask(CompleteTaskCmd cmd) {
-        taskApi.complete(cmd.getTaskId(), cmd.getVariables(), cmd.getComment(), UserContextHolder.getUsername());
+        ProcessInstanceOwnership.checkVariables(cmd.getVariables());
+        taskApi.complete(cmd.getTaskId(), sanitizeVariables(cmd), cmd.getComment(), UserContextHolder.getUsername());
         log.info("完成任务: " + cmd.getTaskId());
+    }
+
+    private Map<String, Object> sanitizeVariables(CompleteTaskCmd cmd) {
+        final Map<String, Object> variables = cmd.getVariables();
+        if (variables == null || variables.isEmpty()) {
+            return variables;
+        }
+        final var richFields = taskFormResolver.resolveByTaskId(cmd.getTaskId()).stream()
+                .flatMap(form -> formXss.richFields(form.getDefinition()).stream())
+                .collect(Collectors.toUnmodifiableSet());
+        final var data = formXss.readInput(objectMapper.valueToTree(variables), richFields);
+        return objectMapper.convertValue(data, new TypeReference<Map<String, Object>>() { });
     }
 
     @Override
@@ -114,6 +133,7 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     public void resolveTask(String taskId, Map<String, Object> variables) {
+        ProcessInstanceOwnership.checkVariables(variables);
         taskApi.resolve(taskId, variables);
         log.info("解决委派任务: " + taskId);
     }

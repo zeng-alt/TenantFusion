@@ -1,5 +1,8 @@
 package com.github.zeng.alt.workflow.model;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
@@ -24,5 +27,6 @@ public class CompleteTaskCmd implements Serializable {
     private String comment;
 
     @Schema(name = "流程变量")
+    @XssPolicy(XssMode.STRUCTURED)
     private Map<String, Object> variables;
 }

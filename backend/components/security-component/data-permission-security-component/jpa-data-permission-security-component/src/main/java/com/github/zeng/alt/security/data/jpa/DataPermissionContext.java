@@ -24,6 +24,10 @@ final class DataPermissionContext {
 
     static boolean active() { return SCOPES.get() != null && !SCOPES.get().isEmpty(); }
 
+    static boolean canReadWithoutScope(boolean required) {
+        return policyRead() || (!required && !active());
+    }
+
     static <T> T readPolicy(Supplier<T> supplier) {
         final boolean previous = policyRead();
         POLICY_READ.set(true);

@@ -36,7 +36,7 @@ class TaskServiceImplTest {
     private final TaskApi tasks = mock(TaskApi.class);
     private final SecurityProperties properties = new SecurityProperties();
     private final TaskServiceImpl service = new TaskServiceImpl(tasks, mock(), mock(), new AuthHelperImpl(
-            properties, new StaticListableBeanFactory().getBeanProvider(AuthorityResolver.class)));
+            properties, new StaticListableBeanFactory().getBeanProvider(AuthorityResolver.class)), mock(), mock());
 
     TaskServiceImplTest() {
         properties.getAdmin().setCode("admin");

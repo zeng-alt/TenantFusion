@@ -35,8 +35,8 @@ export function createPermissionGuard(router) {
       useDictStore().clearDicts()
       const [user, permissions, admin] = await Promise.all([getUserInfo(), getPermissions(), getAdmin()])
       userStore.setUser(user)
-      permissionStore.setPermissions(permissions)
       permissionStore.setAdmin(admin)
+      permissionStore.setPermissions(permissions)
       const routeComponents = import.meta.glob('@/views/**/*.vue')
       permissionStore.accessRoutes.forEach((route) => {
         route.component = routeComponents[route.component] || undefined

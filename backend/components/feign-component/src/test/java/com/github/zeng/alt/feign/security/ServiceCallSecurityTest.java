@@ -17,7 +17,6 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,16 +57,10 @@ class ServiceCallSecurityTest {
     private ServiceCallPolicy policy;
     private ServiceCallAuthenticationFilter filter;
     private CacheStringOperations strings;
-    private com.github.zeng.alt.feign.api.ServiceCredentialTemplate credentials;
-    private com.github.zeng.alt.feign.api.ServiceCredentialDto profile;
 
     @BeforeEach
     void setup() {
-        profile = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", ServiceCredentialHelper.hash("test-key"),
-                true, Set.of("config:read", "order:read"), Map.of());
-        credentials = mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
-        when(credentials.getDetail(anyString())).thenAnswer(call -> io.vavr.control.Either.right(
-                Option.of("workflow".equals(call.getArgument(0)) ? profile : null)));
+        properties.setSharedCredential("test-key");
         final var storage = mock(StorageTemplate.class);
         strings = mock(CacheStringOperations.class);
         when(storage.opsForString()).thenReturn(strings);
@@ -79,10 +72,15 @@ class ServiceCallSecurityTest {
         final var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("tickets", tickets);
         policy = new ServiceCallPolicy(List.of(
-                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/config"), ServiceCallMode.SERVICE, "config:read"),
-                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/orders"), ServiceCallMode.USER, "order:read")),
+                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/config"), ServiceCallMode.SERVICE),
+                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/orders"), ServiceCallMode.USER)),
                 beans.getBeanProvider(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class));
-        filter = new ServiceCallAuthenticationFilter(new ServiceCallAuthenticationResolver(credentials, policy, beans.getBeanProvider(UserTicketService.class), environment()),
+        filter = new ServiceCallAuthenticationFilter(new ServiceCallAuthenticationResolver(
+                policy,
+                beans.getBeanProvider(UserTicketService.class),
+                environment(),
+                properties
+        ),
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), new AccessDeniedHandlerImpl());
     }
 
@@ -137,7 +135,12 @@ class ServiceCallSecurityTest {
         if (reason.equals("corrupt")) { cache.put(properties.getTicketPrefix() + ticket, "invalid-json"); }
         if (reason.equals("expired")) { tickets = expiredStore(); }
         final var beans = new DefaultListableBeanFactory(); beans.registerSingleton("tickets", tickets);
-        final var testFilter = new ServiceCallAuthenticationFilter(new ServiceCallAuthenticationResolver(credentials, policy, beans.getBeanProvider(UserTicketService.class), environment()),
+        final var testFilter = new ServiceCallAuthenticationFilter(new ServiceCallAuthenticationResolver(
+                policy,
+                beans.getBeanProvider(UserTicketService.class),
+                environment(),
+                properties
+        ),
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), new AccessDeniedHandlerImpl());
         final var request = request("/orders", "USER");
         request.addHeader("Authorization", "Bearer externally-valid-or-invalid");
@@ -176,14 +179,11 @@ class ServiceCallSecurityTest {
     }
 
     @Test
-    void disabledAndRotatedCentralCredentialsCannotAuthenticate() throws Exception {
-        profile = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", profile.credentialHash(), false,
-                profile.scopes(), profile.resources());
+    void changingSharedCredentialRejectsThePreviousValue() throws Exception {
+        properties.setSharedCredential("new-key");
         assertThat(denied("/config", "SERVICE")).isEqualTo(401);
-        profile = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", ServiceCredentialHelper.hash("new-key"), true,
-                profile.scopes(), profile.resources());
-        assertThat(denied("/config", "SERVICE")).isEqualTo(401);
-        final var request = request("/config", "SERVICE"); request.removeHeader(ServiceCallHeaders.KEY);
+        final var request = request("/config", "SERVICE");
+        request.removeHeader(ServiceCallHeaders.KEY);
         request.addHeader(ServiceCallHeaders.KEY, "new-key");
         final var response = new MockHttpServletResponse();
         filter.doFilter(request, response, (req, res) -> assertThat(UserContextHolder.getAuthentication()).isNotNull());

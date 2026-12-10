@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "alt.tenant.remote.enabled=true",
         "alt.tenant.remote.base-url=http://127.0.0.1:${tenant.stub.port}",
         "spring.application.name=workflow",
-        "feign.service.credential=svc-test",
+        "feign.service.shared-credential=svc-test",
         "alt.tenant.remote.cache-ttl=PT10M"})
 class TenantFeignEndToEndTest {
 

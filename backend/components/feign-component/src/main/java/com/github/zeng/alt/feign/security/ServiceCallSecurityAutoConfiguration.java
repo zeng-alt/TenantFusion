@@ -2,7 +2,6 @@ package com.github.zeng.alt.feign.security;
 
 import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.feign.api.ServiceCallProperties;
-import com.github.zeng.alt.feign.api.ServiceCredentialTemplate;
 import com.github.zeng.alt.security.api.AuthorizationConstraint;
 import com.github.zeng.alt.security.core.web.SecurityBuilderCustomizer;
 import com.github.zeng.alt.storage.StorageTemplate;
@@ -57,7 +56,7 @@ public class ServiceCallSecurityAutoConfiguration {
         final var rules = new ServiceCallRules();
         customizers.orderedStream().forEach(customizer -> customizer.customize(rules));
         properties.getRules().forEach(rule -> rules.add(new ServiceCallRule(PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.valueOf(rule.getMethod()), rule.getPath()), rule.getMode(), rule.getScope())));
+                .matcher(HttpMethod.valueOf(rule.getMethod()), rule.getPath()), rule.getMode())));
         return new ServiceCallPolicy(rules.build(), mappings);
     }
 
@@ -79,21 +78,14 @@ public class ServiceCallSecurityAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(StorageTemplate.class)
-    @ConditionalOnMissingBean(ServiceCredentialTemplate.class)
-    public StorageServiceCredentialTemplate serviceCredentialTemplate(StorageTemplate storage, ObjectProvider<ObjectMapper> mappers) {
-        return new StorageServiceCredentialTemplate(storage, mappers.getIfAvailable(ObjectMapper::new));
-    }
-
-    @Bean
     @ConditionalOnMissingBean(ServiceCallAuthenticationResolver.class)
     public ServiceCallAuthenticationResolver serviceCallAuthenticationResolver(
-            ServiceCredentialTemplate credentials,
             ServiceCallPolicy policy,
             ObjectProvider<UserTicketService> tickets,
-            Environment environment
+            Environment environment,
+            ServiceCallProperties properties
     ) {
-        return new ServiceCallAuthenticationResolver(credentials, policy, tickets, environment);
+        return new ServiceCallAuthenticationResolver(policy, tickets, environment, properties);
     }
 
     @Bean

@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 服务身份通过实际 Spring Security 链，只授权允许租户的策略查询。
+ * 共享凭据通过实际 Spring Security 链，只授权 SERVICE 模式的策略查询。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -50,9 +50,8 @@ class AbacServiceSecurityTest {
                     WebSecurityAutoConfiguration.class, AbacServerAutoConfiguration.class,
                     com.github.zeng.alt.feign.security.ServiceCallSecurityAutoConfiguration.class))
             .withUserConfiguration(Application.class)
-            .withBean(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class, this::credentials)
             .withPropertyValues("security.username-login.enabled=false", "security.abac.server.enabled=true",
-                    "spring.application.name=admin");
+                    "spring.application.name=admin", "feign.service.shared-credential=test-key");
 
     @AfterEach
     void clearContexts() {
@@ -72,7 +71,7 @@ class AbacServiceSecurityTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"unknown,test-key", "workflow,wrong-key", "workflow,''", "'',test-key"})
+    @CsvSource({"unknown,wrong-key", "workflow,wrong-key", "workflow,''", "'',test-key"})
     void rejectsInvalidServiceIdentity(String client, String key) {
         runner.run(context -> mvc(context).perform(serviceRequest("t001", "t001")
                         .header("X-Service-Client", client).header("X-Service-Key", key).header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
@@ -80,15 +79,15 @@ class AbacServiceSecurityTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"t002,t002", "t001,t002", "'',t001"})
-    void rejectsUnpermittedOrMismatchedTenant(String headerTenant, String queryTenant) {
+    @CsvSource({"t001,t001", "t002,t002"})
+    void sharedServiceCanReadPoliciesForAnyTenant(String headerTenant, String queryTenant) {
         runner.run(context -> mvc(context).perform(serviceRequest(headerTenant, queryTenant)
                         .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
-                .andExpect(status().isForbidden()));
+                .andExpect(status().isOk()));
     }
 
     @Test
-    void requiresServiceIdentityAndTenantHeader() {
+    void requiresServiceIdentityAndEstablishesTheQueryTenant() {
         runner.run(context -> {
             final MockMvc mvc = mvc(context);
             mvc.perform(serviceRequest("t001", "t001")).andExpect(status().isUnauthorized());
@@ -97,7 +96,7 @@ class AbacServiceSecurityTest {
                     .andExpect(status().isUnauthorized());
             mvc.perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "update")
                             .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isOk());
         });
     }
 
@@ -125,15 +124,6 @@ class AbacServiceSecurityTest {
                 mvc(context).perform(serviceRequest("t001", "t001")
                                 .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
                         .andExpect(status().isForbidden()));
-    }
-
-    private com.github.zeng.alt.feign.api.ServiceCredentialTemplate credentials() {
-        final var registry = org.mockito.Mockito.mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
-        final var account = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of("abac:read"), java.util.Map.of("tenants", java.util.Set.of("t001")));
-        org.mockito.Mockito.when(registry.getDetail(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(call -> io.vavr.control.Either.right(io.vavr.control.Option.of(
-                        "workflow".equals(call.getArgument(0)) ? account : null)));
-        return registry;
     }
 
     private MockHttpServletRequestBuilder serviceRequest(String headerTenant, String queryTenant) {

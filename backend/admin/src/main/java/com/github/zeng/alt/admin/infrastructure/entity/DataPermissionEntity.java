@@ -11,6 +11,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -32,8 +34,9 @@ public class DataPermissionEntity extends TenantBaseEntity<Long> {
     @Id
     @SnowflakeId
     private Long dataPermissionId;
-    private String resource;
-    private String permission;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "permission_id")
+    private DataPermissionResource permission;
     private String roleCode;
     @Enumerated(EnumType.STRING)
     @Column(name = "scope_type")

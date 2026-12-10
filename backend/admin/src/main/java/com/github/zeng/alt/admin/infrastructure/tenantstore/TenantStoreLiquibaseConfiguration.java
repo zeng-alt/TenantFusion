@@ -15,8 +15,11 @@ import org.springframework.core.io.ResourceLoader;
 import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * 租户库 Liquibase 装配：在独立物理租户库上执行 {@code db.changelog-tenant.yaml}。
@@ -54,9 +57,7 @@ public class TenantStoreLiquibaseConfiguration {
     }
 
     /**
-     * 定序：租户业务迁移（tenantLiquibaseRunner，读租户库决定迁哪些 schema/库）
-     * 必须等租户库建表（本文件的 runner）完成后才能跑，否则查 main_tenant 直接报错。
-     * 跨模块加不上 {@code @DependsOn}，只能在这里以后处理器补依赖边。
+     * 租户业务迁移与 JPA 初始化都可能读取租户路由，先执行独立租户库迁移。
      *
      * @return BeanFactory 后处理器
      */
@@ -66,27 +67,17 @@ public class TenantStoreLiquibaseConfiguration {
             if (!(beanFactory instanceof DefaultListableBeanFactory registry)) {
                 return;
             }
-            if (!registry.containsBeanDefinition("tenantLiquibaseRunner")
-                    || !registry.containsBeanDefinition("tenantStoreMigrationRunner")) {
+            if (!registry.containsBeanDefinition("tenantStoreMigrationRunner")) {
                 return;
             }
-            String[] dependsOn = registry.getBeanDefinition("tenantLiquibaseRunner").getDependsOn();
-            if (dependsOn == null) {
-                dependsOn = new String[0];
-            }
-            boolean present = false;
-            for (String name : dependsOn) {
-                if ("tenantStoreMigrationRunner".equals(name)) {
-                    present = true;
-                    break;
-                }
-            }
-            if (!present) {
-                String[] merged = new String[dependsOn.length + 1];
-                System.arraycopy(dependsOn, 0, merged, 0, dependsOn.length);
-                merged[dependsOn.length] = "tenantStoreMigrationRunner";
-                registry.getBeanDefinition("tenantLiquibaseRunner").setDependsOn(merged);
-            }
+            List.of("tenantLiquibaseRunner", "entityManagerFactory").stream()
+                    .filter(registry::containsBeanDefinition).forEach(name -> {
+                        final var definition = registry.getBeanDefinition(name);
+                        final String[] dependencies = definition.getDependsOn();
+                        final var existing = dependencies == null ? Stream.<String>empty() : Arrays.stream(dependencies);
+                        definition.setDependsOn(Stream.concat(existing, Stream.of("tenantStoreMigrationRunner"))
+                                .distinct().toArray(String[]::new));
+                    });
         };
     }
 

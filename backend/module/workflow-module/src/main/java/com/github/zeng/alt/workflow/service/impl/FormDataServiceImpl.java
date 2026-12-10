@@ -23,6 +23,7 @@ import com.github.zeng.alt.workflow.repository.FormDataRepository;
 import com.github.zeng.alt.workflow.repository.FormTemplateRepository;
 import com.github.zeng.alt.workflow.repository.FormTemplateVersionRepository;
 import com.github.zeng.alt.workflow.service.FormDataService;
+import com.github.zeng.alt.workflow.service.WorkflowFormXss;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,7 @@ public class FormDataServiceImpl implements FormDataService {
     private final FormTemplateVersionRepository formTemplateVersionRepository;
     private final DslDataValidator dslDataValidator;
     private final ObjectMapper objectMapper;
+    private final WorkflowFormXss formXss;
 
     @Override
     @Transactional(readOnly = true)
@@ -81,7 +83,10 @@ public class FormDataServiceImpl implements FormDataService {
     @Transactional(readOnly = true)
     public FormDataVO getDetail(Long id) {
         FormDataEntity entity = getRequiredEntity(id);
-        return FormDataVO.from(entity, objectMapper, resolveTemplateName(entity.getFormTemplateId()));
+        final FormDataVO view = FormDataVO.from(entity, objectMapper, resolveTemplateName(entity.getFormTemplateId()));
+        final JsonNode definition = resolveDefinition(entity.getFormTemplateId(), entity.getFormVersion());
+        view.setData(formXss.cleanForDisplay(view.getData(), formXss.richFields(definition)));
+        return view;
     }
 
     @Override
@@ -94,11 +99,12 @@ public class FormDataServiceImpl implements FormDataService {
         Integer formVersion = resolveCurrentFormVersion(template.getFormTemplateId(), cmd.getFormVersion());
         entity.setFormVersion(formVersion);
         entity.setProcessInstanceId(cmd.getProcessInstanceId());
-        JsonNode dataNode = parseData(cmd.getData());
+        final JsonNode definition = resolveDefinition(template.getFormTemplateId(), formVersion);
+        final JsonNode dataNode = formXss.readInput(parseData(cmd.getData()), formXss.richFields(definition));
         entity.setData(serializeNode(dataNode));
         entity.setStatus(cmd.getStatus() == null ? FormDataStatus.SUBMITTED : cmd.getStatus());
         if (entity.getStatus() == FormDataStatus.SUBMITTED) {
-            validateFormData(template.getFormTemplateId(), formVersion, dataNode);
+            validateFormData(definition, dataNode);
             entity.setSubmittedDate(LocalDateTime.now());
         }
         entity.setRemark(cmd.getRemark());
@@ -117,9 +123,11 @@ public class FormDataServiceImpl implements FormDataService {
         if (cmd.getProcessInstanceId() != null) {
             entity.setProcessInstanceId(cmd.getProcessInstanceId());
         }
+        final JsonNode definition = resolveDefinition(entity.getFormTemplateId(), entity.getFormVersion());
+        final Set<String> richFields = formXss.richFields(definition);
         JsonNode merged = null;
         if (cmd.getData() != null) {
-            JsonNode incoming = parseData(cmd.getData());
+            final JsonNode incoming = formXss.readInput(parseData(cmd.getData()), richFields);
             JsonNode existing = parseData(entity.getData());
             merged = mergeObject(existing, incoming);
             entity.setData(serializeNode(merged));
@@ -135,11 +143,13 @@ public class FormDataServiceImpl implements FormDataService {
         }
         if (entity.getStatus() == FormDataStatus.SUBMITTED) {
             JsonNode toValidate = merged != null ? merged : parseData(entity.getData());
-            validateFormData(entity.getFormTemplateId(), entity.getFormVersion(), toValidate);
+            validateFormData(definition, toValidate);
         }
         FormDataEntity saved = formDataRepository.save(entity);
         log.info("更新表单数据: id=" + id);
-        return FormDataVO.from(saved, objectMapper, resolveTemplateName(saved.getFormTemplateId()));
+        final FormDataVO view = FormDataVO.from(saved, objectMapper, resolveTemplateName(saved.getFormTemplateId()));
+        view.setData(formXss.cleanForDisplay(view.getData(), richFields));
+        return view;
     }
 
     @Override
@@ -155,16 +165,15 @@ public class FormDataServiceImpl implements FormDataService {
     public Map<String, String> validate(FormDataValidateCmd cmd) {
         formTemplateRepository.findById(cmd.getFormTemplateId())
                 .getOrElseThrow(() -> new BaseException("表单模板不存在: " + cmd.getFormTemplateId()));
-        JsonNode dataNode = parseData(cmd.getData());
         JsonNode definition = resolveDefinition(cmd.getFormTemplateId(), cmd.getFormVersion());
+        final JsonNode dataNode = formXss.readInput(parseData(cmd.getData()), formXss.richFields(definition));
         if (definition == null) {
             return Map.of();
         }
         return dslDataValidator.validate(definition, toDataMap(dataNode));
     }
 
-    private void validateFormData(Long formTemplateId, Integer formVersion, JsonNode dataNode) {
-        JsonNode definition = resolveDefinition(formTemplateId, formVersion);
+    private void validateFormData(JsonNode definition, JsonNode dataNode) {
         if (definition == null) {
             return;
         }

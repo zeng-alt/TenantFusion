@@ -41,7 +41,7 @@ class FeignAbacPolicyEndToEndTest {
             new ApplicationContextRunner().withUserConfiguration(Application.class).withPropertyValues(
                     "security.abac.client.source=remote", "security.abac.client.service-id=policy-server",
                     "spring.application.name=workflow",
-                    "feign.service.credential=test-key",
+                    "feign.service.shared-credential=test-key",
                     "security.abac.method.enabled=false", "spring.cloud.refresh.enabled=false",
                     "spring.cloud.discovery.client.simple.instances.policy-server[0].uri=http://127.0.0.1:"
                             + server.getAddress().getPort())

@@ -1,5 +1,6 @@
 package com.github.zeng.alt.workflow.model;
 
+import com.github.zeng.alt.security.data.DataResource;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Data;
@@ -15,6 +16,7 @@ import java.util.List;
  */
 @Data
 @Builder
+@DataResource("workflow-process-instance")
 @Schema(name = "流程实例")
 public class ProcessInstanceVO implements Serializable {
 

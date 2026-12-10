@@ -38,6 +38,9 @@ springdoc:
       url: https://example.com
 
 security:
+  data-permission:
+    client:
+      base-url: ${DATA_PERMISSION_ADMIN_URL:http://127.0.0.1:8080}
   jwt-auth:
     # 仅供本地开发的默认密钥；生产必须通过 JWT_SECRET / JWT_SECRET_REFRESH 环境变量注入
     # admin 与 workflow 两个应用必须使用同一对密钥，否则 workflow 无法校验 admin 签发的 token
@@ -46,6 +49,9 @@ security:
     validation: true
   context:
     enabled-access: true
+  whitelist:
+    permit-all:
+      - path: /h2-console/**
 
 
 operaton:
@@ -87,7 +93,7 @@ alt:
         enabled: true
         base-url: http://127.0.0.1:8080
 
-# 本服务凭据由平台登记后注入，服务名自动使用 spring.application.name。
+# 同一信任域的内部服务注入相同共享凭据，服务名自动使用 spring.application.name。
 feign:
   service:
-    credential: ${SERVICE_CREDENTIAL:}
+    shared-credential: ${INTERNAL_SERVICE_CREDENTIAL:}

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@ServiceCall(mode = ServiceCallMode.USER, scope = "config:manage")
+@ServiceCall(mode = ServiceCallMode.USER)
 @RestController
 @RequestMapping("/api/config/admin")
 @RequiredArgsConstructor

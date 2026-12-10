@@ -62,7 +62,8 @@ public class DataPermissionJpaAutoConfiguration {
         final var pointcut = new StaticMethodMatcherPointcut() {
             @Override
             public boolean matches(Method method, Class<?> target) {
-                return DataPermissionMethodHelper.resolve(method, target).isDefined();
+                return DataPermissionMethodHelper.resolve(method, target)
+                        .exists(com.github.zeng.alt.security.data.DataPermission::applyFilter);
             }
         };
         final MethodInterceptor interceptor = invocation -> interceptors.getObject().invoke(invocation);

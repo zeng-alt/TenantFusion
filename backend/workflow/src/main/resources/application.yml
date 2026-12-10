@@ -2,6 +2,17 @@ server:
   port: 8081
 
 spring:
+  liquibase:
+    enabled: false
+  modulith:
+    events:
+      completion-mode: archive
+      externalization:
+        mode: outbox
+      jdbc:
+        schema: ${alt.event.store.schema}
+        schema-initialization:
+          enabled: false
   http:
     converters:
       preferred-json-mapper: jackson
@@ -16,10 +27,17 @@ logging:
   register-shutdown-hook: false
 
 alt:
+  event:
+    store:
+      schema: event_workflow
+      table-prefix: ""
   tenant:
     root-tenant-id: ""
 
 security:
+  data-permission:
+    client:
+      source: remote
   context:
     admin:
       id: 1
@@ -29,3 +47,11 @@ operaton:
   bpm:
     authorization:
       tenant-check-enabled: true
+
+namastack:
+  outbox:
+    jdbc:
+      schema-name: ${alt.event.store.schema}
+      table-prefix: ${alt.event.store.table-prefix:}
+      schema-initialization:
+        enabled: false

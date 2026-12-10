@@ -1,5 +1,8 @@
 package com.github.zeng.alt.admin.query.api.dto;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;
 import lombok.Data;
@@ -22,6 +25,7 @@ public class CreateUserDto {
 
     @NotEmpty(message = "密码不能为空")
     @Schema(name = "密码")
+    @XssPolicy(XssMode.STRUCTURED)
     private String password;
 
     @Schema(name = "状态")

@@ -25,13 +25,14 @@ public class JpaAbacPolicyRepository implements AbacPolicyRepository {
 
     private final PolicyRuleRepository repository;
     private final AbacPolicyMapper mapper;
+    private final SecurityOperationCatalog catalog;
 
     @Override
     public Either<AbacFailure, List<AbacPolicy>> list(AbacPolicyQuery query) {
         if (!query.tenant().equals(TenantContextHolder.getTenantId())) {
             return Either.left(new AbacFailure("TENANT_MISMATCH", "策略租户与当前数据租户不一致"));
         }
-        return Try.of(() -> repository.listByPermission(query.tenant(), query.permission()).stream()
+        return Try.of(() -> repository.listByPermission(query.tenant(), catalog.serviceId(), query.permission()).stream()
                 .map(mapper::toPolicy)
                 .toList()).toEither(new AbacFailure("POLICY_QUERY_FAILED", "策略数据库查询失败"));
     }

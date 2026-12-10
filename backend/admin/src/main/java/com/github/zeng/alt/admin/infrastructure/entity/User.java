@@ -3,6 +3,10 @@ package com.github.zeng.alt.admin.infrastructure.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.zeng.alt.admin.infrastructure.listener.UserListener;
+import com.github.zeng.alt.admin.query.api.UserDataPermission;
+import com.github.zeng.alt.security.data.DataColumn;
+import com.github.zeng.alt.security.data.DataColumnType;
+import com.github.zeng.alt.security.data.DataResource;
 import com.github.zeng.alt.tenant.row.TenantBaseEntity;
 import com.github.zeng.alt.domain.key.SnowflakeId;
 import com.github.zeng.alt.domain.validation.UniqueCheck;
@@ -20,6 +24,7 @@ import java.util.List;
 
 @Entity
 @Table(name = "main_user")
+@DataResource(value = UserDataPermission.RESOURCE, requireScope = false)
 @Getter
 @Setter
 @SQLDelete(sql = """
@@ -33,6 +38,7 @@ import java.util.List;
 public class User extends TenantBaseEntity<Long> {
 
     @Id @SnowflakeId
+    @DataColumn(DataColumnType.OWNER)
     private Long userId;
 
     @Column(length = 64)
@@ -48,6 +54,7 @@ public class User extends TenantBaseEntity<Long> {
     private String gender;
 
     @QueryField
+    @DataColumn(DataColumnType.DEPARTMENT)
     private Long deptId;
 
     @QueryField

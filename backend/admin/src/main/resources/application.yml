@@ -4,8 +4,13 @@
 spring:
   modulith:
     events:
+      completion-mode: archive
       externalization:
         mode: outbox
+      jdbc:
+        schema: ${alt.event.store.schema}
+        schema-initialization:
+          enabled: false
   http:
     converters:
       preferred-json-mapper: jackson
@@ -23,6 +28,8 @@ logging:
 namastack:
   outbox:
     jdbc:
+      schema-name: ${alt.event.store.schema}
+      table-prefix: ${alt.event.store.table-prefix:}
       schema-initialization:
         enabled: false
 
@@ -35,6 +42,17 @@ namastack:
 
 # 内置管理员的数据查询全量授权仍受当前租户边界限制。
 alt:
+  event:
+    store:
+      schema: event_admin
+      table-prefix: ""
+      migrate-legacy-tables: true
+    management:
+      sources:
+        workflow:
+          name: 工作流服务
+          service-id: workflow-application
+          base-url: ${WORKFLOW_EVENT_URL:http://127.0.0.1:8081}
   tenant:
     root-tenant-id: ""
 
@@ -67,6 +85,8 @@ security:
         path: /v1/menu/resource/validate
   data-permission:
     administrator-all: true
+    server:
+      enabled: true
 
 config:
   client:

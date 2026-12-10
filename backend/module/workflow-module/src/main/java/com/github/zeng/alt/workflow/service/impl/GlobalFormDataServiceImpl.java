@@ -1,6 +1,7 @@
 package com.github.zeng.alt.workflow.service.impl;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.github.zeng.alt.api.exception.BaseException;
 import com.github.zeng.alt.api.rest.PageRestResponse;
@@ -11,6 +12,8 @@ import com.github.zeng.alt.workflow.model.GlobalFormDataVO;
 import com.github.zeng.alt.workflow.model.GlobalFormDefinitionVO;
 import com.github.zeng.alt.workflow.repository.GlobalFormDataRepository;
 import com.github.zeng.alt.workflow.service.GlobalFormDataService;
+import com.github.zeng.alt.workflow.service.GlobalFormResolver;
+import com.github.zeng.alt.workflow.service.WorkflowFormXss;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 流程全局表单数据服务实现
@@ -37,6 +41,8 @@ public class GlobalFormDataServiceImpl implements GlobalFormDataService {
 
     private final GlobalFormDataRepository globalFormDataRepository;
     private final ObjectMapper objectMapper;
+    private final GlobalFormResolver definitions;
+    private final WorkflowFormXss formXss;
 
     @Override
     @Transactional(readOnly = true)
@@ -88,7 +94,7 @@ public class GlobalFormDataServiceImpl implements GlobalFormDataService {
                 .orElseGet(GlobalFormDataEntity::new);
         entity.setProcessInstanceId(cmd.getProcessInstanceId());
         entity.setWorkflowCode(cmd.getWorkflowCode());
-        entity.setData(serializeData(cmd.getData()));
+        entity.setData(serializeData(cmd.getData(), richFields(readDefinition(entity.getDefinition()))));
         entity.setSubmittedDate(LocalDateTime.now());
         GlobalFormDataEntity saved = globalFormDataRepository.save(entity);
         log.info("提交全局表单数据: processInstanceId=" + saved.getProcessInstanceId()
@@ -101,8 +107,28 @@ public class GlobalFormDataServiceImpl implements GlobalFormDataService {
     public GlobalFormDataVO getByProcessInstanceId(String processInstanceId) {
         return globalFormDataRepository
                 .findFirstByProcessInstanceIdOrderByLastModifiedDateDesc(processInstanceId)
-                .map(entity -> GlobalFormDataVO.from(entity, objectMapper))
+                .map(entity -> {
+                    final GlobalFormDataVO view = GlobalFormDataVO.from(entity, objectMapper);
+                    view.setData(formXss.cleanForDisplay(view.getData(), richFields(view.getDefinition())));
+                    return view;
+                })
                 .orElse(null);
+    }
+
+    private Set<String> richFields(JsonNode snapshot) {
+        if (snapshot == null || !"CAMUNDA".equals(snapshot.path("type").asString())) {
+            return Set.of();
+        }
+        return definitions.findTemplateDefinition(
+                snapshot.path("formRef").asString(),
+                snapshot.path("formRefBinding").asString(),
+                snapshot.path("formRefVersion").asString())
+                .map(formXss::richFields)
+                .getOrElse(Set.of());
+    }
+
+    private JsonNode readDefinition(String definition) {
+        return definition == null ? objectMapper.getNodeFactory().nullNode() : objectMapper.readTree(definition);
     }
 
     /**
@@ -129,12 +155,13 @@ public class GlobalFormDataServiceImpl implements GlobalFormDataService {
      * @param data 字段值（JSON 字符串）
      * @return 规范化后的 JSON 字符串
      */
-    private String serializeData(String data) {
+    private String serializeData(String data, Set<String> richFields) {
         if (data == null || data.isBlank()) {
             throw new BaseException("表单数据不能为空");
         }
         try {
-            return objectMapper.writeValueAsString(objectMapper.readTree(data));
+            final JsonNode clean = formXss.readInput(objectMapper.readTree(data), richFields);
+            return objectMapper.writeValueAsString(clean);
         } catch (JacksonException e) {
             throw new BaseException("表单数据不是合法的 JSON: " + e.getOriginalMessage());
         }

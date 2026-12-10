@@ -57,7 +57,7 @@ security:
       read-timeout: 5s
 feign:
   service:
-    credential: ${SERVICE_CREDENTIAL}
+    shared-credential: ${INTERNAL_SERVICE_CREDENTIAL}
 spring:
   cloud:
     refresh:
@@ -72,19 +72,10 @@ spring:
 公共 Feign 组件的 `SERVICE` 模式统一传递服务凭据，不转发用户 JWT；查询对应的 `X-Tenant-Id` 仍由接口参数明确传递。
 调用方身份自动取 `spring.application.name`，Feign name 使用目标应用名，contextId 为 `abacPolicies`。
 
-平台管理员通过 `POST /api/service-credentials` 一次登记调用方及其资源范围：
+调用方与接收方注入同一个 `INTERNAL_SERVICE_CREDENTIAL`，无需登记调用方或配置逐服务租户授权。
+启用服务端仍设置 `security.abac.server.enabled=true`。
 
-```json
-{
-  "serviceId": "workflow-application",
-  "scopes": ["abac:read"],
-  "resources": {"tenants": ["t001", "t002"]}
-}
-```
-
-把返回的凭据注入该应用的 `SERVICE_CREDENTIAL`；接收方通过共享平台记录验证，不再维护本地调用方清单。启用服务端仍设置 `security.abac.server.enabled=true`。
-
-服务端查询端点为 `GET /internal/abac/policies?tenant=...&permission=...`，返回策略快照本身，未加入公开白名单。服务身份只获得此 GET 端点的读取能力，不冒充管理员或用户，不获得策略写入与其他业务接口权限。无效服务凭据返回 401；租户未授权、租户头与查询不一致返回 403。校验后建立独立租户上下文，清除旧数据库/schema/路由，让已有租户组件按该租户选择真实数据源；JPA 仓库继续检查数据租户。请求结束还原全部上下文，其他全局约束继续执行。
+服务端查询端点为 `GET /internal/abac/policies?tenant=...&permission=...`，返回策略快照本身，未加入公开白名单。服务身份只获得此 GET 端点的读取能力，不冒充管理员或用户，不获得策略写入与其他业务接口权限。无效共享凭据返回 401；接口模式不允许返回 403。校验后建立独立租户上下文，清除旧数据库/schema/路由，让已有租户组件按该租户选择真实数据源；JPA 仓库继续检查数据租户。请求结束还原全部上下文，其他全局约束继续执行。
 
 方法授权仍需贡献 `AbacSubjectProvider`、`AbacEnvironmentProvider` 及所需资源解析器。仅使用 `AbacTemplate` 时设置 `security.abac.method.enabled=false`。
 
@@ -143,6 +134,8 @@ ABAC 统一在方法调用时执行，前置与后置阶段分别执行策略；
 
 `AbacMethodResolver` 缓存字段目录、参数索引、泛型返回类型和事务声明；`AbacSchemaCustomizer` 可贡献宿主主体字段，资源解析器通过 `attributes()` 声明字段。保存校验与工作台补全共用目录，`AbacFunctionResolver` 可贡献明确注册的授权函数。内置支持 hasRole/hasAnyRole/hasAuthority/hasAnyAuthority/isAuthenticated/isAnonymous 以及受限字符串、集合方法，不开放任意反射调用。
 
-工作台只列出已绑定 `@AbacAuthorize` 的方法权限。策略仅包含权限、表达式和前后置阶段，具体业务记录的约束直接写在表达式中。
+Admin 从 `@AbacAuthorize` 收集业务编码和名称，启动时在各租户的 `main_permission` 登记 `ABAC` 权限。
+管理员在 ABAC 工作台用「授权角色」维护 `main_role_permission`。
+`main_policy_rule.permission_id` 关联方法权限，按租户保存表达式和前后置阶段。策略读写由 Admin 实现组件 SPI。
 
 Admin 的 `/v1/abac` 提供权限目录、字段定义、规则 CRUD、试算和缓存刷新。每个入口验证当前身份租户及对应管理权限，模拟 JSON 不会进入真实业务调用。前端使用 `@zeng-alt/vue-spel-query-builder` 代码编辑器和规则树；样本求值与保存由服务端完成。可运行示例和 SQL 见 `scripts/examples/abac-user-update`。

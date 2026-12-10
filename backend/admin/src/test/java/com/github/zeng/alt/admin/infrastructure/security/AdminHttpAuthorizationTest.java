@@ -213,8 +213,7 @@ class AdminHttpAuthorizationTest {
     void policyServiceIdentityPassesAdminConstraintWithoutBecomingAnAdminUser() {
         runner(user("1")).withConfiguration(AutoConfigurations.of(AbacServerAutoConfiguration.class, com.github.zeng.alt.feign.security.ServiceCallSecurityAutoConfiguration.class))
                 .withBean(AbacPolicyRepository.class, () -> query -> Either.right(List.of()))
-                .withBean(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class, this::credentials)
-                .withPropertyValues("security.abac.server.enabled=true",
+                .withPropertyValues("security.abac.server.enabled=true", "feign.service.shared-credential=test-key",
                         "spring.application.name=admin")
                 .run(context -> {
                     mvc(context).perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "read")
@@ -227,15 +226,6 @@ class AdminHttpAuthorizationTest {
                                     .header("X-Tenant-Id", "t001"))
                             .andExpect(status().isForbidden());
                 });
-    }
-
-    private com.github.zeng.alt.feign.api.ServiceCredentialTemplate credentials() {
-        final var registry = org.mockito.Mockito.mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
-        final var account = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of("abac:read"), java.util.Map.of("tenants", java.util.Set.of("t001")));
-        org.mockito.Mockito.when(registry.getDetail(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(call -> io.vavr.control.Either.right(io.vavr.control.Option.of(
-                        "workflow".equals(call.getArgument(0)) ? account : null)));
-        return registry;
     }
 
     private WebApplicationContextRunner runner(SecurityUser user) {
@@ -348,7 +338,9 @@ class AdminHttpAuthorizationTest {
                 UserRepository users,
                 SecurityProperties properties
         ) {
-            return new AdminAbacService(rbac, users, properties, Mappers.getMapper(AbacUserMapper.class));
+            return new AdminAbacService(rbac, users, properties, Mappers.getMapper(AbacUserMapper.class),
+                    mock(com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository.class),
+                    mock(SecurityOperationCatalog.class));
         }
 
         @Bean

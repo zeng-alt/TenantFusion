@@ -6,9 +6,12 @@ import com.github.zeng.alt.domain.base.BaseRepository;
 import com.github.zeng.alt.rest.annotation.CrudRest;
 
 import java.util.List;
+import java.util.Set;
 
 @CrudRest(path = "/v1/dept", tree = true, treeType = DeptTreeEntityDto.class, sort = true, listAll = true)
 public interface DepartmentRepository extends BaseRepository<Department, Long> {
 
     List<Department> findByParentIsNull();
+
+    long countByTenantByAndDeptIdInAndEnabledTrue(String tenant, Set<Long> deptIds);
 }

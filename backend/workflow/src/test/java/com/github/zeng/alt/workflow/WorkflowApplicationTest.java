@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "spring.data.redis.host=127.0.0.1",
                 "alt.tenant.remote.enabled=false",
                 "alt.camunda.identity.admin.enabled=false",
+                "security.data-permission.client.publish-definitions=false",
                 "operaton.bpm.database.schema-update=true",
                 "operaton.bpm.job-execution.enabled=false",
                 "operaton.bpm.history-level=full"

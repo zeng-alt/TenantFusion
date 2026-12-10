@@ -20,8 +20,10 @@ import java.lang.annotation.Target;
 @Documented
 public @interface AbacAuthorize {
 
-    /** 权限码，对应 main_permission.code；宿主用它做 RBAC 预检并加载策略。 */
+    /** 稳定的业务权限码，用于方法授权和策略查询。 */
     String permission();
+
+    String name() default "";
 
     /** 无适用策略时是否拒绝；默认 false（无策略放行，与 AbacTemplate.get 一致）。 */
     boolean requirePolicy() default false;

@@ -1,5 +1,8 @@
 package com.github.zeng.alt.workflow.model;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -27,5 +30,6 @@ public class FormDataValidateCmd implements Serializable {
     private Integer formVersion;
 
     @Schema(name = "表单字段值（JSON：字段名 → 值）")
+    @XssPolicy(XssMode.STRUCTURED)
     private String data;
 }

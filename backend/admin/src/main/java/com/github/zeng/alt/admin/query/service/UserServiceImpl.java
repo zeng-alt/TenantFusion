@@ -8,6 +8,7 @@ import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRoleRepository;
 import com.github.zeng.alt.admin.infrastructure.security.UserResourceResolver;
 import com.github.zeng.alt.admin.query.api.UserQueryService;
+import com.github.zeng.alt.admin.query.api.UserDataPermission;
 import com.github.zeng.alt.admin.query.api.UserService;
 import com.github.zeng.alt.admin.query.api.dto.*;
 import com.github.zeng.alt.admin.query.service.transformation.UserDtoTransformation;
@@ -101,6 +102,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @AbacAuthorize(
             permission = "user:update",
+            name = "更新用户",
             resources = {UserResourceResolver.class}
     )
     @Transactional(rollbackFor = Exception.class)
@@ -168,7 +170,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
-    @AbacAuthorize(permission = "GET:/v1/user/info")
+    @AbacAuthorize(permission = UserDataPermission.INFO, name = "查询用户卡片")
     public UserInfoDto userInfo(Long userId, String username) {
         if (userId == null && !StringUtils.hasText(username)) {
             throw new BaseException("userId或username至少提供一个");

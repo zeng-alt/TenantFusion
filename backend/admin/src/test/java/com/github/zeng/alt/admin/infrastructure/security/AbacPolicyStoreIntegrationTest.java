@@ -1,6 +1,8 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Department;
+import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.entity.DictData;
 import com.github.zeng.alt.admin.infrastructure.entity.DictType;
 import com.github.zeng.alt.admin.infrastructure.entity.HttpResource;
@@ -12,7 +14,6 @@ import com.github.zeng.alt.admin.infrastructure.entity.RolePermission;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserResource;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
-import com.github.zeng.alt.admin.infrastructure.repository.PermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.AbacContext;
 import com.github.zeng.alt.security.abac.AbacPolicy;
@@ -65,17 +66,18 @@ class AbacPolicyStoreIntegrationTest {
                 .applySetting("hibernate.tenant_identifier_resolver", new ContextResolver())
                 .build();
         final var metadata = new MetadataSources(registry);
-        List.of(Department.class, DictData.class, DictType.class, HttpResource.class,
+        List.of(AbacPermissionResource.class, Department.class, DictData.class, DictType.class, HttpResource.class,
                 MenuResource.class, Permission.class, PolicyRule.class, Role.class, RolePermission.class,
                 User.class, UserResource.class, UserRole.class).forEach(metadata::addAnnotatedClass);
         factory = metadata.buildMetadata().buildSessionFactory();
         factory.inTransaction(session -> session.createNativeMutationQuery("""
-                insert into main_permission (permission_id, resource_type, code, tenant_by, is_enabled, is_deleted)
-                values (101, 'HTTP', 'store:loop', 't001', true, false),
-                       (102, 'HTTP', 'store:isolation', 't001', true, false),
-                       (103, 'HTTP', 'store:isolation', 't002', true, false),
-                       (104, 'HTTP', 'store:lifecycle', 't001', true, false),
-                       (105, 'HTTP', 'store:validation', 't001', true, false)
+                insert into main_permission
+                    (permission_id, resource_type, code, service_id, tenant_by, is_enabled, is_deleted, requires_policy)
+                values (101, 'ABAC', 'store:loop', 'admin', 't001', true, false, false),
+                       (102, 'ABAC', 'store:isolation', 'admin', 't001', true, false, false),
+                       (103, 'ABAC', 'store:isolation', 'admin', 't002', true, false, false),
+                       (104, 'ABAC', 'store:lifecycle', 'admin', 't001', true, false, false),
+                       (105, 'ABAC', 'store:validation', 'admin', 't001', true, false, false)
                 """).executeUpdate());
     }
 
@@ -209,12 +211,14 @@ class AbacPolicyStoreIntegrationTest {
         final var repositories = new JpaRepositoryFactory(entityManager);
         final var rules = repositories.getRepository(PolicyRuleRepository.class);
         final var mapper = Mappers.getMapper(AbacPolicyMapper.class);
-        final var repository = new JpaAbacPolicyRepository(rules, mapper);
+        final var catalog = new SecurityOperationCatalog(repositories.getRepository(BusinessPermissionRepository.class),
+                new org.springframework.mock.env.MockEnvironment().withProperty("spring.application.name", "admin"));
+        final var repository = new JpaAbacPolicyRepository(rules, mapper, catalog);
         final AbacPolicyLoader loader = context -> repository.list(
                 new com.github.zeng.alt.security.abac.policy.AbacPolicyQuery(context.tenant(), context.permission()))
                 .getOrElseThrow(failure -> new IllegalStateException(failure.message()));
         return new Fixture(
-                new JpaAbacPolicyStore(rules, repositories.getRepository(PermissionRepository.class), mapper),
+                new JpaAbacPolicyStore(rules, catalog, mapper),
                 loader,
                 new AbacTemplateImpl(loader, new SpelAbacEvaluator(), new AbacProperties()));
     }

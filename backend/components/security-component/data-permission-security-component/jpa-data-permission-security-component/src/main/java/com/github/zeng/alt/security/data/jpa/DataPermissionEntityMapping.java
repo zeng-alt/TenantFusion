@@ -23,13 +23,15 @@ import java.util.Map;
 record DataPermissionEntityMapping(
         Class<?> entity,
         String resource,
+        boolean requireScope,
         ColumnDto tenant,
         ColumnDto owner,
         ColumnDto department
 ) {
     static DataPermissionEntityMapping from(PersistentClass binding, Dialect dialect) {
         final Class<?> entity = binding.getMappedClass();
-        final String resource = entity.getAnnotation(DataResource.class).value();
+        final DataResource annotation = entity.getAnnotation(DataResource.class);
+        final String resource = annotation.value();
         if (resource.isBlank() || binding.getJoinClosureSpan() != 0 || binding.isJoinedSubclass()) {
             throw new MappingException("Invalid or multi-table data permission resource: " + entity.getName());
         }
@@ -44,7 +46,7 @@ record DataPermissionEntityMapping(
                 throw new MappingException("Missing data permission column " + role + " on " + entity.getName());
             }
         }
-        return new DataPermissionEntityMapping(entity, resource, columns.get(DataColumnType.TENANT),
+        return new DataPermissionEntityMapping(entity, resource, annotation.requireScope(), columns.get(DataColumnType.TENANT),
                 columns.get(DataColumnType.OWNER), columns.get(DataColumnType.DEPARTMENT));
     }
 

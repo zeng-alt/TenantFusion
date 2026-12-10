@@ -9,7 +9,7 @@
 import { hyphenate } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { h } from 'vue'
-import { isExternal } from '@/utils'
+import { isAdmin, isExternal } from '@/utils'
 import { canManageTenants } from '@/utils/platform-tenant.js'
 import { useUserStore } from './user'
 
@@ -42,6 +42,10 @@ export const usePermissionStore = defineStore('permission', {
     },
     getMenuItem(item, parent) {
       if ((item.code === 'TenantMgt' || item.path === '/pms/tenant') && !canManageTenants(useUserStore().userInfo))
+        return null
+      if ((item.code === 'EventMgt' || item.path === '/pms/event') && !canManageTenants(useUserStore().userInfo))
+        return null
+      if ((item.code === 'DataPermissionMgt' || item.path === '/pms/data-permission') && !isAdmin())
         return null
       const route = this.generateRoute(item, item.show ? null : parent?.key)
       if (item.enabled && route.path && !route.path.startsWith('http'))

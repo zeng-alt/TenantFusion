@@ -5,6 +5,9 @@ import com.github.zeng.alt.camunda.identity.api.CamundaUserGroupSource;
 import com.github.zeng.alt.camunda.identity.api.CamundaIdentityGroup;
 import com.github.zeng.alt.camunda.identity.api.security.CamundaIdentityAuthenticationFilter;
 import com.github.zeng.alt.camunda.engine.api.process.StartByDefinitionCmd;
+import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceInfo;
+import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceQuery;
+import com.github.zeng.alt.camunda.engine.embedded.process.EmbeddedProcessInstanceApi;
 import com.github.zeng.alt.camunda.engine.embedded.process.EmbeddedStartProcessApi;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
@@ -88,6 +91,35 @@ class OperatonEngineTest {
             assertThat(jdbc.queryForList("select VERSION_ from ACT_GE_SCHEMA_LOG", String.class)).contains("7.25.0");
         } finally {
             engine.getRepositoryService().deleteDeployment(deployment.getId(), true);
+        }
+    }
+
+    @Test
+    void countsAndPagesOnlyInstancesMatchingOwnerOrDepartment() {
+        final var repository = engine.getRepositoryService();
+        final var runtime = engine.getRuntimeService();
+        final var deployment = repository.createDeployment().tenantId("scoped")
+                .addString("scope.bpmn", legacyBpmn()).deploy();
+        try {
+            final String definition = repository.createProcessDefinitionQuery().deploymentId(deployment.getId())
+                    .singleResult().getId();
+            runtime.startProcessInstanceById(definition, "same-department", Map.of("department", 10L));
+            runtime.startProcessInstanceById(definition, "same-owner", Map.of("department", 20L, "owner", "7"));
+            runtime.startProcessInstanceById(definition, "other-department", Map.of("department", 20L));
+            runtime.startProcessInstanceById(definition, "unassigned");
+            final var adapter = new EmbeddedProcessInstanceApi(runtime, repository);
+            final var query = ProcessInstanceQuery.builder().tenantId("scoped").pageSize(1)
+                    .anyVariableMatches(Map.of("department", List.of(10L, 30L), "owner", List.of("7"))).build();
+            final var first = adapter.query(query).getData();
+            query.setPageNo(2);
+            final var second = adapter.query(query).getData();
+            assertThat(first.getTotal()).isEqualTo(2);
+            assertThat(second.getTotal()).isEqualTo(2);
+            assertThat(List.of(first.getPageData().getFirst(), second.getPageData().getFirst()))
+                    .extracting(ProcessInstanceInfo::getBusinessKey)
+                    .containsExactlyInAnyOrder("same-department", "same-owner");
+        } finally {
+            repository.deleteDeployment(deployment.getId(), true);
         }
     }
 

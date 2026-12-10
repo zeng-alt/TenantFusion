@@ -72,7 +72,7 @@ class PlatformConfigHttpAuthorizationTest {
     }
 
     @Test
-    void allowsScopedServiceConfigurationReadsWithoutUserAuthorization() {
+    void allowsSharedServiceConfigurationReadsWithoutUserAuthorization() {
         runner().run(context -> {
             final var mvc = mvc(context);
             mvc.perform(get("/api/config/fetch").header("X-Service-Client", "workflow")
@@ -168,7 +168,7 @@ class PlatformConfigHttpAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"unknown,test-key", "workflow,wrong-key", "workflow,''", "'',test-key"})
+    @CsvSource({"unknown,wrong-key", "workflow,wrong-key", "workflow,''", "'',test-key"})
     void rejectsInvalidCredentials(String client, String key) {
         runner().run(context -> mvc(context).perform(get("/api/config/fetch").param("appCode", "workflow")
                 .header("X-Service-Client", client).header("X-Service-Key", key).header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
@@ -176,15 +176,21 @@ class PlatformConfigHttpAuthorizationTest {
     }
 
     @Test
-    void rejectsReadingAndListeningToAnUnpermittedApplication() {
+    void sharedServiceCanReadAndListenToAnyApplication() {
         runner().run(context -> {
             final var mvc = mvc(context);
             mvc.perform(get("/api/config/fetch").param("appCode", "admin")
-                    .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
-                    .andExpect(status().isForbidden());
-            mvc.perform(post("/api/config/listener").param("appCode", "admin").param("listenTimeoutMs", "30000")
-                    .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
-                    .andExpect(status().isForbidden());
+                    .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key")
+                    .header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
+                    .andExpect(status().isOk());
+            final var result = mvc.perform(post("/api/config/listener").param("appCode", "admin")
+                    .param("listenTimeoutMs", "30000").header("X-Service-Client", "workflow")
+                    .header("X-Service-Key", "test-key").header("X-Service-Target", "admin")
+                    .header("X-Service-Mode", "SERVICE"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted())
+                    .andReturn();
+            context.getBean(ConfigLongPollManager.class).notifyClients("admin", List.of());
+            mvc.perform(asyncDispatch(result)).andExpect(status().isOk());
         });
     }
 
@@ -200,7 +206,7 @@ class PlatformConfigHttpAuthorizationTest {
     @Test
     void serviceAuthenticationNeverBecomesAPlatformAdministrator() {
         runner().run(context -> {
-            final var service = new com.github.zeng.alt.feign.security.ServiceCallAuthentication(new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of(), java.util.Map.of()),
+            final var service = new com.github.zeng.alt.feign.security.ServiceCallAuthentication("workflow",
                     com.github.zeng.alt.feign.api.ServiceCallMode.SERVICE, io.vavr.control.Option.none(), io.vavr.control.Option.none());
             mvc(context).perform(get("/api/config/admin/app").with(authentication(service)))
                     .andExpect(status().isForbidden());
@@ -209,15 +215,11 @@ class PlatformConfigHttpAuthorizationTest {
     }
 
     @Test
-    void unregisteredServicesCannotReadConfiguration() {
-        runner().withAllowBeanDefinitionOverriding(true).withBean(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class, () -> {
-            final var registry = mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
-            when(registry.getDetail(anyString())).thenReturn(Either.right(io.vavr.control.Option.none()));
-            return registry;
-        }).run(context -> mvc(context).perform(get("/api/config/fetch").param("appCode", "workflow")
-                .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key")
+    void anyNamedServiceWithTheSharedCredentialCanReadConfiguration() {
+        runner().run(context -> mvc(context).perform(get("/api/config/fetch").param("appCode", "workflow")
+                .header("X-Service-Client", "new-service").header("X-Service-Key", "test-key")
                 .header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE"))
-                .andExpect(status().isUnauthorized()));
+                .andExpect(status().isOk()));
     }
 
     private WebApplicationContextRunner runner() {
@@ -225,19 +227,9 @@ class PlatformConfigHttpAuthorizationTest {
             SecurityAutoConfiguration.class, WebSecurityAutoConfiguration.class,
             com.github.zeng.alt.feign.security.ServiceCallSecurityAutoConfiguration.class
         )).withUserConfiguration(Endpoints.class)
-                .withBean(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class, this::credentials)
                 .withPropertyValues("security.username-login.enabled=false", "security.context.admin.tenant=master",
-                        "spring.application.name=admin")
+                        "spring.application.name=admin", "feign.service.shared-credential=test-key")
                 .withBean(AuthenticationManager.class, () -> authentication -> authentication);
-    }
-
-    private com.github.zeng.alt.feign.api.ServiceCredentialTemplate credentials() {
-        final var registry = org.mockito.Mockito.mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
-        final var account = new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of("config:read", "config:manage"), java.util.Map.of("apps", java.util.Set.of("workflow")));
-        org.mockito.Mockito.when(registry.getDetail(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(call -> io.vavr.control.Either.right(io.vavr.control.Option.of(
-                        "workflow".equals(call.getArgument(0)) ? account : null)));
-        return registry;
     }
 
     private MockMvc mvc(WebApplicationContext context) {

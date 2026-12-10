@@ -1,6 +1,5 @@
 package com.github.zeng.alt.feign.security;
 
-import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.security.api.AuthorizationManagerProvider;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +10,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 /**
- * 只授予 SERVICE 身份匹配的内部接口；USER 身份继续执行宿主用户授权。
+ * 授予匹配的 SERVICE 接口和显式配置的用户委托接口。其他 USER 调用遵循宿主用户授权。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -38,11 +37,10 @@ public class ServiceCallAuthorizationManager implements AuthorizationManager<Req
 
     @Override
     public AuthorizationDecision authorize(Supplier<? extends Authentication> authentication, RequestAuthorizationContext context) {
-        if (!(authentication.get() instanceof ServiceCallAuthentication call)
-                || !call.isAuthenticated() || call.getMode() != ServiceCallMode.SERVICE) {
+        if (!(authentication.get() instanceof ServiceCallAuthentication call) || !call.isAuthenticated()) {
             return new AuthorizationDecision(false);
         }
         return new AuthorizationDecision(policy.resolve(context.getRequest())
-                .exists(rule -> rule.allows(call.getService(), context.getRequest(), call.getMode())));
+                .exists(rule -> rule.grants(call.getMode())));
     }
 }

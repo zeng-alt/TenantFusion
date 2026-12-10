@@ -1,10 +1,41 @@
 # 数据权限组件
 
-通过实体字段注解和方法注解，把数据权限自动加入 Hibernate 生成的 SQL；普通 Repository 不需要改为专用查询模板。权限按租户、资源、查询权限和有效角色绑定，授权范围取并集，业务条件与租户条件始终取交集。已有 Querydsl Predicate / JPA Specification 门面保留兼容，admin 用户查询目前继续使用该兼容入口。
+## 单管理端与多个客户端
+
+Admin 引入 `server-data-permission-security-component` 并启用 `security.data-permission.server.enabled=true`。
+权限定义、角色授权和范围规则依旧由 Admin 的业务实现维护，分别使用 `main_permission`、`main_role_permission` 和
+`main_data_permission`。服务端组件通过 `DataPermissionDefinitionStore` 和 `DataPermissionAuthority` SPI 调用宿主。
+
+业务服务引入 `client-data-permission-security-component`。在使用 JPA 过滤的服务中，继续引入
+`jpa-data-permission-security-component`，实体与方法的接入方式见下文。
+
+```yaml
+security:
+  data-permission:
+    client:
+      source: remote
+      service-id: admin-application
+      # 开发直连使用 base-url，服务发现部署可省略。
+      base-url: http://127.0.0.1:8080
+```
+
+客户端启动时收集 `@DataPermission`，AOT 构建生成同格式清单。客户端使用内部 SERVICE 身份发布完整清单，
+Admin 按调用服务名登记查询权限，移除的声明会停用。角色授权和范围规则在 Admin 的数据权限管理页配置。
+通过管理端统一预置定义的部署可配置
+`security.data-permission.client.publish-definitions=false`。
+
+每次业务查询以内部 USER 票据读取当前用户的有效范围，服务端按租户和服务校验后计算部门与角色范围，
+客户端在本地将范围应用到分页、计数和数据查询。内部调用参与方共用 Feign 服务凭据、票据和会话存储。
+远程调用失败时拒绝该查询，客户端不缓存授权结果。
+
+## 本地范围执行
+
+通过实体字段注解和方法注解，把数据权限自动加入 Hibernate 生成的 SQL。普通 Repository 可以沿用现有查询接口。权限按租户、资源、查询权限和有效角色绑定，授权范围取并集，业务条件与租户条件始终取交集。已有 Querydsl Predicate / JPA Specification 门面继续支持显式范围过滤。
 
 ## 推荐接入：字段注解 + 方法开启
 
-引入 `jpa-data-permission-security-component`，继续提供现有主体、规则和部门解析 SPI。实体只需声明一次字段含义，不再重复配置 `security.data-permission.resources`：
+引入 `jpa-data-permission-security-component`。本地模式由宿主提供主体、规则和部门解析 SPI，远程模式使用 Admin 计算的范围。
+实体只需声明一次字段含义，不再重复配置 `security.data-permission.resources`：
 
 ```java
 @Entity
@@ -49,15 +80,13 @@ public long count() {
 
 ### 查询边界
 
-- `@DataResource` 是显式保护声明：直接读取该实体而没有有效方法作用域时拒绝，不会静默回到全量查询。授权 SPI 内部的主体/规则加载由组件建立受控读取边界，不提供面向业务的忽略权限开关。
+- `@DataResource` 默认要求有效的权限作用域。逐个迁移查询的实体可声明 `requireScope = false`，此时仅在没有任何数据权限作用域时沿用原有访问控制。已有作用域内仍校验目标实体和有效范围。主体和规则加载由组件建立独立的内部读取边界。
 - 主键查询启用 `applyToLoadByKey`，并在命中持久化上下文时复核缓存实体。若调用方已有事务中缓存了本次范围之外的受保护实体，会拒绝复用该上下文；不会通过 `clear()` 丢弃调用方状态。
-- 包含 `@DataResource` 的持久化单元暂不支持原生 SELECT；执行时明确拒绝，包括缓存的原生执行计划。JdbcTemplate 不经过 Hibernate，不在注解覆盖范围内，禁止把它用作受保护数据的替代读取入口。
+- 数据权限作用域内，以及包含要求作用域的实体的持久化单元内，拒绝原生 SELECT，包括已缓存的执行计划。JdbcTemplate 不经过 Hibernate，不在注解覆盖范围内，禁止把它用作受保护数据的替代读取入口。
 - 这是查询权限功能，不提供写授权。受保护方法中的即时批量写 SQL 会拒绝执行；不得用该注解替代修改、删除、审批等写操作的授权。流式结果必须在方法内消费，不能把未关闭的 Stream 返回到作用域外。
 - 直接懒加载以受保护实体为元素的关联集合会拒绝，避免实体 Filter 未应用到集合加载 SQL。需要这些记录时，使用对应实体的已注解 Repository 查询方法；普通 Repository 返回 List 不受此限制。
 - 受保护实体不允许二级实体缓存，包含受保护资源的持久化单元不允许 Hibernate 查询缓存，启用时在启动阶段拒绝。当前 Hibernate 的查询缓存键不包含 Supplier 延迟解析的 Filter 参数。
 - 多表继承/secondary table 的字段映射暂不支持。保持原有租户 StatementInspector，组件的只读检查与其组合，不覆盖已有检查器。
-
-本次不改 admin 实体的保护声明或数据库结构；已有认证和权限加载继续沿用原契约。迁移既有实体时，需要一起迁移其业务读取入口，并检查上述原生 SQL、缓存和关联集合边界。
 
 ## JOIN 查询
 
@@ -96,7 +125,7 @@ LEFT JOIN 的右侧权限通过 JOIN 条件应用，右侧没有可见记录时�
 - `DEPT_TREE`：当前租户有效部门树中的本部门和后代。
 - `DEPT_SET`：规则关联的指定部门集合。
 - `ALL`：当前租户全部数据；仍应用业务条件和软删除约束。
-- 当前角色非空时只采用该角色；未选角色时合并有效角色，只采纳仍属于用户并拥有本次权限的角色。
+- 当前角色非空时只采用该角色；未选角色时合并仍属于用户的有效角色。Admin 按这些角色的业务范围规则过滤数据，HTTP 入口依其资源权限另行鉴权。
 - 基础权限不足返回 403；有基础权限但没有范围规则时列表为空、详情按不存在处理。加载或 SQL 执行故障不会降级成全量查询。
 - 当前阶段不编译已有 SpEL 属性约束。查询权限如果绑定 ABAC 策略或被配置为必需 ABAC 权限，会明确拒绝查询，包括 `ALL` 和管理员。
 - 不缓存授权范围，规则和部门变更在下一次查询生效。基础角色权限继续遵循已有 RBAC 缓存和失效机制。
@@ -105,10 +134,14 @@ LEFT JOIN 的右侧权限通过 JOIN 条件应用，右侧没有可见记录时�
 
 | 接口 | 规则中的 permission |
 | --- | --- |
-| `GET /v1/user` | `GET:/v1/user` |
-| `GET /v1/user/{id}` | `GET:/v1/user/{id:\d+}`（一个实际反斜杠） |
-| `GET /v1/user/info` | `GET:/v1/user/info` |
-| `POST /v1/user/search` | `POST:/v1/user/search` |
+| `GET /v1/user` | `user:list` |
+| `GET /v1/user/{id}` | `user:detail` |
+| `GET /v1/user/info` | `user:info` |
+| `POST /v1/user/search` | `user:search` |
+
+Admin 从 `@DataPermission` 收集业务编码和名称，启动时在各租户的 `main_permission` 登记 `DATA` 权限。
+用户列表从注解取得权限码，并对普通 Repository 分页启用 Hibernate 过滤。`User` 的 `userId` 和 `deptId` 分别表示归属用户和部门，租户列来自继承的 `@TenantId`。
+用户详情、卡片和高级搜索继续通过 `DataPermissionJpaTemplate` 执行过滤，使用 `applyFilter=false` 声明权限。
 
 列表保留 `username`、`gender`、`deptId`、`enabled`、`pageNo`、`pageSize`、`sort`、`order`。每页 1–100 条；高级搜索只允许 `userId`、`username`、`gender`、`deptId`、`enabled`，不开放 password、租户或关联实体字段。详情保留原返回包装，范围外或不存在返回 404。用户卡片查询沿用原有不存在错误契约。
 
@@ -135,15 +168,9 @@ H2、PostgreSQL 均新增 `V0022-2026-11-12-data-permission.sql`：创建 `main_
 
 新只读权限不会自动分配给普通角色；已有基础权限也不会自动得到全量数据范围。配置数据范围前，普通角色的用户查询返回空。宿主配置 `security.data-permission.administrator-all: true` 显式保留内置管理员的租户内全量查询，仍遵守 `security.context.admin.enabled`。
 
-例如给 master 租户 MANAGER 角色的分页查询授予本部门及下级部门范围（需先拥有对应基础权限）：
-
-```sql
-INSERT INTO main_data_permission
-    (data_permission_id, tenant_by, resource, permission, role_code, scope_type, is_enabled)
-VALUES (900000001, 'master', 'user', 'GET:/v1/user', 'MANAGER', 'DEPT_TREE', TRUE);
-```
-
-`DEPT_SET` 的部门 ID 写入 `main_data_permission_department`。范围规则按查询权限分别配置，不自动从列表权限复制到详情、卡片或高级搜索。当前没有新增规则管理 HTTP 接口或前端页面。
+在「系统管理 → 数据权限管理」保存启用的规则时，Admin 同事务写入 `main_role_permission` 角色关系和
+`main_data_permission` 范围规则，两者使用相同的 `permission_id`。查询时同时检查角色关系和范围规则。
+`DEPT_SET` 的部门 ID 写入 `main_data_permission_department`。权限存储与查询由 Admin 实现组件 SPI。
 
 此前本机原生运行配置关闭了自动迁移；使用该旧配置启动新版本前，需要先执行迁移。本轮验证使用临时数据库，未修改本机保留的数据卷。
 

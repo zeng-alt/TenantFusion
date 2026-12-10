@@ -40,8 +40,15 @@ public final class DataPermissionTemplateImpl implements DataPermissionTemplate 
 
     @Override
     public ResourceQuery resource(String resource) {
-        return permission -> () -> subjects.resolve(permission).flatMap(subject ->
-                policies.list(resource, permission, subject).flatMap(rules -> resolve(subject, rules)));
+        return permission -> () -> resolve(resource, permission, policies);
+    }
+
+    /** Reuse the range merger with a policy source scoped to the calling application. */
+    public Either<String, DataPermissionQuery> resolve(
+            String resource, String permission, DataPermissionPolicyLoader source
+    ) {
+        return subjects.resolve(permission).flatMap(subject ->
+                source.list(resource, permission, subject).flatMap(rules -> resolve(subject, rules)));
     }
 
     private Either<String, DataPermissionQuery> resolve(DataPermissionSubject subject, List<DataPermissionRule> rules) {

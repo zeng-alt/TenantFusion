@@ -1,5 +1,22 @@
 databaseChangeLog:
 
+  - changeSet:
+      id: event-management-menu-2026-11-27
+      author: zeng-alt
+      context: "!tenant"
+      runOrder: last
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO main_permission
+                (permission_id, resource_type, code, name, description, is_enabled, path, component,
+                 icon, keep_alive, resource_order, is_show, parent_id, tenant_by, created_date, last_modified_date)
+              SELECT 20261127001, 'MENU', 'EventMgt', '事件管理', '服务级事件查询与失败重试', TRUE,
+                     '/pms/event', '/src/views/pms/event/index.vue', 'i-lucide:radio', 't', 11, TRUE,
+                     (SELECT permission_id FROM main_permission WHERE code='SysMgt' AND tenant_by='master'),
+                     'master', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM main_permission WHERE code='EventMgt' AND tenant_by='master');
+
   # 目录由 spring.liquibase.parameters.changelogDir 决定：
   #   dev  -> h2
   #   prod -> pg
@@ -8,6 +25,7 @@ databaseChangeLog:
   - includeAll:
       path: ${changelogDir}/
       relativeToChangelogFile: true
+      filter: com.github.zeng.alt.event.jdbc.EventLegacyChangeLogFilter
 
   - changeSet:
       id: platform-config-workbench-2026-11-22
@@ -46,3 +64,60 @@ databaseChangeLog:
         - sqlFile:
             path: db/config/upgrade-direct-config.sql
             relativeToChangelogFile: false
+
+  - changeSet:
+      id: data-permission-management-menu-2026-12-01
+      author: zeng-alt
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO main_permission
+                (permission_id, resource_type, code, name, is_enabled, is_deleted, path, component,
+                 icon, keep_alive, resource_order, is_show, parent_id, tenant_by, created_date)
+              SELECT 202612010000 + ROW_NUMBER() OVER (ORDER BY parent.tenant_by), 'MENU',
+                     'DataPermissionMgt', '数据权限管理', TRUE, FALSE, '/pms/data-permission',
+                     '/src/views/pms/data-permission/index.vue', 'i-lucide:shield-check', 't', 12, TRUE,
+                     parent.permission_id, parent.tenant_by, CURRENT_TIMESTAMP
+              FROM main_permission parent
+              WHERE parent.code = 'SysMgt' AND parent.resource_type = 'MENU' AND parent.is_deleted = FALSE
+                AND NOT EXISTS (
+                  SELECT 1 FROM main_permission menu
+                  WHERE menu.code = 'DataPermissionMgt' AND menu.tenant_by = parent.tenant_by
+                );
+
+  - changeSet:
+      id: unified-business-permissions
+      author: zeng-alt
+      changes:
+        - dropIndex:
+            tableName: main_permission
+            indexName: uk_main_perm_code_tenant
+        - modifyDataType:
+            tableName: main_permission
+            columnName: code
+            newDataType: VARCHAR(128)
+        - sql:
+            sql: |
+              ALTER TABLE main_permission ADD COLUMN service_id VARCHAR(100) DEFAULT '' NOT NULL;
+              ALTER TABLE main_permission ADD COLUMN resource_code VARCHAR(64);
+              ALTER TABLE main_permission ADD COLUMN method_signatures TEXT;
+              ALTER TABLE main_permission ADD COLUMN requires_policy BOOLEAN DEFAULT FALSE NOT NULL;
+              CREATE UNIQUE INDEX uk_main_permission_definition
+                ON main_permission (tenant_by, resource_type, service_id, code);
+              ALTER TABLE main_data_permission ADD COLUMN permission_id BIGINT REFERENCES main_permission (permission_id);
+              CREATE INDEX idx_data_permission_definition ON main_data_permission (tenant_by, permission_id, role_code);
+              CREATE INDEX idx_abac_permission_definition ON main_policy_rule (tenant_by, permission_id);
+        - dropNotNullConstraint:
+            tableName: main_data_permission
+            columnName: resource
+            columnDataType: VARCHAR(64)
+        - dropNotNullConstraint:
+            tableName: main_data_permission
+            columnName: permission
+            columnDataType: VARCHAR(256)
+        - addForeignKeyConstraint:
+            baseTableName: main_policy_rule
+            baseColumnNames: permission_id
+            referencedTableName: main_permission
+            referencedColumnNames: permission_id
+            constraintName: fk_abac_policy_permission

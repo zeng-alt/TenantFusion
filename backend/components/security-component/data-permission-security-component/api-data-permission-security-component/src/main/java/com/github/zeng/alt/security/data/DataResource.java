@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 标识参与数据权限过滤的 JPA 资源。
+ * 为受保护的数据资源声明稳定编码。非 JPA 资源通过业务查询应用权限范围。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -17,4 +17,7 @@ import java.lang.annotation.Target;
 @Inherited
 public @interface DataResource {
     String value();
+
+    /** 是否要求所有读取都处于权限作用域。逐个迁移查询的实体可显式保留已有的作用域外读取。 */
+    boolean requireScope() default true;
 }

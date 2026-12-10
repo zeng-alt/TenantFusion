@@ -48,7 +48,7 @@ class ConfigFeignEndToEndTest {
                     .withPropertyValues("config.client.app-code=shop", "config.client.refresh-enabled=false",
                     "config.client.cache-dir=" + directory,
                     "spring.application.name=workflow",
-                    "feign.service.credential=test-key",
+                    "feign.service.shared-credential=test-key",
                     "config.client.server-addr=http://127.0.0.1:" + server.getAddress().getPort()).run(context -> {
                         assertThat(context).hasNotFailed();
                         final var remote = context.getBean(ConfigRemoteTemplate.class);

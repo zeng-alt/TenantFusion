@@ -1,5 +1,8 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.feign.security.ServiceCallAuthenticationResolver;
+import com.github.zeng.alt.feign.security.UserTicketService;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import com.github.zeng.alt.feign.security.ServiceCallAuthorizationManager;
 import com.github.zeng.alt.security.api.WhiteListService;
@@ -197,11 +200,10 @@ class AbacHttpAuthorizationTest {
         }
 
         @Bean
-        com.github.zeng.alt.feign.api.ServiceCredentialTemplate serviceCredentialTemplate() {
-            final var registry = mock(com.github.zeng.alt.feign.api.ServiceCredentialTemplate.class);
-            when(registry.getDetail(org.mockito.ArgumentMatchers.anyString())).thenReturn(Either.right(io.vavr.control.Option.of(
-                    new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "b606c5f8627d02065f5ad082858a7612189f77631976c9a5212f4b5d8aa0466a", true, java.util.Set.of("tenant:read"), java.util.Map.of()))));
-            return registry;
+        com.github.zeng.alt.feign.api.ServiceCallProperties serviceCallProperties() {
+            final var properties = new com.github.zeng.alt.feign.api.ServiceCallProperties();
+            properties.setSharedCredential("test-service-key");
+            return properties;
         }
 
         @Bean
@@ -209,7 +211,7 @@ class AbacHttpAuthorizationTest {
             return new ServiceCallPolicy(List.of(new ServiceCallRule(
                     org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults()
                             .matcher(org.springframework.http.HttpMethod.GET, "/v1/tenants/{tenantId}"),
-                    ServiceCallMode.SERVICE, "tenant:read")),
+                    ServiceCallMode.SERVICE)),
                     new DefaultListableBeanFactory().getBeanProvider(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class));
         }
 
@@ -232,7 +234,7 @@ class AbacHttpAuthorizationTest {
         SecurityFilterChain security(
                 HttpSecurity http,
                 AdminAbacAuthorizationConstraint constraint,
-                com.github.zeng.alt.feign.api.ServiceCredentialTemplate registry,
+                com.github.zeng.alt.feign.api.ServiceCallProperties properties,
                 ServiceCallPolicy policy,
                 WhiteListTemplate whiteList
         ) throws Exception {
@@ -241,9 +243,12 @@ class AbacHttpAuthorizationTest {
                             (authentication, request) -> new AuthorizationDecision(true))), List.of(constraint)
             );
             return http.csrf(AbstractHttpConfigurer::disable)
-                    .addFilterBefore(new ServiceCallAuthenticationFilter(new com.github.zeng.alt.feign.security.ServiceCallAuthenticationResolver(registry, policy,
-                            new DefaultListableBeanFactory().getBeanProvider(com.github.zeng.alt.feign.security.UserTicketService.class),
-                            new org.springframework.mock.env.MockEnvironment().withProperty("spring.application.name", "admin")),
+                    .addFilterBefore(new ServiceCallAuthenticationFilter(new ServiceCallAuthenticationResolver(
+                            policy,
+                            new DefaultListableBeanFactory().getBeanProvider(UserTicketService.class),
+                            new MockEnvironment().withProperty("spring.application.name", "admin"),
+                            properties
+                    ),
                             new org.springframework.security.web.authentication.HttpStatusEntryPoint(org.springframework.http.HttpStatus.UNAUTHORIZED),
                             new org.springframework.security.web.access.AccessDeniedHandlerImpl()), UsernamePasswordAuthenticationFilter.class)
                     .authorizeHttpRequests(requests -> requests.anyRequest().access(composite)).build();

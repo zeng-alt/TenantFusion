@@ -19,7 +19,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -68,25 +67,22 @@ class ServiceCallFeignEndToEndTest {
                 .when(strings).set(anyString(), any(), any(Duration.class));
         final var storage = mock(StorageTemplate.class); when(storage.opsForString()).thenReturn(strings);
         final var source = new ServiceCallProperties();
+        source.setSharedCredential("test-key");
         final var issuer = new StorageUserTicketTemplate(source, storage, JsonMapper.builder().build(), Clock.systemUTC());
         final var target = new ServiceCallProperties();
-        final var hashes = mock(com.github.zeng.alt.storage.CacheHashOperations.class);
-        final var records = new ConcurrentHashMap<String, Object>();
-        when(storage.opsForHash()).thenReturn(hashes);
-        when(hashes.get(anyString(), anyString())).thenAnswer(call -> records.get(call.getArgument(1)));
-        doAnswer(call -> { records.put(call.getArgument(1), call.getArgument(2)); return null; })
-                .when(hashes).put(anyString(), anyString(), any());
-        final var registry = new StorageServiceCredentialTemplate(storage, JsonMapper.builder().build());
-        final String credential = registry.create(new com.github.zeng.alt.feign.api.ServiceCredentialCmd("workflow",
-                Set.of("demo:read"), Map.of())).get().credential();
+        target.setSharedCredential("test-key");
         final var reader = new StorageUserTicketTemplate(target, storage, JsonMapper.builder().build(), Clock.systemUTC());
         final var beans = new DefaultListableBeanFactory(); beans.registerSingleton("tickets", reader);
         final var policy = new ServiceCallPolicy(List.of(
-                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/service"), ServiceCallMode.SERVICE, "demo:read"),
-                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/user"), ServiceCallMode.USER, "demo:read")),
+                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/service"), ServiceCallMode.SERVICE),
+                new ServiceCallRule(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/user"), ServiceCallMode.USER)),
                 beans.getBeanProvider(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class));
-        final var filter = new ServiceCallAuthenticationFilter(new ServiceCallAuthenticationResolver(registry, policy, beans.getBeanProvider(UserTicketService.class),
-                new org.springframework.mock.env.MockEnvironment().withProperty("spring.application.name", "admin")),
+        final var filter = new ServiceCallAuthenticationFilter(new ServiceCallAuthenticationResolver(
+                policy,
+                beans.getBeanProvider(UserTicketService.class),
+                new org.springframework.mock.env.MockEnvironment().withProperty("spring.application.name", "admin"),
+                target
+        ),
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), new AccessDeniedHandlerImpl());
         final var originalJwt = new AtomicReference<String>();
         final var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -115,7 +111,7 @@ class ServiceCallFeignEndToEndTest {
                     .withConfiguration(AutoConfigurations.of(FeignAutoConfiguration.class, ServiceCallClientAutoConfiguration.class))
                     .withBean(UserTicketTemplate.class, () -> issuer)
                     .withPropertyValues("endpoint.url=http://127.0.0.1:" + server.getAddress().getPort(),
-                            "spring.application.name=workflow", "feign.service.credential=" + credential).run(context -> {
+                            "spring.application.name=workflow", "feign.service.shared-credential=test-key").run(context -> {
                         assertThat(context).hasNotFailed();
                         final var client = context.getBean(Calls.class);
                         final var user = SecurityUser.builder().id("7").username("user").tenant("master").build(); user.setActiveTenant("shop");

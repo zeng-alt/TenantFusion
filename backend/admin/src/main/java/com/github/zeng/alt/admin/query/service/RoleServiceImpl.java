@@ -140,6 +140,7 @@ public class RoleServiceImpl implements RoleService {
         if (permissions.size() != permissionIds.size()) {
             throw new BaseException("存在不存在的权限");
         }
+        permissions.forEach(this::requireResourcePermission);
 
         // 同步权限
         roles.forEach(role ->
@@ -185,6 +186,7 @@ public class RoleServiceImpl implements RoleService {
         if (CollectionUtils.isEmpty(permissionIds)) return;
         permissionRepository.findAllByPermissionIdIn(permissionIds)
                 .forEach(permission -> {
+                    requireResourcePermission(permission);
                     RolePermission rp = new RolePermission();
                     rp.setRole(role);
                     rp.setPermission(permission);
@@ -209,6 +211,7 @@ public class RoleServiceImpl implements RoleService {
         if (isDelete) {
             // 删除
             List<RolePermission> deletes = oldRelations.stream()
+                    .filter(relation -> isResourcePermission(relation.getPermission()))
                     .filter(x -> !newPermissionIds.contains(x.getPermission().getId()))
                     .toList();
 
@@ -228,6 +231,7 @@ public class RoleServiceImpl implements RoleService {
             List<RolePermission> additions =
                     permissions.stream()
                             .map(permission -> {
+                                requireResourcePermission(permission);
                                 RolePermission rp = new RolePermission();
                                 Role role = new Role();
                                 role.setRoleId(roleId);
@@ -238,6 +242,16 @@ public class RoleServiceImpl implements RoleService {
                             .toList();
 
             rolePermissionRepository.saveAll(additions);
+        }
+    }
+
+    private boolean isResourcePermission(Permission permission) {
+        return !"DATA".equals(permission.getResourceType()) && !"ABAC".equals(permission.getResourceType());
+    }
+
+    private void requireResourcePermission(Permission permission) {
+        if (!isResourcePermission(permission)) {
+            throw new BaseException("请在数据权限或 ABAC 管理中配置业务权限");
         }
     }
 }

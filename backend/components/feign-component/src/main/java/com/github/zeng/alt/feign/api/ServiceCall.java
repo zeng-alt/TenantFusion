@@ -17,6 +17,4 @@ import java.lang.annotation.Target;
 @Inherited
 public @interface ServiceCall {
     ServiceCallMode mode() default ServiceCallMode.USER;
-    /** 服务端要求调用方具备的服务权限；Feign 客户端不将其作为授权声明传递。 */
-    String scope() default "";
 }

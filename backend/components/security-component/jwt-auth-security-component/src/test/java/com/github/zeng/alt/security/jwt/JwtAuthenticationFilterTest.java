@@ -91,7 +91,7 @@ class JwtAuthenticationFilterTest {
             final var decoder = mock(JwtTokenProvider.class);
             final var identity = mode == com.github.zeng.alt.feign.api.ServiceCallMode.USER
                     ? Option.of(user("active")) : Option.<SecurityUser>none();
-            final var internal = new com.github.zeng.alt.feign.security.ServiceCallAuthentication(new com.github.zeng.alt.feign.api.ServiceCredentialDto("workflow", "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef", true, java.util.Set.of(), java.util.Map.of()), mode,
+            final var internal = new com.github.zeng.alt.feign.security.ServiceCallAuthentication("workflow", mode,
                     identity, Option.none());
             SecurityContextHolder.getContext().setAuthentication(internal);
             final var filter = new JwtAuthenticationFilter(decoder, storage, users, "Authorization",

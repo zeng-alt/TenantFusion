@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.infrastructure.entity.HttpResource;
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQuery;
@@ -38,12 +38,14 @@ class JpaAbacPolicyRepositoryTest {
     private final AbacPolicyMapper mapper = Mappers.getMapper(AbacPolicyMapper.class);
     private final AbacPolicyQuery context = new AbacPolicyQuery("t001", "user:update");
     private JpaAbacPolicyRepository loader;
+    private final SecurityOperationCatalog catalog = org.mockito.Mockito.mock(SecurityOperationCatalog.class);
 
     @BeforeEach
     void setUp() {
         TenantContextHolder.clear();
         TenantContextHolder.setTenantId("t001");
-        loader = new JpaAbacPolicyRepository(repository, mapper);
+        loader = new JpaAbacPolicyRepository(repository, mapper, catalog);
+        org.mockito.Mockito.lenient().when(catalog.serviceId()).thenReturn("admin");
     }
 
     @AfterEach
@@ -71,7 +73,7 @@ class JpaAbacPolicyRepositoryTest {
 
     @Test
     void shouldQueryCurrentTenantAndMapEveryPolicyInRepositoryOrder() {
-        when(repository.listByPermission("t001", "user:update")).thenReturn(List.of(
+        when(repository.listByPermission("t001", "admin", "user:update")).thenReturn(List.of(
                 rule(11L, "resource['id'] == '42'", true),
                 rule(12L, "false", false),
                 rule(Long.MAX_VALUE, "true", null)
@@ -82,28 +84,28 @@ class JpaAbacPolicyRepositoryTest {
                 new AbacPolicy("12", "t001", "user:update", "false", false),
                 new AbacPolicy("9223372036854775807", "t001", "user:update", "true", false)
         );
-        verify(repository).listByPermission("t001", "user:update");
+        verify(repository).listByPermission("t001", "admin", "user:update");
         verifyNoMoreInteractions(repository);
     }
 
     @Test
     void shouldReturnEmptyListWhenNoPoliciesExist() {
-        when(repository.listByPermission("t001", "user:update")).thenReturn(List.of());
+        when(repository.listByPermission("t001", "admin", "user:update")).thenReturn(List.of());
 
         assertThat(loader.list(context).get()).isEmpty();
 
-        verify(repository).listByPermission("t001", "user:update");
+        verify(repository).listByPermission("t001", "admin", "user:update");
         verifyNoMoreInteractions(repository);
     }
 
     @Test
     void shouldPropagateDatabaseFailureWithoutReturningEmptyPolicies() {
         final var failure = new DataAccessResourceFailureException("database unavailable");
-        when(repository.listByPermission("t001", "user:update")).thenThrow(failure);
+        when(repository.listByPermission("t001", "admin", "user:update")).thenThrow(failure);
 
         assertThat(loader.list(context).getLeft().code()).isEqualTo("POLICY_QUERY_FAILED");
 
-        verify(repository).listByPermission("t001", "user:update");
+        verify(repository).listByPermission("t001", "admin", "user:update");
         verifyNoMoreInteractions(repository);
     }
 
@@ -114,7 +116,7 @@ class JpaAbacPolicyRepositoryTest {
         rule.setCondition(condition);
         rule.setPreAuth(preAuth);
 
-        final var permission = new HttpResource();
+        final var permission = new AbacPermissionResource();
         permission.setCode("user:update");
         rule.setPermission(permission);
         return rule;

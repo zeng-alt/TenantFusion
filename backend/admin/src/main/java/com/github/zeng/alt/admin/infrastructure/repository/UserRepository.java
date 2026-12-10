@@ -2,10 +2,12 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.projection.UserDto;
+import com.github.zeng.alt.admin.infrastructure.projection.UserIdentityDto;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import com.github.zeng.alt.rest.annotation.CrudRest;
 import io.vavr.control.Option;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +23,14 @@ public interface UserRepository extends BaseRepository<User, Long> {
     @Override
     @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
     Option<User> findById(Long id);
+
+    /** 查询授权属性，避免在受保护查询的持久化上下文中加载用户实体。 */
+    @Query("""
+            select new com.github.zeng.alt.admin.infrastructure.projection.UserIdentityDto(
+                u.userId, u.tenantBy, u.deptId, u.enabled)
+            from User u where u.userId = :id
+            """)
+    Option<UserIdentityDto> findIdentityById(Long id);
 
     Optional<User> findByEmail(String email);
 

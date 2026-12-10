@@ -11,7 +11,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
- * 本地租户元数据与运行连接的服务调用权限；凭据认证由公共 Feign 组件完成。
+ * 本地租户元数据与运行连接的 SERVICE 接口规则，凭据认证由公共 Feign 组件完成。
  *
  * @author zengJiaJun
  * @since 2026年10月02日
@@ -26,11 +26,11 @@ public class LocalTenantStoreSecurityAutoConfiguration {
         return rules -> {
             final var matchers = PathPatternRequestMatcher.withDefaults();
             rules.add(new ServiceCallRule(matchers.matcher(HttpMethod.GET, properties.getPath() + "/connections/{key}"),
-                    ServiceCallMode.SERVICE, "tenant:connections"));
+                    ServiceCallMode.SERVICE));
             rules.add(new ServiceCallRule(matchers.matcher(HttpMethod.GET, properties.getPath()),
-                    ServiceCallMode.SERVICE, "tenant:read"));
+                    ServiceCallMode.SERVICE));
             rules.add(new ServiceCallRule(matchers.matcher(HttpMethod.GET, properties.getPath() + "/{tenantId}"),
-                    ServiceCallMode.SERVICE, "tenant:read"));
+                    ServiceCallMode.SERVICE));
         };
     }
 }

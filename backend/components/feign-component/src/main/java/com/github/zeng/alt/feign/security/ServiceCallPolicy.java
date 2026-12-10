@@ -31,8 +31,8 @@ public class ServiceCallPolicy {
                         .map(handler -> Option.of(AnnotatedElementUtils.findMergedAnnotation(handler.getMethod(), ServiceCall.class))
                                 .orElse(() -> Option.of(AnnotatedElementUtils.findMergedAnnotation(
                                         handler.getBeanType(), ServiceCall.class))))
-                        .flatMap(Option::toJavaStream).filter(annotation -> !annotation.scope().isBlank())
-                        .findFirst().map(annotation -> new ServiceCallRule(ignored -> true, annotation.mode(), annotation.scope()))
+                        .flatMap(Option::toJavaStream)
+                        .findFirst().map(annotation -> new ServiceCallRule(ignored -> true, annotation.mode()))
                         .map(Option::of).orElseGet(Option::none));
     }
 }

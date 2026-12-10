@@ -1,11 +1,6 @@
 package com.github.zeng.alt.feign.security;
 
 import com.github.zeng.alt.feign.api.ServiceCall;
-import com.github.zeng.alt.feign.api.ServiceCredentialCmd;
-import com.github.zeng.alt.feign.api.ServiceCredentialDto;
-import com.github.zeng.alt.feign.api.ServiceCredentialSecretVO;
-import com.github.zeng.alt.feign.api.ServiceCredentialUpdateCmd;
-import com.github.zeng.alt.feign.api.ServiceCredentialVO;
 import java.util.List;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
@@ -22,12 +17,7 @@ public class ServiceCallRuntimeHints implements RuntimeHintsRegistrar {
     public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
         List.of(
             UserTicketRecord.class,
-            UserIdentity.class,
-            ServiceCredentialDto.class,
-            ServiceCredentialVO.class,
-            ServiceCredentialSecretVO.class,
-            ServiceCredentialCmd.class,
-            ServiceCredentialUpdateCmd.class
+            UserIdentity.class
         ).forEach(type -> hints.reflection().registerType(type,
                 MemberCategory.INVOKE_DECLARED_CONSTRUCTORS, MemberCategory.INVOKE_PUBLIC_METHODS));
         hints.reflection().registerType(ServiceCall.class, MemberCategory.INVOKE_PUBLIC_METHODS);

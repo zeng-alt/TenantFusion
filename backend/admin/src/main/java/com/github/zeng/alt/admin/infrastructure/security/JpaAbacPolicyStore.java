@@ -1,8 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.infrastructure.entity.Permission;
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
-import com.github.zeng.alt.admin.infrastructure.repository.PermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.AbacFailure;
 import com.github.zeng.alt.security.abac.AbacPolicy;
@@ -17,9 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 策略写入契约的 JPA 实现，复用宿主既有 main_policy_rule 表，不新增表映射。
- * 创建时显式落租户列（与 Hibernate {@code @TenantId} 插入回填一致），保证返回快照携带租户；
- * 删除走实体软删除。权限停用期间写入的策略不参与授权（读取侧过滤），启用后生效。
+ * 在当前租户内按已声明的业务权限保存 ABAC 策略。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -29,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JpaAbacPolicyStore implements AbacPolicyStore {
 
     private final PolicyRuleRepository repository;
-    private final PermissionRepository permissions;
+    private final SecurityOperationCatalog catalog;
     private final AbacPolicyMapper mapper;
 
     @Override
@@ -37,7 +34,7 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
         if (!tenant.equals(TenantContextHolder.getTenantId())) {
             return Option.none();
         }
-        return findRule(id).map(mapper::toPolicy);
+        return findRule(tenant, id).map(mapper::toPolicy);
     }
 
     @Override
@@ -46,7 +43,7 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
         if (!cmd.tenant().equals(TenantContextHolder.getTenantId())) {
             return Either.left(new AbacFailure("TENANT_MISMATCH", "策略租户与当前租户不一致"));
         }
-        return findPermission(cmd.tenant(), cmd.permission())
+        return findPermission(cmd.permission())
                 .map(permission -> {
                     final PolicyRule rule = mapper.toEntity(cmd);
                     rule.setTenantBy(cmd.tenant());
@@ -61,9 +58,9 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
         if (!policy.tenant().equals(TenantContextHolder.getTenantId())) {
             return Either.left(new AbacFailure("TENANT_MISMATCH", "策略租户与当前租户不一致"));
         }
-        return findRule(policy.id())
+        return findRule(policy.tenant(), policy.id())
                 .toEither(() -> new AbacFailure("POLICY_NOT_FOUND", "策略不存在"))
-                .flatMap(rule -> findPermission(policy.tenant(), policy.permission())
+                .flatMap(rule -> findPermission(policy.permission())
                         .map(permission -> {
                             mapper.merge(policy, rule);
                             rule.setPermission(permission);
@@ -77,7 +74,7 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
         if (!tenant.equals(TenantContextHolder.getTenantId())) {
             return Either.left(new AbacFailure("TENANT_MISMATCH", "策略租户与当前租户不一致"));
         }
-        return findRule(id)
+        return findRule(tenant, id)
                 .toEither(() -> new AbacFailure("POLICY_NOT_FOUND", "策略不存在"))
                 .map(rule -> {
                     repository.delete(rule);
@@ -85,16 +82,17 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
                 });
     }
 
-    private Either<AbacFailure, Permission> findPermission(String tenant, String code) {
-        return permissions.findByTenantAndCode(tenant, code)
+    private Either<AbacFailure, AbacPermissionResource> findPermission(String code) {
+        return catalog.findPermission(SecurityOperationKind.ABAC, code).map(AbacPermissionResource.class::cast)
                 .toEither(() -> new AbacFailure("PERMISSION_NOT_FOUND", "权限不存在"));
     }
 
     /**
      * 非数字 id 在当前存储中不可能存在；跨租户 id 由 {@code @TenantId} 过滤为空。
      */
-    private Option<PolicyRule> findRule(String id) {
-        return Try.of(() -> Long.parseLong(id)).toOption().flatMap(repository::findById);
+    private Option<PolicyRule> findRule(String tenant, String id) {
+        return Try.of(() -> Long.parseLong(id)).toOption()
+                .flatMap(value -> repository.findBusinessRule(value, tenant, catalog.serviceId()));
     }
 
 }

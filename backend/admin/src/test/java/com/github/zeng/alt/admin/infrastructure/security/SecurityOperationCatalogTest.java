@@ -1,0 +1,108 @@
+package com.github.zeng.alt.admin.infrastructure.security;
+
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
+import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
+import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
+import com.github.zeng.alt.security.abac.AbacAuthorize;
+import com.github.zeng.alt.security.data.DataPermission;
+import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.core.DataPermissionProperties;
+import org.junit.jupiter.api.Test;
+import org.springframework.aot.generate.ClassNameGenerator;
+import org.springframework.aot.generate.DefaultGenerationContext;
+import org.springframework.aot.generate.GeneratedFiles;
+import org.springframework.aot.generate.InMemoryGeneratedFiles;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.javapoet.ClassName;
+import org.springframework.mock.env.MockEnvironment;
+
+import java.util.List;
+import com.github.zeng.alt.tenant.api.TenantContextHolder;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 验证注解清单生成、独立目录同步和停用未声明权限。
+ *
+ * @author zeng-alt
+ * @since 0.0.1-SNAPSHOT
+ */
+class SecurityOperationCatalogTest {
+    @Test
+    void generatesAnAotManifestFromBothAnnotations() throws Exception {
+        final var files = new InMemoryGeneratedFiles();
+        final var generation = new DefaultGenerationContext(
+                new ClassNameGenerator(ClassName.get(SecurityOperationCatalogTest.class)), files);
+        SecurityOperationCatalogConfiguration.securityOperationCatalogAotProcessor()
+                .processAheadOfTime(beans()).applyTo(generation, null);
+        assertThat(files.getGeneratedFileContent(GeneratedFiles.Kind.RESOURCE, SecurityOperationCatalogConfiguration.MANIFEST))
+                .contains("document:list", "document:edit", "文档列表", "#list()", "#edit()")
+                .doesNotContain("#unprotected()");
+    }
+
+    @Test
+    void skipsFeignChildContextsWhenGeneratingTheApplicationManifest() {
+        final var child = new DefaultListableBeanFactory(beans());
+        child.registerBeanDefinition("documents", new RootBeanDefinition(Documents.class));
+        assertThat(SecurityOperationCatalogConfiguration.securityOperationCatalogAotProcessor()
+                .processAheadOfTime(child)).isNull();
+    }
+
+    @Test
+    void syncsToTheCurrentTenantAndKeepsExistingPermissionIds() {
+        final var permissions = mock(BusinessPermissionRepository.class);
+        final var existing = new AbacPermissionResource();
+        existing.setPermissionId(7L);
+        existing.setResourceType("ABAC");
+        existing.setCode("document:edit");
+        final var retired = new DataPermissionResource();
+        retired.setResourceType("DATA");
+        retired.setCode("document:old");
+        when(permissions.findByTenantByAndServiceId("tenant", "admin")).thenReturn(List.of(existing, retired));
+        final var catalog = new SecurityOperationCatalog(permissions,
+                new MockEnvironment().withProperty("spring.application.name", "admin"));
+
+        TenantContextHolder.setTenantId("tenant");
+        try {
+            catalog.synchronize(SecurityOperationDeclarations.discover(beans()), new DataPermissionProperties());
+        } finally {
+            TenantContextHolder.clear();
+        }
+        assertThat(existing.getPermissionId()).isEqualTo(7L);
+        assertThat(existing.getName()).isEqualTo("编辑文档");
+        assertThat(existing.isRequiresPolicy()).isTrue();
+        assertThat(retired.getEnabled()).isFalse();
+        verify(permissions).save(org.mockito.ArgumentMatchers.argThat(permission ->
+                permission instanceof DataPermissionResource
+                        && permission.getCode().equals("document:list")
+                        && permission.getResourceCode().equals("document")
+                        && permission.getTenantBy().equals("tenant")));
+    }
+
+    private DefaultListableBeanFactory beans() {
+        final var beans = new DefaultListableBeanFactory();
+        beans.registerBeanDefinition("documents", new RootBeanDefinition(Documents.class));
+        return beans;
+    }
+
+    @DataResource("document")
+    static class Document {
+    }
+
+    static class Documents {
+        @DataPermission(resource = Document.class, permission = "document:list", name = "文档列表")
+        public void list() {
+        }
+
+        @AbacAuthorize(permission = "document:edit", name = "编辑文档", requirePolicy = true)
+        public void edit() {
+        }
+
+        public void unprotected() {
+        }
+    }
+}

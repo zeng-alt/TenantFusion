@@ -1,5 +1,7 @@
 package com.github.zeng.alt.security.abac.server.config;
 
+import com.github.zeng.alt.feign.api.ServiceCallProperties;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.generate.ClassNameGenerator;
 import org.springframework.aot.generate.DefaultGenerationContext;
@@ -14,29 +16,29 @@ import org.springframework.javapoet.ClassName;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Native 必须能够绑定服务账户 Map 中的凭据和允许租户集合。
+ * Native 必须能够绑定共享凭据和用户票据配置。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */
 class AbacServicePropertiesAotTest {
     @Test
-    void registersNestedServiceAccountBindingHints() throws Exception {
+    void registersSharedCredentialAndUserTicketBindingHints() throws Exception {
         try (final var context = new AnnotationConfigApplicationContext()) {
             context.register(Application.class);
             final var generation = new DefaultGenerationContext(
                     new ClassNameGenerator(ClassName.get(Application.class)), new InMemoryGeneratedFiles());
             new ApplicationContextAotGenerator().processAheadOfTime(context, generation);
             assertThat(RuntimeHintsPredicates.reflection()
-                    .onMethod(com.github.zeng.alt.feign.api.ServiceCallProperties.class.getMethod("setCredential", String.class))
+                    .onMethod(ServiceCallProperties.class.getMethod("setSharedCredential", String.class))
                     .test(generation.getRuntimeHints())).isTrue();
             assertThat(RuntimeHintsPredicates.reflection()
-                    .onMethod(com.github.zeng.alt.feign.api.ServiceCallProperties.class.getMethod("setTicketTtl", java.time.Duration.class))
+                    .onMethod(ServiceCallProperties.class.getMethod("setTicketTtl", Duration.class))
                     .test(generation.getRuntimeHints())).isTrue();
         }
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(com.github.zeng.alt.feign.api.ServiceCallProperties.class)
+    @EnableConfigurationProperties(ServiceCallProperties.class)
     static class Application { }
 }

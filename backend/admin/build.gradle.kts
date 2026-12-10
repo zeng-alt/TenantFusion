@@ -66,6 +66,7 @@ dependencies {
 //    }
     runtimeOnly(libs.postgresql)
     runtimeOnly(libs.h2)
+    developmentOnly("org.springframework.boot:spring-boot-h2console")
     implementation(project(":backend:components:rest-component:rest-annotation-component"))
     implementation(project(":backend:components:core-component"))
     implementation(project(":backend:components:domain-component"))
@@ -91,8 +92,10 @@ dependencies {
     // 租户迁移：逐 SCHEMA / DATABASE 租户执行 changelog（schema 建表 + 库建表）
     implementation(project(":backend:components:tenant-component:liquibase-tenant-component"))
     implementation(project(":backend:components:security-component:jwt-auth-security-component"))
+    implementation(project(":backend:components:security-component:xss-security-component"))
     implementation(project(":backend:components:security-component:captcha-auth-security-component"))
     implementation(project(":backend:components:security-component:data-permission-security-component:jpa-data-permission-security-component"))
+    implementation(project(":backend:components:security-component:data-permission-security-component:server-data-permission-security-component"))
     // RBAC 服务端（鉴权）
     implementation(project(":backend:components:security-component:rbac-security-component:rbac-serve-security-component"))
     implementation(project(":backend:components:security-component:abac-security-component:core-abac-security-component"))
@@ -109,9 +112,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")
     implementation(libs.spring.boot.starter.validation)
-    implementation(libs.spring.modulith.starter.jpa)
-    implementation(project(":backend:components:event-component:api-event-component"))
-    implementation(libs.spring.modulith.starter.namastack)
+    implementation(project(":backend:components:event-component:jdbc-event-component"))
 //    implementation(libs.spring.boot.starter.cache)
 //    implementation(libs.spring.boot.starter.data.redis)
 

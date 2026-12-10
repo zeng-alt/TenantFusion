@@ -1,5 +1,8 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import com.github.zeng.alt.admin.infrastructure.entity.Role;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
@@ -131,6 +134,7 @@ public class CamundaIdentityController {
 
     @Data
     public static class PasswordCheckRequest {
+        @XssPolicy(XssMode.STRUCTURED)
         private String password;
     }
 

@@ -33,11 +33,11 @@ spring:
     name: shop
 feign:
   service:
-    credential: ${SERVICE_CREDENTIAL}
+    shared-credential: ${INTERNAL_SERVICE_CREDENTIAL}
 ```
 
 服务端无需扫描组件包或自行创建 Controller、Service；客户端的 Feign 接口和服务凭据拦截器也由组件自动注册。
-远程请求使用平台为本应用生成的 `feign.service.credential`，服务名取 `spring.application.name`；同进程优先读取本地数据源。
+远程请求使用统一配置的 `feign.service.shared-credential`，服务名取 `spring.application.name`；同进程优先读取本地数据源。
 
 ## 服务端模块
 
@@ -79,7 +79,7 @@ Admin 已接入 JDBC 服务端与本地客户端，应用码为 `admin`。主 ch
 初始化内部配置空间，页面固定使用 `admin`。宿主对 `/api/config/admin/**` 校验平台管理员，审计身份由现有
 `AuditorAware<String>` 从登录上下文提供；切换工作租户不改变平台配置。
 
-Admin 的配置读取和监听端点通过独立服务凭据认证，不加入匿名白名单：
+Admin 的配置读取和监听端点通过共享服务凭据认证，不加入匿名白名单：
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
@@ -88,22 +88,11 @@ Admin 的配置读取和监听端点通过独立服务凭据认证，不加入�
 | `POST` | `/api/config/listener` | 等待配置变化，随后重新拉取 |
 
 Feign 使用公共组件的 `SERVICE` 模式，携带 `X-Service-Client`、`X-Service-Key`、`X-Service-Target`、`X-Service-Mode`，不透传用户 JWT。
-服务端要求 `config:read` 权限，并检查请求的 `appCode` 位于账号的 `resources.apps` 中。
-缺失或错误凭据返回 401；模式、接口或应用范围越权返回 403。长轮询异步派发复用该请求已验证的身份。
+同一信任域的调用方和接收方配置相同的 `feign.service.shared-credential`，无需登记服务或维护应用授权清单。
+缺失或错误凭据返回 401；模式或接口不允许返回 403。长轮询异步派发复用该请求已验证的身份。
 
-平台管理员通过 `POST /api/service-credentials` 登记一次服务身份及资源范围：
-
-```json
-{
-  "serviceId": "shop",
-  "scopes": ["config:read"],
-  "resources": {"apps": ["shop"]}
-}
-```
-
-返回的凭据注入 shop 的 `SERVICE_CREDENTIAL`。各接收服务从共享平台记录校验身份，不再维护 clients 或 targets 清单。
 目标应用名默认 `admin-application`，可通过 `config.client.service-id` 设置；客户端别名仍为 `businessConfig`。
-管理接口可使用公共 `USER` 模式和 `config:manage` 调用权限，但始终继续校验用户的平台管理员身份。
+管理接口可使用公共 `USER` 模式，但始终继续校验用户的平台管理员身份。
 完整票据配置见 [公共 Feign 组件](../feign-component/README.md)。
 密钥不存入业务配置中心，也不由用户登录态提供；这些端点仍供内部服务使用，网关不向公网转发。
 管理接口继续校验平台身份及管理员权限，不通过服务凭据放行。

@@ -30,7 +30,7 @@ import org.springframework.context.annotation.Role;
  * 本配置的 provider Bean 不会创建。
  * <p>
  * 端点保持鉴权：用户链路透传当前请求 JWT，无用户上下文时用
- * {@code feign.service.credential}（SERVICE），无需开白名单。
+ * {@code feign.service.shared-credential}（SERVICE），无需开白名单。
  *
  * @author zengJiaJun
  * @since 2026年10月02日

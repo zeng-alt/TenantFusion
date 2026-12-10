@@ -2,6 +2,7 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
 import com.github.zeng.alt.domain.base.BaseRepository;
+import io.vavr.control.Option;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -11,22 +12,19 @@ public interface PolicyRuleRepository extends BaseRepository<PolicyRule, Long> {
 
     @Query("""
         select p from PolicyRule p
-        where p.permission.permissionId = :permissionId
-        """)
-    List<PolicyRule> findByPermissionId(@Param("permissionId") Long permissionId);
-
-    /**
-     * 按租户及启用的权限读取全部规则，保留资源范围与授权阶段供 ABAC 组件判定。
-     * join fetch 权限关联：映射器要读 permission.code，而授权发生在无 OSIV 的过滤器链中。
-     */
-    @Query("""
-        select p from PolicyRule p
-        join fetch p.permission perm
-        where p.tenantBy = :tenant
-          and perm.tenantBy = :tenant
-          and perm.code = :permission
-          and perm.enabled = true
+        join fetch p.permission permission
+        where p.tenantBy = :tenant and permission.tenantBy = :tenant
+          and permission.serviceId = :service and permission.code = :code and permission.enabled = true
         order by p.policyRuleId
         """)
-    List<PolicyRule> listByPermission(@Param("tenant") String tenant, @Param("permission") String permission);
+    List<PolicyRule> listByPermission(
+            @Param("tenant") String tenant, @Param("service") String service, @Param("code") String code
+    );
+
+    @Query("""
+            select rule from PolicyRule rule join fetch rule.permission permission
+            where rule.policyRuleId = :id and rule.tenantBy = :tenant
+              and permission.tenantBy = :tenant and permission.serviceId = :service
+            """)
+    Option<PolicyRule> findBusinessRule(Long id, String tenant, String service);
 }

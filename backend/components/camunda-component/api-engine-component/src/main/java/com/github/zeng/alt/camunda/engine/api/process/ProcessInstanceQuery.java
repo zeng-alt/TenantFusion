@@ -4,6 +4,8 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 流程实例查询
@@ -18,6 +20,8 @@ public class ProcessInstanceQuery implements Serializable {
     private String businessKey;
     private Boolean suspended;
     private String tenantId;
+    @Builder.Default
+    private Map<String, List<Object>> anyVariableMatches = Map.of();
     @Builder.Default
     private Integer pageNo = 1;
     @Builder.Default

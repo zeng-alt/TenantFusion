@@ -42,12 +42,13 @@ public class ServiceCallRequestInterceptor implements RequestInterceptor, Ordere
         }
         final String serviceId = environment.getRequiredProperty("spring.application.name");
         Assert.hasText(serviceId, "spring.application.name is required for service calls");
-        Assert.hasText(properties.getCredential(), "feign.service.credential is required for service calls");
+        final String credential = properties.getSharedCredential();
+        Assert.hasText(credential, "feign.service.shared-credential is required for service calls");
         request.removeHeader("Authorization");
         request.removeHeader("X-Active-Tenant");
         request.removeHeader(ServiceCallHeaders.TICKET);
         replace(request, ServiceCallHeaders.CLIENT, serviceId);
-        replace(request, ServiceCallHeaders.KEY, properties.getCredential());
+        replace(request, ServiceCallHeaders.KEY, credential);
         replace(request, ServiceCallHeaders.TARGET, request.feignTarget().name());
         replace(request, ServiceCallHeaders.MODE, declaration.get().mode().name());
         if (declaration.get().mode() == ServiceCallMode.USER) {

@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 
 @CommonsLog
 public class JwtTokenProvider {
+    private static final String CLAIM_DEPARTMENT_ID = "departmentId";
     private static final String CLAIM_ID = "id";
     private static final String CLAIM_ROLES = "roles";
     private static final String CLAIM_CURRENT_ROLE = "currentRole";
@@ -74,6 +75,9 @@ public class JwtTokenProvider {
                 .expiresAt(now.plusSeconds(jwtProperties.getExpiration()));
         if (user.getCurrentRole() != null) {
             builder.claim(CLAIM_CURRENT_ROLE, user.getCurrentRole().getAuthority());
+        }
+        if (user.getIdentityDepartmentId() != null) {
+            builder.claim(CLAIM_DEPARTMENT_ID, user.getIdentityDepartmentId().toString());
         }
         JwtClaimsSet claims = builder.build();
         return accessEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
@@ -309,7 +313,7 @@ public class JwtTokenProvider {
                         .map(SimpleGrantedAuthority::new)
                         .collect(Collectors.toSet());
 
-        return new SecurityUser(
+        final var user = new SecurityUser(
                 jwt.getClaimAsString(CLAIM_ID),
                 jwt.getSubject(),
                 "",
@@ -324,5 +328,9 @@ public class JwtTokenProvider {
                 Optional.ofNullable(jwt.getClaimAsString(CLAIM_CURRENT_ROLE)).map(SimpleGrantedAuthority::new).orElse(null),
                 null
         );
+        if (jwt.hasClaim(CLAIM_DEPARTMENT_ID)) {
+            user.setIdentityDepartment(Long.valueOf(jwt.getClaimAsString(CLAIM_DEPARTMENT_ID)));
+        }
+        return user;
     }
 }

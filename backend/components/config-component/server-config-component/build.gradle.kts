@@ -6,6 +6,7 @@ version = "0.0.1-SNAPSHOT"
 
 dependencies {
     implementation(project(":backend:components:feign-component"))
+    compileOnly(project(":backend:components:security-component:xss-security-component"))
     annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
     api(project(":backend:components:config-component:api-config-component"))
     implementation("org.springframework:spring-webmvc")

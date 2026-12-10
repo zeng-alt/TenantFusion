@@ -1,43 +1,26 @@
 <template>
   <CommonPage title="ABAC 权限管理">
     <template #action>
-      <NButton :disabled="!permission || loading" secondary @click="refresh">
-        <template #icon>
-          <i class="i-fe:refresh-cw" />
-        </template>
-        刷新缓存
-      </NButton>
+      <div class="min-w-0 flex items-center gap-12">
+        <NSelect
+          class="min-w-0 w-320" :value="permission" :options="permissionOptions" filterable
+          placeholder="搜索或选择方法权限" :disabled="loading" aria-label="方法权限" @update:value="selectPermission"
+        />
+        <AbacRoleGrants v-if="isAdmin()" :permission="permission" :disabled="loading" />
+        <NButton class="shrink-0" :disabled="!permission || loading" secondary @click="refresh">
+          <template #icon>
+            <i class="i-fe:refresh-cw" />
+          </template>
+          刷新缓存
+        </NButton>
+      </div>
     </template>
     <div class="text-[var(--abac-text)]" :style="workbenchStyle">
       <NAlert v-if="error" class="mb-16" type="error" closable @close="error = ''">
         {{ error }}
       </NAlert>
-      <section class="grid grid-cols-1 mb-24 items-center gap-x-24 gap-y-16 border-b border-[var(--abac-border)] pb-20 md:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]" aria-labelledby="scope-title">
-        <div>
-          <h3 id="scope-title" class="m-0 text-18 font-semibold">
-            授权范围
-          </h3>
-          <p class="mb-0 mt-6 text-13 text-[var(--abac-muted)] leading-relaxed">
-            选择方法权限，配置授权策略并验证访问结果。
-          </p>
-        </div>
-        <div>
-          <label id="permission-label" class="mb-8 block text-13">方法权限</label>
-          <NSelect
-            :value="permission" :options="permissionOptions" filterable placeholder="搜索或选择方法权限"
-            :disabled="loading" aria-labelledby="permission-label" @update:value="selectPermission"
-          />
-        </div>
-        <div v-if="permission" class="col-span-full flex flex-wrap items-center gap-12 text-12 text-[var(--abac-muted)]">
-          <NTag size="small" :bordered="false" type="primary">
-            {{ permission }}
-          </NTag>
-          <span>{{ policies.length }} 条策略</span>
-          <span>{{ methodOptions.length }} 个关联方法</span>
-        </div>
-      </section>
       <NSpin :show="loading">
-        <NEmpty v-if="!permissions.length && !loading" class="px-16 py-64" description="当前租户没有绑定 ABAC 的方法权限" />
+        <NEmpty v-if="!permissions.length && !loading" class="px-16 py-64" description="当前服务尚未声明 ABAC 方法权限" />
         <div v-else-if="permission" class="abac-layout grid grid-cols-1 items-start gap-20 lg:grid-cols-[232px_minmax(0,1fr)] xl:grid-cols-[264px_minmax(0,1fr)]">
           <aside class="min-w-0" aria-label="权限策略">
             <NCard size="small">
@@ -177,6 +160,8 @@
 <script setup>
 import { useThemeVars } from 'naive-ui'
 import { computed, onMounted } from 'vue'
+import { isAdmin } from '@/utils'
+import AbacRoleGrants from './components/AbacRoleGrants.vue'
 import PolicyTools from './components/PolicyTools.vue'
 import SpelEditor from './components/SpelEditor.vue'
 import { useAbacWorkbench } from './useAbacWorkbench.js'

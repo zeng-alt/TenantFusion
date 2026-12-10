@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Department;
 import com.github.zeng.alt.admin.infrastructure.entity.DictData;
 import com.github.zeng.alt.admin.infrastructure.entity.DictType;
@@ -93,7 +94,7 @@ class MenuTenantIsolationTest {
                 .build();
         try {
             final var metadata = new MetadataSources(registry);
-            List.of(Department.class, DictData.class, DictType.class, HttpResource.class,
+            List.of(AbacPermissionResource.class, Department.class, DictData.class, DictType.class, HttpResource.class,
                     MenuResource.class, Permission.class, PolicyRule.class, Role.class, RolePermission.class,
                     User.class, UserResource.class, UserRole.class).forEach(metadata::addAnnotatedClass);
             try (SessionFactory factory = metadata.buildMetadata().buildSessionFactory()) {

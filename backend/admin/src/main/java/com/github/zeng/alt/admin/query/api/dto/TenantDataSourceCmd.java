@@ -1,5 +1,8 @@
 package com.github.zeng.alt.admin.query.api.dto;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -22,6 +25,7 @@ public record TenantDataSourceCmd(
     @NotBlank @Pattern(regexp = "PG|H2") String dbType,
     @NotBlank @Size(max = 2048) String jdbcUrl,
     @NotNull @Size(max = 255) String username,
+    @XssPolicy(XssMode.STRUCTURED)
     @Size(max = 512) String password,
     @NotNull Boolean enabled
 ) {

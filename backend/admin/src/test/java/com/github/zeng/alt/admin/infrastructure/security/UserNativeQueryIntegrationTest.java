@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Department;
 import com.github.zeng.alt.admin.infrastructure.entity.DictData;
 import com.github.zeng.alt.admin.infrastructure.entity.DictType;
@@ -60,7 +61,7 @@ class UserNativeQueryIntegrationTest {
                         "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy")
                 .applySetting("hibernate.tenant_identifier_resolver", new TenantResolver()).build();
         final var metadata = new MetadataSources(registry);
-        List.of(Department.class, DictData.class, DictType.class, HttpResource.class, MenuResource.class,
+        List.of(AbacPermissionResource.class, Department.class, DictData.class, DictType.class, HttpResource.class, MenuResource.class,
                 Permission.class, PolicyRule.class, Role.class, RolePermission.class, User.class,
                 UserResource.class, UserRole.class).forEach(metadata::addAnnotatedClass);
         factory = metadata.buildMetadata().buildSessionFactory();
@@ -109,7 +110,8 @@ class UserNativeQueryIntegrationTest {
                     new DataPermissionQuery("master", "901", true, false, Set.of()));
             final var template = new DataPermissionJpaTemplate(session, permissions, properties);
             TenantContextHolder.setTenantId("master");
-            final var service = new UserQueryServiceImpl(template, Mappers.getMapper(UserQueryMapper.class),
+            final var repository = new JpaRepositoryFactory(session).getRepository(UserRepository.class);
+            final var service = new UserQueryServiceImpl(template, repository, Mappers.getMapper(UserQueryMapper.class),
                     session, new UserQueryRoleResolver(session));
             final var page = service.page(new UserPageQuery().setPageSize(1)).get();
             assertThat(page.getTotalElements()).isEqualTo(2);

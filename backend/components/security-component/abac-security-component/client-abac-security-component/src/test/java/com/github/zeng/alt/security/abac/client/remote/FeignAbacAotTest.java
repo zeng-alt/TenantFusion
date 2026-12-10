@@ -27,7 +27,7 @@ class FeignAbacAotTest {
         try (final var context = new AnnotationConfigApplicationContext()) {
             TestPropertyValues.of("security.abac.client.source=remote", "security.abac.client.service-id=policy-server",
                     "spring.application.name=workflow",
-                    "feign.service.credential=test-key",
+                    "feign.service.shared-credential=test-key",
                     "security.abac.method.enabled=false", "spring.cloud.refresh.enabled=false").applyTo(context);
             context.register(Application.class);
             final var files = new InMemoryGeneratedFiles();

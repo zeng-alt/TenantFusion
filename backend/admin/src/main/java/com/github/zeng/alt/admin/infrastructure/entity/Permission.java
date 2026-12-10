@@ -34,7 +34,7 @@ public abstract class Permission extends TenantBaseEntity<Long> {
     @SnowflakeId
     private Long permissionId;
 
-    @Column(length = 64)
+    @Column(length = 128)
     @QueryField(type = QueryType.LIKE)
     private String code;
     @QueryField(type = QueryType.LIKE)
@@ -59,10 +59,6 @@ public abstract class Permission extends TenantBaseEntity<Long> {
     @JsonIgnore
     @OneToMany(mappedBy = "permission", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<RolePermission> rolePermissions = new HashSet<>();
-
-    @JsonIgnore
-    @OneToMany(mappedBy = "permission", fetch = FetchType.LAZY)
-    private Set<PolicyRule> policyRules = new HashSet<>();
 
     @Override
     @JsonIgnore

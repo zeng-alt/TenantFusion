@@ -54,6 +54,7 @@ function reqResolve(config) {
     || url === '/admin/v1/tenant'
     || url.startsWith('/admin/v1/tenant/')
     || url.startsWith('/admin/v1/tenant-datasource')
+    || url.startsWith('/admin/v1/events/')
     || url.startsWith('/admin/v1/auth/')
     || url.startsWith('/admin/v1/user/detail')
     || url.startsWith('/admin/v1/user/profile/')

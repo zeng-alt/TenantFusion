@@ -23,10 +23,11 @@ final class DataPermissionParameterResolver implements Supplier<Object> {
 
     @Override
     public Object get() {
+        final boolean unscoped = DataPermissionContext.canReadWithoutScope(mapping.requireScope());
         if (parameter.equals("internalRead")) {
-            return DataPermissionContext.policyRead();
+            return unscoped;
         }
-        if (DataPermissionContext.policyRead()) {
+        if (unscoped) {
             return switch (parameter) {
                 case "tenant" -> "";
                 case "owner" -> owner("0");

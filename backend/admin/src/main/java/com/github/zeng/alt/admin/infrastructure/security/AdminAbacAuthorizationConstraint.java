@@ -16,7 +16,7 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 import org.springframework.stereotype.Component;
 
 /**
- * 基础授权之后执行的用户 ABAC 约束；白名单和公共 SERVICE 身份遵守其独立授权规则。
+ * 基础授权之后执行的用户 ABAC 约束。白名单和获得独立授权的内部接口遵守各自的授权规则。
  * 管理员由 service 在账户与租户校验通过后豁免 HTTP 权限，其他全局约束继续执行。
  *
  * @author zeng-alt

@@ -6,6 +6,8 @@ description = "工作流应用模块"
 
 dependencies {
     api(project(":backend:components:security-component:api-security-component"))
+    implementation(project(":backend:components:security-component:xss-security-component"))
+    implementation(project(":backend:components:security-component:data-permission-security-component:api-data-permission-security-component"))
     api(project(":backend:components:api-component"))
     api(project(":backend:components:json-component"))
     api(project(":backend:components:domain-component"))

@@ -1,10 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.query.api.dto.AbacPolicyCmd;
-import com.github.zeng.alt.admin.query.api.dto.AbacPermissionVO;
-import com.github.zeng.alt.security.abac.method.AbacSchemaDto;
-import com.github.zeng.alt.security.abac.method.AbacMethodSchemaDto;
-import com.github.zeng.alt.security.abac.method.AbacFieldDto;
 import com.github.zeng.alt.security.abac.client.cache.CachedAbacPolicyLoader;
 import com.github.zeng.alt.security.abac.server.AbacPolicyService;
 import com.github.zeng.alt.security.api.AuthHelper;
@@ -12,6 +8,7 @@ import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Either;
+import io.vavr.control.Option;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +36,10 @@ class AbacWorkbenchServiceTest {
     private final AbacPolicyService policies = mock(AbacPolicyService.class);
     private final CachedAbacPolicyLoader cache = mock(CachedAbacPolicyLoader.class);
     private final AuthHelper auth = mock(AuthHelper.class);
-    private final AbacWorkbenchService service = new AbacWorkbenchService(repository, template, policies, cache, auth);
+    private final SecurityOperationCatalog catalog = mock(SecurityOperationCatalog.class);
+    private final SecurityOperationVO operation =
+            new SecurityOperationVO("user:update", "修改用户", "", List.of("Users#update"), false, "admin-application");
+    private final AbacWorkbenchService service = new AbacWorkbenchService(repository, template, policies, cache, auth, catalog);
 
     @BeforeEach
     void authenticate() {
@@ -71,6 +71,7 @@ class AbacWorkbenchServiceTest {
     @Test
     void ordinaryManagerCanOnlyReadCurrentTenant() {
         when(auth.hasAuthority("abac:policies:read")).thenReturn(true);
+        when(catalog.find(SecurityOperationKind.ABAC, "user:update")).thenReturn(Option.of(operation));
         when(repository.listPolicies("t001", "user:update")).thenReturn(List.of());
         assertThat(service.listPolicies("user:update")).isEmpty();
         verify(repository).listPolicies("t001", "user:update");
@@ -79,21 +80,15 @@ class AbacWorkbenchServiceTest {
     @Test
     void onlyExposesPermissionsBoundToAbacMethods() {
         when(auth.hasAdmin()).thenReturn(true);
-        final var bound = new AbacPermissionVO("1", "user:update", "修改用户");
-        final var unbound = new AbacPermissionVO("2", "log:read", "读取日志");
-        when(repository.listPermissions("t001")).thenReturn(List.of(bound, unbound));
-        final var method = new AbacMethodSchemaDto("Users.update", true, List.of(),
-                new AbacFieldDto("returnObject", "Long", false, "方法返回值", List.of()));
-        when(template.schema("user:update"))
-                .thenReturn(new AbacSchemaDto("user:update", List.of(), List.of(method), List.of()));
-        when(template.schema("log:read"))
-                .thenReturn(new AbacSchemaDto("log:read", List.of(), List.of(), List.of()));
-        assertThat(service.listPermissions()).containsExactly(bound);
+        when(catalog.list(SecurityOperationKind.ABAC)).thenReturn(List.of(operation));
+        assertThat(service.listPermissions()).containsExactly(operation);
+        verifyNoInteractions(repository);
     }
 
     @Test
     void refusesMetadataForPermissionOutsideCurrentTenant() {
         when(auth.hasAdmin()).thenReturn(true);
+        when(catalog.find(SecurityOperationKind.ABAC, "foreign")).thenReturn(Option.none());
         assertThatThrownBy(() -> service.schema("foreign"))
                 .isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(template);

@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PolicyRuleRepositoryTest {
 
     @Test
-    void shouldKeepLegacySignatureWithExplicitPermissionPrimaryKeyPath() throws NoSuchMethodException {
-        final Method method = PolicyRuleRepository.class.getMethod("findByPermissionId", Long.class);
+    void shouldFilterByTenantAndOperationCodeAndOrderByPolicyId() throws NoSuchMethodException {
+        final Method method = PolicyRuleRepository.class.getMethod("listByPermission", String.class, String.class, String.class);
         final Query query = method.getAnnotation(Query.class);
 
         assertThat(method.getReturnType()).isEqualTo(List.class);
@@ -32,33 +32,16 @@ class PolicyRuleRepositoryTest {
         assertThat(query.nativeQuery()).isFalse();
         assertThat(query.value()).isEqualToNormalizingWhitespace("""
                 select p from PolicyRule p
-                where p.permission.permissionId = :permissionId
-                """);
-        assertThat(method.getParameters()[0].getAnnotation(Param.class)).isNotNull();
-        assertThat(method.getParameters()[0].getAnnotation(Param.class).value()).isEqualTo("permissionId");
-    }
-
-    @Test
-    void shouldRequireBothTenantsAndEnabledPermissionAndOrderByPolicyId() throws NoSuchMethodException {
-        final Method method = PolicyRuleRepository.class.getMethod("listByPermission", String.class, String.class);
-        final Query query = method.getAnnotation(Query.class);
-
-        assertThat(method.getReturnType()).isEqualTo(List.class);
-        assertThat(query).isNotNull();
-        assertThat(query.nativeQuery()).isFalse();
-        assertThat(query.value()).isEqualToNormalizingWhitespace("""
-                select p from PolicyRule p
-                join fetch p.permission perm
-                where p.tenantBy = :tenant
-                  and perm.tenantBy = :tenant
-                  and perm.code = :permission
-                  and perm.enabled = true
+                join fetch p.permission permission
+                where p.tenantBy = :tenant and permission.tenantBy = :tenant
+                  and permission.serviceId = :service and permission.code = :code and permission.enabled = true
                 order by p.policyRuleId
                 """);
         assertThat(method.getParameters()[0].getAnnotation(Param.class)).isNotNull();
         assertThat(method.getParameters()[0].getAnnotation(Param.class).value()).isEqualTo("tenant");
         assertThat(method.getParameters()[1].getAnnotation(Param.class)).isNotNull();
-        assertThat(method.getParameters()[1].getAnnotation(Param.class).value()).isEqualTo("permission");
+        assertThat(method.getParameters()[1].getAnnotation(Param.class).value()).isEqualTo("service");
+        assertThat(method.getParameters()[2].getAnnotation(Param.class).value()).isEqualTo("code");
     }
 
     @ParameterizedTest

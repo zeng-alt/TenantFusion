@@ -1,6 +1,5 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.query.api.dto.AbacPermissionVO;
 import com.github.zeng.alt.admin.query.api.dto.AbacPolicyCmd;
 import com.github.zeng.alt.admin.query.api.dto.AbacSimulationCmd;
 import com.github.zeng.alt.admin.query.api.dto.AbacSimulationVO;
@@ -36,25 +35,28 @@ public class AbacWorkbenchService {
     private final AbacPolicyService policies;
     private final CachedAbacPolicyLoader cache;
     private final AuthHelper auth;
+    private final SecurityOperationCatalog catalog;
 
-    public List<AbacPermissionVO> listPermissions() {
-        return repository.listPermissions(tenant("abac:permissions:read")).stream()
-                .filter(permission -> !template.schema(permission.code()).methods().isEmpty()).toList();
+    public List<SecurityOperationVO> listPermissions() {
+        tenant("abac:permissions:read");
+        return catalog.list(SecurityOperationKind.ABAC);
     }
 
     public List<AbacPolicyDto> listPolicies(String permission) {
-        return repository.listPolicies(tenant("abac:policies:read"), permission);
+        final String tenant = tenant("abac:policies:read");
+        requirePermission(permission);
+        return repository.listPolicies(tenant, permission);
     }
 
     public AbacSchemaDto schema(String permission) {
-        final String tenant = tenant("abac:metadata:read");
-        requirePermission(tenant, permission);
+        tenant("abac:metadata:read");
+        requirePermission(permission);
         return template.schema(permission);
     }
 
     public AbacSimulationVO simulate(AbacSimulationCmd command) {
         final String tenant = tenant("abac:simulate");
-        requirePermission(tenant, command.permission());
+        requirePermission(command.permission());
         return template.simulate(tenant, command);
     }
 
@@ -83,7 +85,7 @@ public class AbacWorkbenchService {
 
     public Either<AbacFailure, Boolean> refresh(String permission) {
         final String tenant = tenant("abac:policies:refresh");
-        requirePermission(tenant, permission);
+        requirePermission(permission);
         return cache.refresh(List.of(new AbacPolicyQuery(tenant, permission)));
     }
 
@@ -98,7 +100,9 @@ public class AbacWorkbenchService {
         return tenant;
     }
 
-    private void requirePermission(String tenant, String permission) {
-        if (!repository.exists(tenant, permission)) { throw new AccessDeniedException("当前租户不存在该权限"); }
+    private void requirePermission(String permission) {
+        if (catalog.find(SecurityOperationKind.ABAC, permission).isEmpty()) {
+            throw new AccessDeniedException("未声明该 ABAC 方法权限");
+        }
     }
 }

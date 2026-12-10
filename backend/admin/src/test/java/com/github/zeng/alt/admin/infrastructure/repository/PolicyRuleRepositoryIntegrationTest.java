@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Department;
 import com.github.zeng.alt.admin.infrastructure.entity.DictData;
 import com.github.zeng.alt.admin.infrastructure.entity.DictType;
@@ -27,7 +28,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 在 H2 上执行仓储声明的真实 JPQL，验证两侧租户过滤及软删除。
+ * 在 H2 上验证 ABAC 方法规则的租户过滤、独立编码及软删除。
  * 禁用与查询无关的实体回调，避免启动 Redis 等外部基础设施。
  *
  * @author zeng-alt
@@ -49,27 +50,29 @@ class PolicyRuleRepositoryIntegrationTest {
                 .applySetting("hibernate.tenant_identifier_resolver", new RootTenantResolver())
                 .build();
         final var metadata = new MetadataSources(registry);
-        List.of(Department.class, DictData.class, DictType.class, HttpResource.class,
+        List.of(AbacPermissionResource.class, Department.class, DictData.class, DictType.class, HttpResource.class,
                 MenuResource.class, Permission.class, PolicyRule.class, Role.class, RolePermission.class,
                 User.class, UserResource.class, UserRole.class).forEach(metadata::addAnnotatedClass);
         factory = metadata.buildMetadata().buildSessionFactory();
         factory.inTransaction(session -> {
             session.createNativeMutationQuery("""
-                    insert into main_permission (permission_id, resource_type, code, tenant_by, is_enabled, is_deleted)
-                    values (1, 'HTTP', 'user:update', 't001', true, false),
-                           (2, 'HTTP', 'user:update', 't002', true, false),
-                           (3, 'HTTP', 'disabled', 't001', false, false),
-                           (4, 'HTTP', 'deleted', 't001', true, true)
+                    insert into main_permission
+                        (permission_id, resource_type, service_id, code, tenant_by, is_enabled, is_deleted, requires_policy)
+                    values (1, 'ABAC', 'admin', 'user:update', 't001', true, false, false),
+                           (2, 'ABAC', 'admin', 'user:update', 't002', true, false, false),
+                           (3, 'HTTP', '', 'user:update', 't001', true, false, false),
+                           (4, 'ABAC', 'admin', 'user:info', 't001', true, false, false),
+                           (5, 'ABAC', 'workflow', 'user:update', 't001', true, false, false)
                     """).executeUpdate();
             session.createNativeMutationQuery("""
                     insert into main_policy_rule
                         (policy_rule_id, permission_id, tenant_by, condition, is_pre_auth, is_deleted)
                     values (11, 1, 't001', 'true', true, false),
                            (12, 2, 't002', 'false', true, false),
-                           (13, 2, 't001', 'false', true, false),
-                           (14, 1, 't001', 'false', true, true),
-                           (15, 3, 't001', 'true', true, false),
-                           (16, 4, 't001', 'true', true, false)
+                           (13, 1, 't001', 'false', true, true),
+                           (14, 3, 't001', 'false', true, false),
+                           (15, 4, 't001', 'true', true, false),
+                           (16, 5, 't001', 'false', true, false)
                     """).executeUpdate();
         });
     }
@@ -85,33 +88,23 @@ class PolicyRuleRepositoryIntegrationTest {
     }
 
     @Test
-    void shouldFilterBothTenantsEvenWithRootSession() throws ReflectiveOperationException {
+    void shouldFilterTenantAndIgnoreDeletedOrUnboundRulesInRootSession() throws ReflectiveOperationException {
         assertThat(list("t001", "user:update")).extracting(PolicyRule::getPolicyRuleId).containsExactly(11L);
         assertThat(list("t002", "user:update")).extracting(PolicyRule::getPolicyRuleId).containsExactly(12L);
     }
 
     @Test
-    void shouldExcludeDisabledAndSoftDeletedPermissions() throws ReflectiveOperationException {
-        assertThat(list("t001", "disabled")).isEmpty();
-        assertThat(list("t001", "deleted")).isEmpty();
-    }
-
-    @Test
-    void shouldExecuteLegacyPermissionPrimaryKeyQuery() throws ReflectiveOperationException {
-        final String jpql = PolicyRuleRepository.class.getMethod("findByPermissionId", Long.class)
-                .getAnnotation(Query.class).value();
-        try (final var session = factory.openSession()) {
-            assertThat(session.createQuery(jpql, PolicyRule.class).setParameter("permissionId", 1L).getResultList())
-                    .extracting(PolicyRule::getPolicyRuleId).containsExactly(11L);
-        }
+    void shouldLoadOperationPoliciesIndependentlyOfHttpPermissions() throws ReflectiveOperationException {
+        assertThat(list("t001", "user:update")).extracting(PolicyRule::getPolicyRuleId).containsExactly(11L);
+        assertThat(list("t001", "user:info")).extracting(PolicyRule::getPolicyRuleId).containsExactly(15L);
     }
 
     private List<PolicyRule> list(String tenant, String permission) throws ReflectiveOperationException {
-        final String jpql = PolicyRuleRepository.class.getMethod("listByPermission", String.class, String.class)
+        final String jpql = PolicyRuleRepository.class.getMethod("listByPermission", String.class, String.class, String.class)
                 .getAnnotation(Query.class).value();
         try (final var session = factory.openSession()) {
             return session.createQuery(jpql, PolicyRule.class)
-                    .setParameter("tenant", tenant).setParameter("permission", permission).getResultList();
+                    .setParameter("tenant", tenant).setParameter("service", "admin").setParameter("code", permission).getResultList();
         }
     }
 

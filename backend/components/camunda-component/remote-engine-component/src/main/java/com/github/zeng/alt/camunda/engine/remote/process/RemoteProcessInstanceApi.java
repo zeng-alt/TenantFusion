@@ -9,6 +9,7 @@ import org.camunda.community.rest.client.api.ProcessInstanceApiClient;
 import org.camunda.community.rest.client.model.ProcessInstanceDto;
 import org.camunda.community.rest.client.model.ProcessInstanceQueryDto;
 import org.camunda.community.rest.client.model.SuspensionStateDto;
+import org.camunda.community.rest.client.model.VariableQueryParameterDto;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -41,6 +42,12 @@ public class RemoteProcessInstanceApi implements ProcessInstanceApi {
         }
         if (StringUtils.hasText(q.getTenantId())) {
             dto.setTenantIdIn(List.of(q.getTenantId()));
+        }
+        if (!q.getAnyVariableMatches().isEmpty()) {
+            final var alternatives = new ProcessInstanceQueryDto();
+            q.getAnyVariableMatches().forEach((name, values) -> values.forEach(value -> alternatives.addVariablesItem(
+                    new VariableQueryParameterDto().name(name).operator(VariableQueryParameterDto.OperatorEnum.EQ).value(value))));
+            dto.addOrQueriesItem(alternatives);
         }
         dto.setSorting(List.of());
         long total = processInstanceApiClient.queryProcessInstancesCount(dto).getBody().getCount();

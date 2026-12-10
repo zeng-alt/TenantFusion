@@ -20,6 +20,7 @@ import org.operaton.bpm.model.bpmn.instance.operaton.OperatonProperties;
 import org.operaton.bpm.model.bpmn.instance.operaton.OperatonProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import io.vavr.control.Option;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -120,11 +121,7 @@ public class GlobalFormResolver {
             return null;
         }
         String binding = props.getOrDefault(PREFIX + "binding", "deployment");
-        FormTemplateEntity template = formTemplateRepository.findByCode(formRef).orElse(null);
-        if (template == null) {
-            return null;
-        }
-        Optional<FormTemplateVersionEntity> version = resolveVersion(template, binding, props.get(PREFIX + "version"));
+        Optional<FormTemplateVersionEntity> version = findTemplateVersion(formRef, binding, props.get(PREFIX + "version"));
         return version.map(v -> GlobalFormDefinitionVO.builder()
                 .type(GlobalFormType.CAMUNDA)
                 .formRef(formRef)
@@ -132,6 +129,16 @@ public class GlobalFormResolver {
                 .formRefVersion(String.valueOf(v.getVersion()))
                 .definition(parseJson(v.getDefinition()))
                 .build()).orElse(null);
+    }
+
+    /** 按服务端保存的模板绑定解析全局表单的字段定义。 */
+    public Option<JsonNode> findTemplateDefinition(String formRef, String binding, String version) {
+        return Option.ofOptional(findTemplateVersion(formRef, binding, version))
+                .flatMap(templateVersion -> Option.of(parseJson(templateVersion.getDefinition())));
+    }
+
+    private Optional<FormTemplateVersionEntity> findTemplateVersion(String formRef, String binding, String version) {
+        return formTemplateRepository.findByCode(formRef).flatMap(template -> resolveVersion(template, binding, version));
     }
 
     /**

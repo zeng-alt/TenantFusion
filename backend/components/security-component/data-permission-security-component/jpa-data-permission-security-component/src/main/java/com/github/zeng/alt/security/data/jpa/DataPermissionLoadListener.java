@@ -45,8 +45,12 @@ public final class DataPermissionLoadListener implements Integrator, LoadEventLi
         }
         final var mappings = event.getSession().getFactory().getMappingMetamodel();
         final var element = mappings.getCollectionDescriptor(event.getCollection().getRole()).getElementType();
-        if (element instanceof EntityType entityType && mappings.getEntityDescriptor(entityType.getAssociatedEntityName())
-                .getMappedClass().isAnnotationPresent(DataResource.class)) {
+        if (!(element instanceof EntityType entityType)) {
+            return;
+        }
+        final var resource = mappings.getEntityDescriptor(entityType.getAssociatedEntityName())
+                .getMappedClass().getAnnotation(DataResource.class);
+        if (resource != null && !DataPermissionContext.canReadWithoutScope(resource.requireScope())) {
             throw new AccessDeniedException("Collection associations of protected resources require an explicit query");
         }
     }
@@ -55,7 +59,8 @@ public final class DataPermissionLoadListener implements Integrator, LoadEventLi
     public void onLoad(LoadEvent event, LoadType type) {
         final var session = event.getSession();
         final var persister = session.getFactory().getMappingMetamodel().getEntityDescriptor(event.getEntityClassName());
-        if (!persister.getMappedClass().isAnnotationPresent(DataResource.class) || DataPermissionContext.policyRead()) {
+        final var resource = persister.getMappedClass().getAnnotation(DataResource.class);
+        if (resource == null || DataPermissionContext.canReadWithoutScope(resource.requireScope())) {
             return;
         }
         DataPermissionContext.require(persister.getMappedClass());

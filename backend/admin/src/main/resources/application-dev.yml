@@ -208,4 +208,4 @@ oss:
 # 本服务凭据由平台登记后注入，服务名自动使用 spring.application.name。
 feign:
   service:
-    credential: ${SERVICE_CREDENTIAL:}
+    shared-credential: ${INTERNAL_SERVICE_CREDENTIAL:}

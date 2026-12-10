@@ -5,14 +5,13 @@ import com.github.zeng.alt.feign.security.ServiceCallRule;
 import com.github.zeng.alt.feign.security.ServiceCallRulesCustomizer;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQueryService;
 import io.vavr.control.Option;
-import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
- * 策略查询的服务权限及租户范围；公共组件负责身份认证和上下文生命周期。
+ * 策略查询的 SERVICE 模式与数据租户上下文，公共组件负责共享凭据认证。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -22,10 +21,7 @@ public class AbacServiceSecurityAutoConfiguration {
     @Bean
     public ServiceCallRulesCustomizer abacServiceRules() {
         return rules -> rules.add(new ServiceCallRule(PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.GET, AbacPolicyQueryService.PATH), ServiceCallMode.SERVICE, "abac:read",
-                (client, request) -> Option.of(request.getParameter("tenant")).filter(tenant -> !tenant.isBlank())
-                        .exists(tenant -> tenant.equals(request.getHeader(AbacPolicyQueryService.TENANT_HEADER))
-                                && client.resources().getOrDefault("tenants", Set.of()).contains(tenant)),
+                .matcher(HttpMethod.GET, AbacPolicyQueryService.PATH), ServiceCallMode.SERVICE,
                 request -> Option.of(request.getParameter("tenant"))));
     }
 }

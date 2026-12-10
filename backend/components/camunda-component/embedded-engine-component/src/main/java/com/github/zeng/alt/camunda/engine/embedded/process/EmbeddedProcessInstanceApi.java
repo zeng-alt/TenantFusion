@@ -49,6 +49,12 @@ public class EmbeddedProcessInstanceApi implements ProcessInstanceApi {
         if (StringUtils.hasText(q.getTenantId())) {
             camundaQuery.tenantIdIn(q.getTenantId());
         }
+        if (!q.getAnyVariableMatches().isEmpty()) {
+            final var alternatives = camundaQuery.or();
+            q.getAnyVariableMatches().forEach((name, values) -> values.forEach(value ->
+                    alternatives.variableValueEquals(name, value)));
+            alternatives.endOr();
+        }
         camundaQuery.orderByProcessInstanceId().desc();
 
         long total = camundaQuery.count();

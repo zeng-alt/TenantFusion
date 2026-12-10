@@ -224,7 +224,9 @@ class MenuResourceSecurityTest {
             return new AdminAbacService(permissions,
                 mock(UserRepository.class),
                 properties,
-                mock(AbacUserMapper.class));
+                mock(AbacUserMapper.class),
+                mock(com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository.class),
+                mock(SecurityOperationCatalog.class));
         }
 
         @Bean

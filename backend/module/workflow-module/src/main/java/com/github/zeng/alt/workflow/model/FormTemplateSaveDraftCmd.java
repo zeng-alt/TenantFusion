@@ -1,5 +1,8 @@
 package com.github.zeng.alt.workflow.model;
 
+import com.github.zeng.alt.security.xss.XssMode;
+import com.github.zeng.alt.security.xss.XssPolicy;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -19,5 +22,6 @@ public class FormTemplateSaveDraftCmd implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Schema(name = "表单定义（FormKit FormDefinition JSON）")
+    @XssPolicy(XssMode.STRUCTURED)
     private String definition;
 }

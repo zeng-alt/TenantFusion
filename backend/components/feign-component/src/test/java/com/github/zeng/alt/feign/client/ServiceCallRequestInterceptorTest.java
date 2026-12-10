@@ -58,7 +58,7 @@ class ServiceCallRequestInterceptorTest {
 
     private ServiceCallProperties properties() {
         final var properties = new ServiceCallProperties();
-        properties.setCredential("test-key");
+        properties.setSharedCredential("test-key");
         return properties;
     }
 

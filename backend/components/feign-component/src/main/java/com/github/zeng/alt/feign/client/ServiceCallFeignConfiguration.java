@@ -5,6 +5,7 @@ import com.github.zeng.alt.feign.api.UserTicketTemplate;
 import io.vavr.control.Either;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
@@ -16,6 +17,7 @@ import org.springframework.core.env.Environment;
  * @since 0.0.1-SNAPSHOT
  */
 @EnableConfigurationProperties(ServiceCallProperties.class)
+@ConditionalOnProperty(prefix = "feign.service", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ServiceCallFeignConfiguration {
     @Bean
     @ConditionalOnMissingBean(ServiceCallCapability.class)

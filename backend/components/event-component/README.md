@@ -255,6 +255,12 @@ KafkaEventCustomizer kafkaPolling() {
 
 统一接口保留确认模式的所有权，Customizer 不得改成自动确认。需要原生批量监听、特殊事务容器或其他专用协议时，可以使用框架的 `@KafkaListener` / `@RabbitListener`；同一方法不要再叠加 `@EventSubscription`。
 
+## JDBC 事件存储与管理
+
+需要固定服务级 schema 和后台管理时，引入 [jdbc-event-component](jdbc-event-component/README.md)。
+该模块统一使用 Modulith JDBC 与 Namastack JDBC，提供迁移、查询、详情与失败重试；
+admin / workflow 分别使用 `event_admin` / `event_workflow`，管理入口为系统管理 → 事件管理。
+
 ## Spring Modulith / Namastack
 
 已有 Spring 原生发布与持久化上下文适配继续生效：

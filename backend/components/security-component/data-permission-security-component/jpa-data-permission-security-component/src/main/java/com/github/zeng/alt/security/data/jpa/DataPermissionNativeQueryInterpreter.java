@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.data.jpa;
 
+import com.github.zeng.alt.security.data.DataResource;
 import org.hibernate.ScrollMode;
 import org.hibernate.engine.query.internal.NativeQueryInterpreterStandardImpl;
 import org.hibernate.engine.query.spi.NativeQueryInterpreter;
@@ -13,6 +14,7 @@ import org.hibernate.sql.results.spi.ResultsConsumer;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 受保护持久化单元的原生 SQL 不经过实体过滤，执行时明确拒绝。
@@ -39,8 +41,9 @@ final class DataPermissionNativeQueryInterpreter implements NativeQueryInterpret
     public <R> NativeSelectQueryPlan<R> createQueryPlan(
             NativeSelectQueryDefinition<R> definition, SessionFactoryImplementor factory
     ) {
-        final boolean protectedUnit = factory.getDefinedFilterNames().stream()
-                .anyMatch(name -> name.startsWith(DataPermissionMappingContributor.PREFIX));
+        final boolean protectedUnit = factory.getMappingMetamodel().streamEntityDescriptors()
+                .map(entity -> entity.getMappedClass().getAnnotation(DataResource.class))
+                .filter(Objects::nonNull).anyMatch(DataResource::requireScope);
         return new GuardedPlan<>(delegate.createQueryPlan(definition, factory), protectedUnit);
     }
 
@@ -49,7 +52,7 @@ final class DataPermissionNativeQueryInterpreter implements NativeQueryInterpret
             boolean protectedUnit
     ) implements NativeSelectQueryPlan<R> {
         private void requireSupported() {
-            if (protectedUnit && !DataPermissionContext.policyRead()) {
+            if ((protectedUnit || DataPermissionContext.active()) && !DataPermissionContext.policyRead()) {
                 throw new AccessDeniedException("Native SQL is not supported for a protected persistence unit");
             }
         }

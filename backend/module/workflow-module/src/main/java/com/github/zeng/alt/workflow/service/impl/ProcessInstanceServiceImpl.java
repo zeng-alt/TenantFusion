@@ -7,11 +7,16 @@ import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceInfo;
 import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceQuery;
 import com.github.zeng.alt.camunda.engine.api.process.StartByDefinitionCmd;
 import com.github.zeng.alt.camunda.engine.api.process.StartProcessApi;
+import com.github.zeng.alt.security.api.UserContextHolder;
+import com.github.zeng.alt.security.data.DataPermission;
+import com.github.zeng.alt.security.data.DataPermissionTemplate;
+import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.workflow.model.ProcessInstanceVO;
 import com.github.zeng.alt.workflow.model.StartProcessCmd;
 import com.github.zeng.alt.workflow.service.ProcessInstanceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -30,15 +35,26 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
 
     private final ProcessInstanceApi processInstanceApi;
     private final StartProcessApi startProcessApi;
+    private final DataPermissionTemplate dataPermission;
 
     @Override
+    @DataPermission(resource = ProcessInstanceVO.class, permission = ProcessInstanceOwnership.LIST_PERMISSION,
+            name = "查询流程实例", applyFilter = false)
     public PageRestResponse<ProcessInstanceVO> queryInstances(
             com.github.zeng.alt.workflow.model.ProcessInstanceQuery q) {
+        final var scope = dataPermission.resource(ProcessInstanceOwnership.RESOURCE)
+                .permission(ProcessInstanceOwnership.LIST_PERMISSION).get().getOrElseThrow(AccessDeniedException::new);
+        final var conditions = ProcessInstanceOwnership.conditions(scope);
+        if ((!scope.all() && conditions.isEmpty())
+                || (StringUtils.hasText(q.getTenantId()) && !scope.tenant().equals(q.getTenantId()))) {
+            return PageRestResponse.of(List.of(), 0L, q.getPageSize(), q.getPageNo());
+        }
         PageRestResponse<ProcessInstanceInfo> page = processInstanceApi.query(ProcessInstanceQuery.builder()
                 .processDefinitionKey(q.getProcessDefinitionKey())
                 .businessKey(q.getBusinessKey())
                 .suspended(q.getSuspended())
-                .tenantId(q.getTenantId())
+                .tenantId(scope.tenant())
+                .anyVariableMatches(conditions)
                 .pageNo(q.getPageNo())
                 .pageSize(q.getPageSize())
                 .build());
@@ -56,11 +72,12 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
         ProcessInformation info = startProcessApi.startByDefinition(StartByDefinitionCmd.builder()
                 .processDefinitionKey(cmd.getProcessDefinitionKey())
                 .businessKey(cmd.getBusinessKey())
-                .variables(cmd.getVariables())
-                .initiator(cmd.getStartUserId())
+                .variables(ProcessInstanceOwnership.variablesForStart(cmd.getVariables()))
+                .initiator(UserContextHolder.getUsername())
+                .tenantId(TenantContextHolder.getTenantId())
                 .build());
         log.info("启动流程实例: " + info.getInstanceId() + ", 定义: " + cmd.getProcessDefinitionKey()
-                + ", 发起人: " + cmd.getStartUserId());
+                + ", 发起人: " + UserContextHolder.getUsername());
         return toVO(processInstanceApi.get(info.getInstanceId()));
     }
 
@@ -89,6 +106,7 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
 
     @Override
     public void setVariables(String id, Map<String, Object> variables) {
+        ProcessInstanceOwnership.checkVariables(variables);
         processInstanceApi.setVariables(id, variables);
         log.info("设置流程变量: " + id);
     }

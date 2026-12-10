@@ -14,8 +14,11 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 }
 
 dependencies {
+    implementation(project(":backend:components:event-component:jdbc-event-component"))
     // Web管理平台
     implementation(project(":backend:components:security-component:jwt-auth-security-component"))
+    implementation(project(":backend:components:security-component:xss-security-component"))
+    implementation(project(":backend:components:security-component:data-permission-security-component:client-data-permission-security-component"))
     implementation(project(":backend:components:storage-component:redisson-storage-component"))
     implementation(project(":backend:module:workflow-module"))
     implementation(project(":backend:components:camunda-component:remote-camunda-component"))
@@ -36,6 +39,7 @@ dependencies {
     // Camunda REST API 的 OpenAPI 定义
 //    implementation("org.operaton.bpm:operaton-engine-rest-openapi:${rootProject.libs.versions.operaton.get()}")
     runtimeOnly(libs.h2)
+    developmentOnly("org.springframework.boot:spring-boot-h2console")
     runtimeOnly(libs.postgresql)
     implementation("org.springframework.boot:spring-boot-starter-web")
 //    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
