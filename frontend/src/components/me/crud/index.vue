@@ -7,58 +7,96 @@
  --------------------------------->
 
 <template>
-  <div class="h-full flex flex-col overflow-hidden">
-    <AppCard v-if="$slots.default" bordered bg="#fafafc dark:black" class="mb-30 min-h-60 rounded-4">
-      <form class="flex justify-between p-16" @submit.prevent="handleSearch()">
-        <n-scrollbar x-scrollable>
-          <n-space :wrap="!expand || isExpanded" :size="[32, 16]" class="p-10">
-            <slot />
-          </n-space>
-        </n-scrollbar>
-        <div class="flex-shrink-0 p-10">
-          <n-button ghost type="primary" @click="handleReset">
-            <i class="i-fe:rotate-ccw mr-4" />
-            重置
-          </n-button>
-          <n-button attr-type="submit" class="ml-20" type="primary">
-            <i class="i-fe:search mr-4" />
-            搜索
-          </n-button>
+  <Teleport to="body" :disabled="!isMaximized || maximizedInModal">
+    <div
+      ref="container" v-bind="$attrs" class="flex flex-col"
+      :class="isMaximized ? 'fixed inset-0 z-1000 overflow-hidden auto-bg p-12 !m-0 !h-auto !w-auto sm:p-24' : { 'h-full overflow-hidden': flexHeight }"
+    >
+      <AppCard v-if="$slots.default" bordered bg="#fafafc dark:black" class="mb-30 min-h-60 rounded-4">
+        <form class="flex justify-between p-16" @submit.prevent="handleSearch()">
+          <n-scrollbar x-scrollable>
+            <n-space :wrap="!expand || isExpanded" :size="[32, 16]" class="p-10">
+              <slot />
+            </n-space>
+          </n-scrollbar>
+          <div class="flex-shrink-0 p-10">
+            <NButton ghost type="primary" @click="handleReset">
+              <i class="i-fe:rotate-ccw mr-4" />
+              重置
+            </NButton>
+            <NButton attr-type="submit" class="ml-20" type="primary">
+              <i class="i-fe:search mr-4" />
+              搜索
+            </NButton>
 
-          <template v-if="expand">
-            <n-button v-if="!isExpanded" type="primary" text @click="toggleExpand">
-              <i class="i-fe:chevrons-down ml-4" />
-              展开
-            </n-button>
-            <n-button v-else text type="primary" @click="toggleExpand">
-              <i class="i-fe:chevrons-up ml-4" />
-              收起
-            </n-button>
-          </template>
+            <template v-if="expand">
+              <NButton v-if="!isExpanded" type="primary" text @click="toggleExpand">
+                <i class="i-fe:chevrons-down ml-4" />
+                展开
+              </NButton>
+              <NButton v-else text type="primary" @click="toggleExpand">
+                <i class="i-fe:chevrons-up ml-4" />
+                收起
+              </NButton>
+            </template>
+          </div>
+        </form>
+      </AppCard>
+
+      <div v-if="$slots.card && viewMode === 'card'" class="min-h-0 flex flex-col" :class="{ 'flex-1': fillsHeight }">
+        <NScrollbar class="min-h-0" :class="{ 'flex-1': fillsHeight }" :style="{ maxHeight: cardMaxHeight }" trigger="hover">
+          <NSpin :show="loading" class="min-h-60">
+            <div v-if="cardRows.length" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,288px),1fr))] gap-12">
+              <div v-for="(row, index) in cardRows" :key="row[rowKey]" class="min-w-0">
+                <slot name="card" :row="row" :index="index" />
+              </div>
+            </div>
+            <NEmpty v-else-if="!loading" description="暂无数据" class="py-24" />
+          </NSpin>
+        </NScrollbar>
+        <div v-if="isPagination" class="flex shrink-0 overflow-x-auto pt-12">
+          <NPagination
+            class="ml-auto" :page="cardPage" :page-size="pagination.pageSize" :item-count="cardItemCount"
+            size="small" :page-slot="5"
+            :prefix="renderPaginationPrefix" :disabled="loading" @update:page="onPageChange"
+          />
         </div>
-      </form>
-    </AppCard>
+      </div>
 
-    <ProDataTable
-      :remote="remote"
-      :loading="loading"
-      :scroll-x="scrollX"
-      :columns="columns"
-      :data="tableData"
-      :row-key="(row) => row[rowKey]"
-      :pagination="isPagination ? pagination : false"
-      :drag-sort-options="dragSortOptionsComputed"
-      flex-height
-      class="flex-1"
-      @update:checked-row-keys="onChecked"
-      @update:page="onPageChange"
-    />
-  </div>
+      <ProDataTable
+        v-show="!$slots.card || viewMode === 'table'"
+        :remote="remote"
+        :loading="loading"
+        :scroll-x="visibleScrollX"
+        :columns="visibleColumns"
+        :data="tableData"
+        :row-key="(row) => row[rowKey]"
+        :pagination="isPagination ? (maximizable || $slots.card || columnSettings.length ? paginationWithControls : pagination) : false"
+        :drag-sort-options="dragSortOptionsComputed"
+        :flex-height="fillsHeight"
+        :max-height="contentMaxHeight"
+        :class="{ 'flex-1': fillsHeight }"
+        @update:checked-row-keys="onChecked"
+        @update:page="onPageChange"
+      />
+
+      <div v-if="!isPagination && (maximizable || $slots.card || columnSettings.length)" class="flex shrink-0 justify-end pt-12">
+        <FooterControls />
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
+import { useEventListener } from '@vueuse/core'
+import { NButton } from 'naive-ui'
 import { ProDataTable } from 'pro-naive-ui'
+import { h, onDeactivated, useSlots } from 'vue'
 import { utils, writeFile } from 'xlsx'
+import ColumnSettings from './ColumnSettings.vue'
+import { useColumnPreferences } from './useColumnPreferences'
+
+defineOptions({ inheritAttrs: false })
 
 const props = defineProps({
   /**
@@ -79,6 +117,16 @@ const props = defineProps({
     type: Number,
     default: 1200,
   },
+  /** 是否填满容器高度；关闭后按当前页数据自然撑高 */
+  flexHeight: {
+    type: Boolean,
+    default: true,
+  },
+  /** 表格内容的最大高度；不设置时不限制 */
+  maxHeight: {
+    type: [Number, String],
+    default: undefined,
+  },
   rowKey: {
     type: String,
     default: 'id',
@@ -86,6 +134,18 @@ const props = defineProps({
   columns: {
     type: Array,
     required: true,
+  },
+  /** 可覆盖自动生成的列设置保存键。 */
+  columnSettingsKey: String,
+  /** 是否显示列设置。 */
+  columnSettingsEnabled: {
+    type: Boolean,
+    default: true,
+  },
+  /** 在底部分页栏提供最大化按钮。 */
+  maximizable: {
+    type: Boolean,
+    default: true,
   },
   /** queryBar中的参数 */
   queryItems: {
@@ -129,15 +189,153 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:queryItems', 'onChecked', 'onDataChange'])
+const slots = useSlots()
 const loading = ref(false)
 const initQuery = { ...props.queryItems }
 const tableData = ref([])
+const viewMode = ref('table')
+const container = ref()
+const isMaximized = ref(false)
+const maximizedInModal = ref(false)
+const columnSettingsOpen = ref(false)
+const fillsHeight = computed(() => isMaximized.value || props.flexHeight)
+const contentMaxHeight = computed(() => isMaximized.value ? undefined : props.maxHeight)
 const pagination = reactive({
   page: 1,
   pageSize: 10,
   prefix({ itemCount }) {
     return `共 ${itemCount} 条数据`
   },
+})
+
+const columnPreferences = useColumnPreferences(props)
+const configurableColumns = computed(() => {
+  if (!props.columnSettingsEnabled)
+    return new Map()
+  const dragPath = props.batchSort && props.dragSort?.columnPath
+  const columns = props.columns.filter(column => column.key != null && typeof column.title === 'string'
+    && !column.type && !column.fixed && !column.children && !(dragPath && column.path === dragPath))
+  return new Map(columns.map(column => [column.key, column]))
+})
+const columnSettings = computed(() => {
+  const saved = new Map(columnPreferences.value.map(({ key, visible }) => [key, visible]))
+  const current = configurableColumns.value
+  const ordered = new Set([...saved.keys(), ...current.keys()])
+  return [...ordered].filter(key => current.has(key)).map(key => ({
+    key,
+    title: current.get(key).title,
+    visible: saved.get(key) !== false,
+  }))
+})
+const visibleColumns = computed(() => {
+  if (!columnSettings.value.length)
+    return props.columns
+  const current = configurableColumns.value
+  const ordered = columnSettings.value.values()
+  return props.columns.flatMap((column) => {
+    if (!current.has(column.key))
+      return [column]
+    const entry = ordered.next().value
+    return entry.visible ? [current.get(entry.key)] : []
+  })
+})
+const visibleScrollX = computed(() => {
+  const hiddenWidth = columnSettings.value.filter(column => !column.visible).reduce((width, column) => {
+    const size = configurableColumns.value.get(column.key).width
+    return width + (typeof size === 'number' ? size : 0)
+  }, 0)
+  return Math.max(0, props.scrollX - hiddenWidth)
+})
+
+function FooterControls() {
+  const inCard = viewMode.value === 'card' && !!slots.card
+  const viewLabel = inCard ? '切换到表格' : '切换到卡片'
+  const maximizeLabel = isMaximized.value ? '还原列表' : '最大化列表'
+  return h('div', { class: 'flex shrink-0 items-center gap-2' }, [
+    slots.card && h(NButton, {
+      'quaternary': true,
+      'circle': true,
+      'size': 'small',
+      'title': viewLabel,
+      'aria-label': viewLabel,
+      'onClick': () => { viewMode.value = inCard ? 'table' : 'card' },
+    }, { icon: () => h('i', { 'class': inCard ? 'i-fe:table' : 'i-fe:grid', 'aria-hidden': 'true' }) }),
+    !inCard && columnSettings.value.length > 0 && h(ColumnSettings, {
+      'columns': columnSettings.value,
+      'sourceKeys': [...configurableColumns.value.keys()],
+      'show': columnSettingsOpen.value,
+      'onUpdate:show': (show) => { columnSettingsOpen.value = show },
+      'onChange': (columns) => { columnPreferences.value = columns.map(({ key, visible }) => ({ key, visible })) },
+      'onReset': () => { columnPreferences.value = [] },
+    }),
+    props.maximizable && h(NButton, {
+      'quaternary': true,
+      'circle': true,
+      'size': 'small',
+      'title': maximizeLabel,
+      'aria-label': maximizeLabel,
+      'data-me-crud-maximize': '',
+      'onClick': toggleMaximized,
+    }, { icon: () => h('i', { 'class': isMaximized.value ? 'i-fe:minimize-2' : 'i-fe:maximize-2', 'aria-hidden': 'true' }) }),
+  ])
+}
+
+async function toggleMaximized() {
+  columnSettingsOpen.value = false
+  maximizedInModal.value = !isMaximized.value && !!container.value?.closest('.n-modal')
+  isMaximized.value = !isMaximized.value
+  await nextTick()
+  const buttons = container.value?.querySelectorAll('[data-me-crud-maximize]') ?? []
+  Array.from(buttons).find(button => button.getClientRects().length)?.focus({ preventScroll: true })
+}
+
+useEventListener(() => isMaximized.value ? window : undefined, 'keydown', async (event) => {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat)
+    return
+  // 在 Naive UI 更新下拉状态前判断，由当前的菜单或弹窗先处理 Escape。
+  if (event.target instanceof Element) {
+    const inSelect = event.target.closest('.n-base-selection--active, .n-select-menu, .n-tree-select-menu')
+    const modal = event.target.closest('.n-modal-container')
+    if (inSelect || (modal && modal !== container.value?.closest('.n-modal-container')))
+      return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  if (columnSettingsOpen.value) {
+    columnSettingsOpen.value = false
+    await nextTick()
+    container.value?.querySelector('[aria-label="列设置"]')?.focus({ preventScroll: true })
+    return
+  }
+  await toggleMaximized()
+}, { capture: true })
+
+onDeactivated(() => {
+  columnSettingsOpen.value = false
+  isMaximized.value = false
+})
+
+function renderPaginationPrefix(info) {
+  return h('div', { class: 'flex items-center gap-8 sm:gap-12' }, [
+    h(FooterControls),
+    h('span', { class: 'whitespace-nowrap text-gray-600 dark:text-gray-300' }, pagination.prefix(info)),
+  ])
+}
+
+const paginationWithControls = computed(() => ({ ...pagination, size: 'small', pageSlot: 5, prefix: renderPaginationPrefix }))
+const cardMaxHeight = computed(() => typeof contentMaxHeight.value === 'number' ? `${contentMaxHeight.value}px` : contentMaxHeight.value)
+const cardItemCount = computed(() => props.remote ? Number(pagination.itemCount ?? 0) : tableData.value.length)
+const cardPage = computed(() => {
+  if (props.remote)
+    return pagination.page
+  const pageCount = Math.ceil(cardItemCount.value / pagination.pageSize)
+  return Math.max(1, Math.min(pagination.page, pageCount))
+})
+const cardRows = computed(() => {
+  if (props.remote || !props.isPagination)
+    return tableData.value
+  const start = (cardPage.value - 1) * pagination.pageSize
+  return tableData.value.slice(start, start + pagination.pageSize)
 })
 
 const dragSortOptionsComputed = computed(() => {

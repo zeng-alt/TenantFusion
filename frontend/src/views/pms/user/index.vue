@@ -18,6 +18,8 @@
     <MeCrud
       ref="$table"
       v-model:query-items="queryItems"
+      row-key="userId"
+      column-settings-key="user-management"
       :scroll-x="1600"
       expand
       :columns="columns"
@@ -58,6 +60,72 @@
           ]"
         />
       </MeQueryItem>
+
+      <template #card="{ row }">
+        <article class="h-full min-w-0 flex flex-col gap-14 card-border rounded-8 auto-bg p-14 text-gray-800 sm:p-16 dark:text-gray-100">
+          <header class="flex items-start justify-between gap-12">
+            <div class="min-w-0 flex items-center gap-10">
+              <NAvatar :size="40" :src="row.avatar" round class="shrink-0">
+                {{ row.username?.slice(0, 2).toUpperCase() }}
+              </NAvatar>
+              <div class="min-w-0">
+                <h3 class="m-0 truncate text-15 font-semibold" :title="row.nickName || row.username">
+                  {{ row.nickName || row.username }}
+                </h3>
+                <p v-if="row.nickName && row.nickName !== row.username" class="m-0 truncate text-12 opacity-65" :title="row.username">
+                  {{ row.username }}
+                </p>
+              </div>
+            </div>
+            <UserStatus :row="row" />
+          </header>
+
+          <dl class="grid grid-cols-[auto_minmax(0,1fr)] m-0 items-baseline gap-x-12 gap-y-8 text-13">
+            <dt class="opacity-65">
+              部门
+            </dt>
+            <dd class="m-0 min-w-0">
+              <UserDepartment :row="row" />
+            </dd>
+
+            <dt class="opacity-65">
+              角色
+            </dt>
+            <dd class="m-0 min-w-0">
+              <UserRoleTags :row="row" />
+            </dd>
+
+            <dt class="opacity-65">
+              邮箱
+            </dt>
+            <dd class="m-0 break-all">
+              {{ row.email || '—' }}
+            </dd>
+
+            <template v-if="row.gender">
+              <dt class="opacity-65">
+                性别
+              </dt>
+              <dd class="m-0">
+                <DictTag code="sys_gender" :value="row.gender" />
+              </dd>
+            </template>
+
+            <template v-if="row.createTime">
+              <dt class="opacity-65">
+                创建时间
+              </dt>
+              <dd class="m-0 break-words">
+                {{ formatDateTime(row.createTime) }}
+              </dd>
+            </template>
+          </dl>
+
+          <footer class="mt-auto border-t border-light_border pt-12 dark:border-dark_border">
+            <UserActions :row="row" />
+          </footer>
+        </article>
+      </template>
     </MeCrud>
 
     <MeModal ref="modalRef" width="520px">
@@ -209,6 +277,101 @@ const {
   refresh: () => $table.value?.handleSearch(),
 })
 
+function UserDepartment({ row }) {
+  if (editingDeptIds.value.has(row.userId)) {
+    return h(NTreeSelect, {
+      'value': row.deptId,
+      'options': deptTree.value,
+      'keyField': 'deptId',
+      'labelField': 'deptName',
+      'filterable': true,
+      'placeholder': '请选择部门',
+      'class': 'w-full',
+      'aria-label': '部门',
+      'onBlur': () => editingDeptIds.value.delete(row.userId),
+      'onUpdateValue': value => onDeptChange(row, value),
+    })
+  }
+  const name = findDeptName(deptTree.value, row.deptId) || '—'
+  if (isSuperAdmin(row.userId))
+    return h('span', { class: 'block truncate', title: name }, name)
+
+  return h('button', {
+    type: 'button',
+    title: name,
+    class: 'block max-w-full cursor-pointer truncate bg-transparent p-0 text-left text-primary',
+    onClick: () => startEditDept(row),
+  }, name)
+}
+
+function UserRoleTags({ row }) {
+  if (!row.userRoles?.length)
+    return '暂无角色'
+
+  return h('div', { class: 'flex flex-wrap gap-6' }, row.userRoles.map(item =>
+    h(NTag, { key: item.userRoleId ?? item.role?.roleId, type: 'success', size: 'small' }, () => item.role?.name),
+  ))
+}
+
+function UserStatus({ row }) {
+  return h(EnableSwitch, {
+    'class': 'shrink-0',
+    'aria-label': `${row.username}的账户状态`,
+    'value': row.enabled,
+    'loading': !!row.enabledLoading,
+    'disabled': isSuperAdmin(row.userId),
+    'onUpdateValue': () => handleEnable(row, 'userId'),
+  })
+}
+
+function UserActions({ row, justifyEnd }) {
+  const protectedUser = isSuperAdmin(row.userId)
+  const actions = [
+    {
+      label: '分配角色',
+      icon: 'i-carbon:user-role',
+      type: 'primary',
+      secondary: true,
+      disabled: protectedUser,
+      onClick: () => handleOpenRolesSet(row),
+    },
+    {
+      label: '重置密码',
+      icon: 'i-radix-icons:reset',
+      type: 'primary',
+      disabled: protectedUser,
+      onClick: () => handleOpen({ action: 'reset', title: '重置密码', row, onOk: onSave }),
+    },
+    {
+      label: '强制下线',
+      icon: 'i-mdi:account-remove',
+      type: 'warning',
+      disabled: protectedUser && !isSuperAdmin(),
+      onClick: () => handleLogoff(row),
+    },
+    {
+      label: '删除',
+      icon: 'i-material-symbols:delete-outline',
+      type: 'error',
+      disabled: protectedUser,
+      onClick: () => handleDelete(row.userId),
+    },
+  ]
+  return h('div', { class: ['flex flex-wrap gap-8', { 'justify-end': justifyEnd }] }, actions.map(action =>
+    h(NButton, {
+      key: action.label,
+      size: 'small',
+      type: action.type,
+      secondary: action.secondary,
+      disabled: action.disabled,
+      onClick: action.onClick,
+    }, {
+      default: () => action.label,
+      icon: () => h('i', { class: [action.icon, 'text-14'] }),
+    }),
+  ))
+}
+
 const columns = [
   {
     title: '头像',
@@ -225,44 +388,14 @@ const columns = [
     title: '部门',
     key: 'deptId',
     width: 220,
-    render(row) {
-      if (editingDeptIds.value.has(row.userId)) {
-        return h(NTreeSelect, {
-          value: row.deptId,
-          options: deptTree.value,
-          keyField: 'deptId',
-          labelField: 'deptName',
-          filterable: true,
-          placeholder: '请选择部门',
-          style: 'width: 100%',
-          onBlur: () => { editingDeptIds.value.delete(row.userId) },
-          onUpdateValue: (val) => { onDeptChange(row, val) },
-        })
-      }
-      const name = findDeptName(deptTree.value, row.deptId) || '-'
-      return h('span', {
-        style: 'cursor: pointer; color: #18a058;',
-        onClick: () => startEditDept(row),
-      }, name)
-    },
+    render: row => h(UserDepartment, { row }),
   },
   {
     title: '角色',
     key: 'roles',
     width: 200,
     ellipsis: { tooltip: true },
-    render: ({ userRoles }) => {
-      if (userRoles?.length) {
-        return userRoles.map((item, index) =>
-          h(
-            NTag,
-            { type: 'success', style: index > 0 ? 'margin-left: 8px;' : '' },
-            { default: () => item.role?.name },
-          ),
-        )
-      }
-      return '暂无角色'
-    },
+    render: row => h(UserRoleTags, { row }),
   },
   {
     title: '性别',
@@ -277,12 +410,7 @@ const columns = [
     title: '状态',
     key: 'enable',
     width: 120,
-    render: row => h(EnableSwitch, {
-      value: row.enabled,
-      loading: !!row.enabledLoading,
-      disabled: isSuperAdmin(row.userId),
-      onUpdateValue: () => handleEnable(row, 'userId'),
-    }),
+    render: row => h(UserStatus, { row }),
   },
   { title: '邮箱', key: 'email', width: 150, ellipsis: { tooltip: true } },
   {
@@ -300,68 +428,7 @@ const columns = [
     align: 'right',
     fixed: 'right',
     hideInExcel: true,
-    render(row) {
-      return [
-        h(
-          NButton,
-          {
-            size: 'small',
-            type: 'primary',
-            class: 'ml-12px',
-            secondary: true,
-            disabled: isSuperAdmin(row.userId),
-            onClick: () => handleOpenRolesSet(row),
-          },
-          {
-            default: () => '分配角色',
-            icon: () => h('i', { class: 'i-carbon:user-role text-14' }),
-          },
-        ),
-        h(
-          NButton,
-          {
-            size: 'small',
-            type: 'primary',
-            style: 'margin-left: 12px;',
-            disabled: isSuperAdmin(row.userId),
-            onClick: () => handleOpen({ action: 'reset', title: '重置密码', row, onOk: onSave }),
-          },
-          {
-            default: () => '重置密码',
-            icon: () => h('i', { class: 'i-radix-icons:reset text-14' }),
-          },
-        ),
-        h(
-          NButton,
-          {
-            size: 'small',
-            type: 'warning',
-            style: 'margin-left: 12px;',
-            disabled: isSuperAdmin(row.userId) && !isSuperAdmin(),
-            onClick: () => handleLogoff(row),
-          },
-          {
-            default: () => '强制下线',
-            icon: () => h('i', { class: 'i-mdi:account-remove text-14' }),
-          },
-        ),
-
-        h(
-          NButton,
-          {
-            size: 'small',
-            type: 'error',
-            style: 'margin-left: 12px;',
-            disabled: isSuperAdmin(row.userId),
-            onClick: () => handleDelete(row.userId),
-          },
-          {
-            default: () => '删除',
-            icon: () => h('i', { class: 'i-material-symbols:delete-outline text-14' }),
-          },
-        ),
-      ]
-    },
+    render: row => h(UserActions, { row, justifyEnd: true }),
   },
 ]
 

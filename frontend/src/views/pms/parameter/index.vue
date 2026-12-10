@@ -12,24 +12,6 @@
       <NAlert v-if="error" type="error" closable class="mb-16 shrink-0" @close="error = ''">
         {{ error }}
       </NAlert>
-      <section class="mb-24 flex shrink-0 flex-wrap items-start justify-between gap-16 border-b border-light_border pb-20 dark:border-dark_border" aria-labelledby="scope-title">
-        <div>
-          <div class="flex items-center gap-10">
-            <h3 id="scope-title" class="m-0 text-18 font-semibold">
-              平台参数
-            </h3>
-            <NTag type="primary" :bordered="false" size="small">
-              平台级
-            </NTag>
-          </div>
-          <NText depth="3" class="mt-8 block text-13">
-            按业务分类管理系统参数，保存后立即生效。
-          </NText>
-        </div>
-        <NText depth="3" class="text-12">
-          分类支持父子层级 · 配置对所有租户生效
-        </NText>
-      </section>
       <NSpin :show="loading" class="min-h-480 flex-1" content-class="h-full">
         <div class="parameter-layout grid grid-rows-[auto_minmax(0,1fr)] grid-cols-1 h-full min-h-480 items-stretch gap-24 lg:grid-cols-[250px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
           <ParameterCategories
