@@ -19,17 +19,47 @@ class AbacMethodContextTest {
     @Test
     void shouldDefensivelyCopyArgsAndParamMap() throws Exception {
         final Object[] args = {42L};
-        final Map<String, Object> params = new HashMap<>(Map.of("id", 42L));
+        final Map<String, Object> params = new HashMap<>(Map.of("p0", 42L));
         final AbacMethodContext context = new AbacMethodContext(
                 Object.class.getMethod("toString"), AbacMethodContextTest.class, args, params, "user:update");
 
         args[0] = 99L;
-        params.put("id", 99L);
+        params.put("p0", 99L);
 
         assertThat(context.args()[0]).isEqualTo(42L);
-        assertThat(context.paramByName().get("id")).isEqualTo(42L);
+        assertThat(context.paramByName().get("p0")).isEqualTo(42L);
         assertThat(context.permission()).isEqualTo("user:update");
         assertThatThrownBy(() -> context.paramByName().put("x", 1L))
                 .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void convertsPresentParametersAndUsesDefaultsOnlyForMissingValues() throws Exception {
+        final Map<String, Object> parameters = new HashMap<>(Map.of("p0", "42"));
+        parameters.put("p1", null);
+        final var context = new AbacMethodContext(Object.class.getMethod("toString"),
+                AbacMethodContextTest.class, new Object[]{"42", null}, parameters, "user:update");
+
+        assertThat(context.getParameter("p0", Long.class)).isEqualTo(42L);
+        assertThat(context.getParameter("p0", Long.class, 9L)).isEqualTo(42L);
+        assertThat(context.getParameter("p1", Long.class, 9L)).isEqualTo(9L);
+        assertThat(context.getParameter("p2", Long.class, 9L)).isEqualTo(9L);
+        assertThatThrownBy(() -> context.getParameter("p1", Long.class))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("p1");
+        assertThatThrownBy(() -> context.getParameter("p2", Long.class))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("p2");
+    }
+
+    @Test
+    void reportsConversionFailuresEvenWhenADefaultIsProvided() throws Exception {
+        final var context = new AbacMethodContext(Object.class.getMethod("toString"),
+                AbacMethodContextTest.class, new Object[]{"abc", ""}, Map.of("p0", "abc", "p1", ""), "user:update");
+
+        assertThatThrownBy(() -> context.getParameter("p0", Long.class))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("p0", "java.lang.Long");
+        assertThatThrownBy(() -> context.getParameter("p0", Long.class, 9L))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("p0", "java.lang.Long");
+        assertThatThrownBy(() -> context.getParameter("p1", Long.class, 9L))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("p1", "java.lang.Long");
     }
 }

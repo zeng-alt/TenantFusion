@@ -78,7 +78,12 @@
         :class="{ 'flex-1': fillsHeight }"
         @update:checked-row-keys="onChecked"
         @update:page="onPageChange"
-      />
+        @update:sorter="emit('update:sorter', $event)"
+      >
+        <template v-if="$slots.empty" #empty>
+          <slot name="empty" :error="loadError" :loading="loading" />
+        </template>
+      </ProDataTable>
 
       <div v-if="!isPagination && (maximizable || $slots.card || columnSettings.length)" class="flex shrink-0 justify-end pt-12">
         <FooterControls />
@@ -188,9 +193,11 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:queryItems', 'onChecked', 'onDataChange'])
+const emit = defineEmits(['update:queryItems', 'update:sorter', 'onChecked', 'onDataChange'])
 const slots = useSlots()
 const loading = ref(false)
+const loadError = ref(null)
+let latestQuery = 0
 const initQuery = { ...props.queryItems }
 const tableData = ref([])
 const viewMode = ref('table')
@@ -224,7 +231,7 @@ const columnSettings = computed(() => {
   return [...ordered].filter(key => current.has(key)).map(key => ({
     key,
     title: current.get(key).title,
-    visible: saved.get(key) !== false,
+    visible: (saved.get(key) ?? current.get(key).defaultVisible) !== false,
   }))
 })
 const visibleColumns = computed(() => {
@@ -343,6 +350,7 @@ const dragSortOptionsComputed = computed(() => {
     return undefined
   return {
     ...props.dragSort,
+    disabled: loading.value || props.dragSort.disabled,
     onEnd: onDragEnd,
   }
 })
@@ -355,8 +363,10 @@ function toggleExpand() {
 }
 
 async function handleQuery() {
+  const queryId = ++latestQuery
+  loading.value = true
+  loadError.value = null
   try {
-    loading.value = true
     let paginationParams = {}
     if (props.isPagination && props.remote) {
       paginationParams = { pageNo: pagination.page, pageSize: pagination.pageSize }
@@ -365,31 +375,37 @@ async function handleQuery() {
       ...props.queryItems,
       ...paginationParams,
     })
+    if (queryId !== latestQuery)
+      return
     tableData.value = data?.pageData || data
     pagination.itemCount = data.total ?? data.length
-    if (pagination.itemCount && !tableData.value.length && pagination.page > 1) {
-      // 如果当前页数据为空，且总条数不为0，则返回上一页数据
-      onPageChange(pagination.page - 1)
+    const lastPage = Math.max(1, Math.ceil(pagination.itemCount / pagination.pageSize))
+    if (props.remote && props.isPagination && pagination.page > lastPage) {
+      pagination.page = lastPage
+      if (pagination.itemCount)
+        await handleQuery()
     }
   }
   catch (error) {
+    if (queryId !== latestQuery)
+      return
     console.error(error)
+    loadError.value = error
     tableData.value = []
     pagination.itemCount = 0
   }
   finally {
-    emit('onDataChange', tableData.value)
-    loading.value = false
+    if (queryId === latestQuery) {
+      emit('onDataChange', tableData.value)
+      loading.value = false
+    }
   }
 }
 
 function handleSearch(keepCurrentPage = false) {
-  if (keepCurrentPage || !props.remote) {
-    handleQuery()
-  }
-  else {
-    onPageChange(1)
-  }
+  if (props.remote && !keepCurrentPage)
+    pagination.page = 1
+  return handleQuery()
 }
 
 const dragColumn = computed(() =>
@@ -409,7 +425,15 @@ async function onDragEnd({ newIndex, oldIndex }) {
   const [moved] = data.splice(oldIndex, 1)
   data.splice(newIndex, 0, moved)
   tableData.value = data
-  await props.batchSort({ data, oldIndex, newIndex, rowKey: props.rowKey, sortKey: dragColumn.value?.key })
+  await props.batchSort({
+    data,
+    oldIndex,
+    newIndex,
+    rowKey: props.rowKey,
+    sortKey: dragColumn.value?.key,
+    pageNo: pagination.page,
+    pageSize: pagination.pageSize,
+  })
   await handleQuery()
 }
 

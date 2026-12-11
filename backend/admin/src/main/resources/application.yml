@@ -57,6 +57,8 @@ alt:
     root-tenant-id: ""
 
 security:
+  rbac:
+    unmatched-url-policy: PERMIT
   abac:
     server:
       enabled: true
@@ -83,6 +85,10 @@ security:
         path: /v1/menu/resource/tree
       - method: GET
         path: /v1/menu/resource/validate
+      - method: GET
+        path: /v1/role/all
+      - method: GET
+        path: /v1/dict/data/all
   data-permission:
     administrator-all: true
     server:

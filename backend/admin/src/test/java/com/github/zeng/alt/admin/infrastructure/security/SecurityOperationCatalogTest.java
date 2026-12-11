@@ -4,8 +4,9 @@ import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
 import com.github.zeng.alt.security.abac.AbacAuthorize;
-import com.github.zeng.alt.security.data.DataPermission;
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
+import com.github.zeng.alt.security.data.annotation.DataResource;
+import com.github.zeng.alt.security.data.cache.DataPermissionCache;
 import com.github.zeng.alt.security.data.core.DataPermissionProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.generate.ClassNameGenerator;
@@ -64,7 +65,7 @@ class SecurityOperationCatalogTest {
         retired.setCode("document:old");
         when(permissions.findByTenantByAndServiceId("tenant", "admin")).thenReturn(List.of(existing, retired));
         final var catalog = new SecurityOperationCatalog(permissions,
-                new MockEnvironment().withProperty("spring.application.name", "admin"));
+                new MockEnvironment().withProperty("spring.application.name", "admin"), mock(DataPermissionCache.class));
 
         TenantContextHolder.setTenantId("tenant");
         try {

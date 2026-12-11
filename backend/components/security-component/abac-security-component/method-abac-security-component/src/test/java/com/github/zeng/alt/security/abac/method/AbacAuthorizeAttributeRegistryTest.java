@@ -62,7 +62,8 @@ class AbacAuthorizeAttributeRegistryTest {
         assertThat(resolutions).hasValue(1);
         assertThat(metadata.method()).isEqualTo(StringService.class.getMethod("save", String.class));
         assertThat(metadata.targetClass()).isEqualTo(StringService.class);
-        assertThat(metadata.argumentIndices()).containsEntry("input", 0).containsEntry("p0", 0).containsEntry("a0", 0);
+        assertThat(metadata.argumentIndices()).containsOnlyKeys("input", "p0")
+                .containsEntry("input", 0).containsEntry("p0", 0);
         assertThat(metadata.parameterTypes().getFirst().resolve()).isEqualTo(String.class);
         assertThat(metadata.returnType().resolve()).isEqualTo(String.class);
     }
@@ -77,7 +78,7 @@ class AbacAuthorizeAttributeRegistryTest {
         };
         final AbacMethodDto metadata = new AbacAuthorizeAttributeRegistry(unnamed)
                 .getAttribute(StringService.class.getMethod("save", String.class), StringService.class).get().metadata();
-        assertThat(metadata.argumentIndices()).containsOnlyKeys("p0", "a0");
+        assertThat(metadata.argumentIndices()).containsOnlyKeys("p0");
     }
 
     @AbacAuthorize(permission = "user:update")
@@ -91,6 +92,16 @@ class AbacAuthorizeAttributeRegistryTest {
         )
         public void delete(Long id) {
         }
+
+        public void conflictingNames(Long p1, String name) {
+        }
+    }
+
+    @Test
+    void keepsPositionKeysStableWhenADeclaredNameMatchesAnotherPosition() throws Exception {
+        final Method method = AnnotatedService.class.getMethod("conflictingNames", Long.class, String.class);
+        final var metadata = registry.getAttribute(method, AnnotatedService.class).get().metadata();
+        assertThat(metadata.argumentIndices()).containsEntry("p0", 0).containsEntry("p1", 1).containsEntry("name", 1);
     }
 
     static class PlainService {

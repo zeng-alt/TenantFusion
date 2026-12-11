@@ -1,8 +1,9 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.security.data.DataPermissionQuery;
-import com.github.zeng.alt.security.data.DataPermissionQueryDto;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionQueryDto;
 import com.github.zeng.alt.security.data.core.DataPermissionProperties;
+import com.github.zeng.alt.security.data.core.DataPermissionScopeRegistry;
 import com.github.zeng.alt.security.data.core.DataPermissionTemplateImpl;
 import com.github.zeng.alt.security.data.server.DataPermissionAuthority;
 import io.vavr.control.Either;
@@ -22,10 +23,11 @@ public class AdminDataPermissionAuthority implements DataPermissionAuthority {
 
     public AdminDataPermissionAuthority(
             AdminDataPermissionSubjectResolver subjects, JpaDataPermissionPolicyLoader policies,
-            JpaDataPermissionDepartmentResolver departments, DataPermissionProperties properties
+            JpaDataPermissionDepartmentResolver departments, DataPermissionProperties properties,
+            DataPermissionScopeRegistry scopes
     ) {
         this.policies = policies;
-        this.template = new DataPermissionTemplateImpl(subjects, policies, departments, properties);
+        this.template = new DataPermissionTemplateImpl(subjects, policies, departments, properties, scopes);
     }
 
     @Override

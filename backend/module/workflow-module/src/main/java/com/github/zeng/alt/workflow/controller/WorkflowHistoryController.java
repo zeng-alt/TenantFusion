@@ -7,10 +7,12 @@ import com.github.zeng.alt.workflow.model.HistoricProcessInstanceQuery;
 import com.github.zeng.alt.workflow.model.HistoricProcessInstanceVO;
 import com.github.zeng.alt.workflow.model.HistoricVariableVO;
 import com.github.zeng.alt.workflow.model.TaskVO;
+import com.github.zeng.alt.workflow.model.WorkflowPageQuery;
 import com.github.zeng.alt.workflow.service.WorkflowHistoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.web.bind.annotation.*;
@@ -49,9 +51,10 @@ public class WorkflowHistoryController {
             @Parameter(description = "办理人") @RequestParam(required = false) String assignee,
             @Parameter(description = "流程实例ID") @RequestParam(required = false) String processInstanceId,
             @Parameter(description = "是否已完成") @RequestParam(required = false) Boolean finished,
-            @Parameter(description = "页码") @RequestParam(defaultValue = "1") int pageNum,
-            @Parameter(description = "每页条数") @RequestParam(defaultValue = "20") int pageSize) {
-        return workflowHistoryService.queryHistoricTasks(assignee, processInstanceId, finished, pageNum, pageSize);
+            @Valid @ModelAttribute WorkflowPageQuery.LegacyQuery query) {
+        final var pagination = query.toPageQuery();
+        return workflowHistoryService.queryHistoricTasks(assignee, processInstanceId, finished,
+                pagination.getPageNo(), pagination.getPageSize());
     }
 
     @Operation(summary = "查询流程实例的历史活动节点（审批链路）")
@@ -66,8 +69,9 @@ public class WorkflowHistoryController {
     public PageRestResponse<HistoricVariableVO> listHistoricVariables(
             @Parameter(description = "流程实例ID", required = true) @RequestParam String processInstanceId,
             @Parameter(description = "变量名") @RequestParam(required = false) String variableName,
-            @Parameter(description = "页码") @RequestParam(defaultValue = "1") int pageNum,
-            @Parameter(description = "每页条数") @RequestParam(defaultValue = "20") int pageSize) {
-        return workflowHistoryService.queryHistoricVariables(processInstanceId, variableName, pageNum, pageSize);
+            @Valid @ModelAttribute WorkflowPageQuery.LegacyQuery query) {
+        final var pagination = query.toPageQuery();
+        return workflowHistoryService.queryHistoricVariables(processInstanceId, variableName,
+                pagination.getPageNo(), pagination.getPageSize());
     }
 }

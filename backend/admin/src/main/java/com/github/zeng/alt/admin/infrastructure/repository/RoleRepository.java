@@ -3,6 +3,7 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.infrastructure.entity.Role;
 import com.github.zeng.alt.admin.infrastructure.projection.RoleDto;
+import com.github.zeng.alt.admin.domain.model.DataPermissionRoleOptionsVO.RoleVO;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import com.github.zeng.alt.rest.annotation.CrudRest;
 import io.vavr.control.Option;
@@ -15,4 +16,6 @@ public interface RoleRepository extends BaseRepository<Role, Long> {
     Option<Role> findByTenantByAndCodeAndEnabledTrue(String tenant, String code);
 
     List<Role> findByTenantByAndCodeInAndEnabledTrue(String tenant, Set<String> codes);
+
+    List<RoleVO> findOptionsByTenantByAndEnabledTrueOrderByRoleSortAscCodeAsc(String tenant);
 }

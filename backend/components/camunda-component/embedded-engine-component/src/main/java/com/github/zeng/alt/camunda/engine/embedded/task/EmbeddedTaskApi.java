@@ -1,5 +1,6 @@
 package com.github.zeng.alt.camunda.engine.embedded.task;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.task.CommentInfo;
 import com.github.zeng.alt.camunda.engine.api.task.TaskApi;
@@ -103,7 +104,7 @@ public class EmbeddedTaskApi implements TaskApi {
         camundaQuery.orderByTaskCreateTime().desc();
 
         long total = camundaQuery.count();
-        int firstResult = (query.getPageNo() - 1) * query.getPageSize();
+        int firstResult = (int) PageQuery.offset(query.getPageNo(), query.getPageSize());
         List<Task> list = camundaQuery.listPage(firstResult, query.getPageSize());
         List<TaskInfo> vos = list.stream().map(this::toInfo).toList();
         return PageRestResponse.of(vos, total, query.getPageSize(), query.getPageNo());

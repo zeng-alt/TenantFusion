@@ -1,5 +1,6 @@
 package com.github.zeng.alt.oss.jdbc.controller;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.oss.jdbc.dao.OssFileDao;
@@ -44,15 +45,17 @@ public class JdbcOssFileController {
     @GetMapping
     @Operation(summary = "分页查询文件记录")
     public PageRestResponse<OssFileRecord> list(
+            @RequestParam(required = false) Integer pageNo,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(defaultValue = "file_id") String sort,
             @RequestParam(defaultValue = "desc") String order) {
 
-        int offset = (page - 1) * pageSize;
+        final var pagination = PageQuery.withFallback(pageNo, pageSize, page, pageSize);
+        int offset = (int) pagination.offset();
         List<OssFileRecord> records = ossFileDao.findAll(offset, pageSize, sort, order);
         long total = ossFileDao.count();
-        return PageRestResponse.of(records, total, pageSize, page);
+        return PageRestResponse.of(records, total, pagination.getPageSize(), pagination.getPageNo());
     }
 
     @GetMapping("/{id}")

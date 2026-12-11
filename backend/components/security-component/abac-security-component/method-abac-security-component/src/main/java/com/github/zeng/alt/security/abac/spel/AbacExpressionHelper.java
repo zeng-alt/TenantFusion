@@ -9,6 +9,7 @@ import org.springframework.expression.spel.ast.PropertyOrFieldReference;
 import org.springframework.expression.spel.ast.VariableReference;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 
@@ -68,5 +69,13 @@ final class AbacExpressionHelper {
             references.add(node.toStringAST());
         }
         IntStream.range(0, node.getChildCount()).forEach(index -> references(node.getChild(index), references));
+    }
+
+    void variableReferences(SpelNode node, Map<String, String> replacements, List<SpelNode> references) {
+        if (node instanceof VariableReference && replacements.containsKey(node.toStringAST())) {
+            references.add(node);
+        }
+        IntStream.range(0, node.getChildCount())
+                .forEach(index -> variableReferences(node.getChild(index), replacements, references));
     }
 }

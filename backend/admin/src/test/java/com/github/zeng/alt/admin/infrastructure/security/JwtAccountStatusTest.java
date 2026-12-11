@@ -53,7 +53,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 完整 admin 安全链中，停用账户不能凭旧 JWT 进入 authenticated 本人资料写入口。
+ * 完整 admin 安全链中，撤销会话后不能凭旧 JWT 修改本人资料。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -67,21 +67,20 @@ class JwtAccountStatusTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldAllowProfileWriteOnlyWhileDatabaseAccountIsEnabled(boolean enabled) {
+    void shouldAllowProfileWriteOnlyWhileAccessTokenIsCached(boolean cached) {
         final var users = mock(UserRepository.class);
         final var user = new User();
         user.setUserId(7L);
         user.setUsername("review-user");
         user.setPassword("unused");
         user.setTenantBy("t001");
-        user.setEnabled(enabled);
-        when(users.findByUsername("review-user")).thenReturn(Option.of(user).toJavaOptional());
+        user.setEnabled(true);
         when(users.findById(7L)).thenReturn(Option.of(user));
         final var service = new UserServiceImpl(
                 users, mock(RoleRepository.class), mock(UserRoleRepository.class), mock(UserQueryService.class),
                 new SecurityProperties(), mock(PasswordEncoder.class), Mappers.getMapper(UserDtoTransformation.class),
                 mock(AuthHelper.class), mock(UserSecurityService.class));
-        runner(users).run(context -> {
+        runner(users, cached).run(context -> {
             assertThat(context).hasNotFailed();
             final String access = context.getBean(JwtTokenProvider.class).createToken(SecurityUser
                     .withUsername("review-user").id("7").tenant("t001").password("unused").roles().build());
@@ -96,8 +95,9 @@ class JwtAccountStatusTest {
                 reached.set(true);
                 assertThat(service.patchProfile(7L, profile).get()).isEqualTo(7L);
             });
-            assertThat(reached.get()).isEqualTo(enabled);
-            if (enabled) {
+            assertThat(reached.get()).isEqualTo(cached);
+            verify(users, never()).findByUsername(anyString());
+            if (cached) {
                 verify(users).save(user);
                 assertThat(user.getNickName()).isEqualTo("updated");
                 return;
@@ -107,11 +107,11 @@ class JwtAccountStatusTest {
         });
     }
 
-    private WebApplicationContextRunner runner(UserRepository users) {
+    private WebApplicationContextRunner runner(UserRepository users, boolean cached) {
         final byte[] secret = new byte[192];
         new SecureRandom().nextBytes(secret);
         final var storage = mock(JwtStorage.class);
-        when(storage.hasToken(anyString())).thenReturn(true);
+        when(storage.hasToken(anyString())).thenReturn(cached);
         return new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(
                         WebSecurityAutoConfiguration.class, JwtAuthAutoConfiguration.class, WhiteListAutoConfiguration.class))
                 .withInitializer(context -> Try.run(() -> new YamlPropertySourceLoader()

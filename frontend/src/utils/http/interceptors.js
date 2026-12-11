@@ -61,7 +61,7 @@ function reqResolve(config) {
     || url.startsWith('/admin/v1/logout/')
   const tenant = getActiveTenant()
   if (tenant && !identityRequest && (url.startsWith('/admin/') || url.startsWith('/camunda/')))
-    config.headers['X-Active-Tenant'] = tenant
+    config.headers.set('X-Active-Tenant', tenant, false)
   // if (refreshToken) {
   //   config.headers['X-Refresh-Token'] = refreshToken
   // }

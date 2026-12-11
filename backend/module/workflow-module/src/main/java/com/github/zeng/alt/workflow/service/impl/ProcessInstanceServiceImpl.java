@@ -8,7 +8,7 @@ import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceQuery;
 import com.github.zeng.alt.camunda.engine.api.process.StartByDefinitionCmd;
 import com.github.zeng.alt.camunda.engine.api.process.StartProcessApi;
 import com.github.zeng.alt.security.api.UserContextHolder;
-import com.github.zeng.alt.security.data.DataPermission;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.workflow.model.ProcessInstanceVO;

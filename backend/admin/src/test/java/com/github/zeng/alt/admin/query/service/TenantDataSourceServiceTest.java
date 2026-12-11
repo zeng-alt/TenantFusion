@@ -6,8 +6,8 @@ import com.github.zeng.alt.admin.infrastructure.tenantstore.PlatformTenantHelper
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantCredentialTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantStoreTestHelper;
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantDataSourceCmd;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.core.TenantProperties;

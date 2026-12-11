@@ -1,9 +1,9 @@
 package com.github.zeng.alt.security.data.jpa.fixture;
 
-import com.github.zeng.alt.security.data.DataColumn;
-import com.github.zeng.alt.security.data.DataColumnType;
-import com.github.zeng.alt.security.data.DataPermission;
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataColumn;
+import com.github.zeng.alt.security.data.column.DataColumnType;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
+import com.github.zeng.alt.security.data.annotation.DataResource;
 import com.querydsl.core.types.dsl.PathBuilder;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.Column;
@@ -38,6 +38,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @EntityScan(basePackageClasses = PermissionJpaFixtures.class)
 @EnableJpaRepositories(basePackageClasses = PermissionJpaFixtures.class, considerNestedRepositories = true)
 public class PermissionJpaFixtures {
+    public static final String WAREHOUSE = "WAREHOUSE";
+
     @Bean
     public SqlRecorder sqlRecorder() { return new SqlRecorder(); }
 
@@ -85,6 +87,9 @@ public class PermissionJpaFixtures {
     @DataResource("document")
     public static class Document extends Ownership {
         @Id public Long id;
+        @DataColumn(WAREHOUSE)
+        @Column(name = "warehouse_key")
+        public Long warehouseId;
         public String title;
         public boolean enabled;
     }

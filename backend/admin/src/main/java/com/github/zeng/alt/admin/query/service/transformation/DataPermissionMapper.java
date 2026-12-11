@@ -16,9 +16,9 @@ import org.mapstruct.MappingTarget;
  */
 @Mapper(componentModel = "spring")
 public interface DataPermissionMapper {
-    @Mapping(target = "permission", source = "permission.code")
-    @Mapping(target = "serviceId", source = "permission.serviceId")
-    DataPermissionRuleVO toVO(DataPermissionEntity rule);
+    @Mapping(target = "permission", source = "rule.permission.code")
+    @Mapping(target = "serviceId", source = "rule.permission.serviceId")
+    DataPermissionRuleVO toVO(DataPermissionEntity rule, boolean systemAuthorized);
 
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "roleCode")

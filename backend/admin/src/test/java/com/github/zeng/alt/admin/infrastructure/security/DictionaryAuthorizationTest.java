@@ -1,5 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
+
 import com.github.zeng.alt.admin.infrastructure.entity.DictData;
 import com.github.zeng.alt.admin.infrastructure.entity.DictType;
 import com.github.zeng.alt.admin.infrastructure.entity.Role;
@@ -13,10 +15,12 @@ import com.github.zeng.alt.api.exception.ForbiddenException;
 import com.github.zeng.alt.bean.ApplicationContextHelper;
 import com.github.zeng.alt.security.api.AuthHelper;
 import com.github.zeng.alt.security.api.AuthorityResolver;
+import com.github.zeng.alt.security.api.LoginHelper;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.core.AuthHelperImpl;
 import com.github.zeng.alt.security.core.properties.SecurityProperties;
+import com.github.zeng.alt.security.data.cache.DataPermissionCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +37,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 /**
  * 使用真实身份上下文、AuthHelper 和 JPA 监听器验证字典操作与内置对象保护。
@@ -125,12 +130,15 @@ class DictionaryAuthorizationTest {
         final User user = new User();
         user.setUserId(1L);
 
-        assertThatThrownBy(() -> new RoleListener().preRemove(role))
+        final var roleListener = new RoleListener(context.getBean(AuthHelper.class), mock(DataPermissionCache.class),
+                mock(AbacAuthorizationCache.class));
+        assertThatThrownBy(() -> roleListener.preRemove(role))
                 .isInstanceOf(BaseException.class).hasMessage("超级管理员角色不能修改删除");
-        assertThatThrownBy(() -> new UserListener().preRemove(user))
+        final var listener = new UserListener(context.getBean(AuthHelper.class), context.getBeanProvider(LoginHelper.class));
+        assertThatThrownBy(() -> listener.preRemove(user))
                 .isInstanceOf(BaseException.class).hasMessage("内置超级用户不能删除");
         role.setCode("1");
-        assertThatCode(() -> new RoleListener().preRemove(role)).doesNotThrowAnyException();
+        assertThatCode(() -> roleListener.preRemove(role)).doesNotThrowAnyException();
     }
 
     private void assertDefaultMutationsAllowed() {

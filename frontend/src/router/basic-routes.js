@@ -49,6 +49,16 @@ export const basicRoutes = [
   },
 
   {
+    name: 'AbacPolicyEditor',
+    path: '/pms/abac/editor',
+    component: () => import('@/views/pms/abac/editor.vue'),
+    meta: {
+      title: 'ABAC 策略编辑',
+      layout: 'empty',
+    },
+  },
+
+  {
     name: 'FormTemplateDetailPage',
     path: '/template/form/detail',
     component: () => import('@/views/template/form/detail.vue'),

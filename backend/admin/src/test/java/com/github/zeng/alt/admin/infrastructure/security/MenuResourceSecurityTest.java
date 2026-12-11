@@ -1,30 +1,21 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import com.github.zeng.alt.admin.interfaces.rest.MenuResourceController;
 import com.github.zeng.alt.admin.interfaces.rest.TenantSwitchController;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.admin.query.api.MenuResourceService;
-import com.github.zeng.alt.security.abac.AbacTemplate;
-import com.github.zeng.alt.feign.security.ServiceCallAuthorizationManager;
 import com.github.zeng.alt.security.api.AuthorizationManagerProvider;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.core.SecurityAutoConfiguration;
-import com.github.zeng.alt.security.core.WhiteListTemplate;
-import com.github.zeng.alt.security.core.properties.SecurityProperties;
 import com.github.zeng.alt.security.core.web.config.WebSecurityAutoConfiguration;
 import com.github.zeng.alt.security.jwt.JwtAuthAutoConfiguration;
 import com.github.zeng.alt.security.jwt.JwtStorage;
 import com.github.zeng.alt.security.jwt.JwtTokenProvider;
-import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
-import com.github.zeng.alt.security.rbac.serve.router.RouteTemplateManager;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import io.vavr.control.Try;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -60,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 菜单树的实际 JWT、登录白名单、HTTP ABAC 与 MVC 组合链路回归。
+ * 菜单树的 JWT、登录白名单和 MVC 回归。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -79,7 +70,6 @@ class MenuResourceSecurityTest {
             mvc(context).perform(get("/v1/menu/resource/tree").header("Authorization", bearer(context)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
             verify(context.getBean(MenuResourceService.class)).tree("7", null);
-            verifyNoInteractions(context.getBean(RbacResourceService.class), context.getBean(AbacTemplate.class));
         });
     }
 
@@ -201,46 +191,9 @@ class MenuResourceSecurityTest {
         }
 
         @Bean
-        RbacResourceService permissions() {
-            return mock(RbacResourceService.class);
-        }
-
-        @Bean
-        AbacTemplate abac() {
-            return mock(AbacTemplate.class);
-        }
-
-        @Bean
         AuthorizationManagerProvider<RequestAuthorizationContext> denyingProvider() {
             return () -> (authentication, request) -> new AuthorizationDecision(false);
         }
 
-        @Bean
-        AdminAbacService abacService(
-                AbacTemplate abac,
-                RbacResourceService permissions,
-                SecurityProperties properties
-        ) {
-            return new AdminAbacService(permissions,
-                mock(UserRepository.class),
-                properties,
-                mock(AbacUserMapper.class),
-                mock(com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository.class),
-                mock(SecurityOperationCatalog.class));
-        }
-
-        @Bean
-        AdminAbacAuthorizationConstraint constraint(
-                AdminAbacService service,
-                WhiteListTemplate whiteList,
-                ObjectProvider<ServiceCallAuthorizationManager> services
-        ) {
-            return new AdminAbacAuthorizationConstraint(
-                    service,
-                    mock(RouteTemplateManager.class),
-                    whiteList,
-                    services
-            );
-        }
     }
 }

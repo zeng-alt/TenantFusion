@@ -1,6 +1,6 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataResource;
 import org.hibernate.MappingException;
 import org.hibernate.boot.ResourceStreamLocator;
 import org.hibernate.boot.spi.AdditionalMappingContributions;
@@ -21,6 +21,7 @@ import org.hibernate.type.StandardBasicTypes;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * 在 Hibernate 构建持久化元数据时，将资源注解转换为参数化过滤器。
@@ -83,9 +84,13 @@ public final class DataPermissionMappingContributor implements AdditionalMapping
         }
         final var mapping = DataPermissionEntityMapping.from(binding, metadata.getDatabase().getDialect());
         final String name = PREFIX + binding.getJpaEntityName();
+        final String customConditions = mapping.customColumns().entrySet().stream().map(entry ->
+                " or (:hasColumn_" + entry.getKey() + " = true and {alias}." + entry.getValue().column()
+                        + " in (:column_" + entry.getKey() + "))").collect(Collectors.joining());
         final String condition = "(:internalRead = true or ({alias}." + mapping.tenant().column() + " = :tenant and "
                 + "(:allRows = true or (:self = true and {alias}." + mapping.owner().column() + " = :owner) or "
-                + "(:hasDepartments = true and {alias}." + mapping.department().column() + " in (:departments)))))";
+                + "(:hasDepartments = true and {alias}." + mapping.department().column() + " in (:departments))"
+                + customConditions + ")))";
         final var types = context.getBootstrapContext().getTypeConfiguration().getBasicTypeRegistry();
         final Map<String, JdbcMapping> parameters = new LinkedHashMap<>();
         parameters.put("internalRead", types.resolve(StandardBasicTypes.BOOLEAN));
@@ -95,6 +100,10 @@ public final class DataPermissionMappingContributor implements AdditionalMapping
         parameters.put("self", types.resolve(StandardBasicTypes.BOOLEAN));
         parameters.put("hasDepartments", types.resolve(StandardBasicTypes.BOOLEAN));
         parameters.put("departments", types.resolve(StandardBasicTypes.LONG));
+        mapping.customColumns().forEach((code, column) -> {
+            parameters.put("hasColumn_" + code, types.resolve(StandardBasicTypes.BOOLEAN));
+            parameters.put("column_" + code, types.getRegisteredType(column.type()));
+        });
         final Map<String, ManagedBean<? extends Supplier<?>>> resolvers = new LinkedHashMap<>();
         parameters.keySet().forEach(parameter -> resolvers.put(parameter,
                 new ProvidedInstanceManagedBeanImpl<>(new DataPermissionParameterResolver(mapping, parameter))));

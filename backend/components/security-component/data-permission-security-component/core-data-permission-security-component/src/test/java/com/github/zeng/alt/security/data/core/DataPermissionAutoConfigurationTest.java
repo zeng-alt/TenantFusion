@@ -1,9 +1,13 @@
 package com.github.zeng.alt.security.data.core;
 
-import com.github.zeng.alt.security.data.DataPermissionDepartmentResolver;
-import com.github.zeng.alt.security.data.DataPermissionPolicyLoader;
-import com.github.zeng.alt.security.data.DataPermissionSubject;
-import com.github.zeng.alt.security.data.DataPermissionSubjectResolver;
+import com.github.zeng.alt.security.data.DataPermissionTemplate;
+import com.github.zeng.alt.security.data.model.DataPermissionRule;
+import com.github.zeng.alt.security.data.scope.DataPermissionGrant;
+import com.github.zeng.alt.security.data.scope.DataPermissionScope;
+import com.github.zeng.alt.security.data.spi.DataPermissionDepartmentResolver;
+import com.github.zeng.alt.security.data.spi.DataPermissionPolicyLoader;
+import com.github.zeng.alt.security.data.model.DataPermissionSubject;
+import com.github.zeng.alt.security.data.spi.DataPermissionSubjectResolver;
 import io.vavr.control.Either;
 import io.vavr.control.Option;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,7 @@ import org.springframework.core.Ordered;
 import org.springframework.javapoet.ClassName;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +37,40 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @since 0.0.1-SNAPSHOT
  */
 class DataPermissionAutoConfigurationTest {
+    @Test
+    void resolvesRegisteredBusinessScopesAndDeniesUnregisteredCodes() {
+        final var runner = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(DataPermissionAutoConfiguration.class))
+                .withBean(DataPermissionSubjectResolver.class, () -> p -> Either.right(
+                        new DataPermissionSubject("t1", "7", Option.none(), Set.of(), false)))
+                .withBean(DataPermissionPolicyLoader.class, () -> (r, p, s) -> Either.right(List.of(
+                        new DataPermissionRule("WAREHOUSE_ACCESS", Set.of()), new DataPermissionRule("SELF", Set.of()))))
+                .withBean(DataPermissionDepartmentResolver.class, () -> (t, d) -> Either.right(Set.of(d)));
+        runner.run(context -> assertThat(context.getBean(DataPermissionTemplate.class)
+                .resource("warehouse").permission("read").get().getLeft()).contains("WAREHOUSE_ACCESS"));
+        runner.withBean(DataPermissionScope.class, WarehouseScope::new).run(context -> {
+            final var query = context.getBean(DataPermissionTemplate.class)
+                    .resource("warehouse").permission("read").get().get();
+            assertThat(query.tenant()).isEqualTo("t1");
+            assertThat(query.self()).isTrue();
+            assertThat(query.valuesByColumn()).isEqualTo(Map.of("WAREHOUSE", Set.of("7")));
+        });
+    }
+
+    private static final class WarehouseScope implements DataPermissionScope {
+        @Override
+        public String code() {
+            return "WAREHOUSE_ACCESS";
+        }
+
+        @Override
+        public Either<String, DataPermissionGrant> resolve(
+                DataPermissionSubject subject, DataPermissionRule rule, DataPermissionDepartmentResolver departments
+        ) {
+            return Either.right(DataPermissionGrant.matching(() -> "WAREHOUSE", Set.of(subject.userId())));
+        }
+    }
+
     @Test
     void shouldBindResourcesAndApplyCustomizersInOrder() {
         new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPermissionAutoConfiguration.class))

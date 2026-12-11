@@ -63,7 +63,7 @@ public class DataPermissionJpaAutoConfiguration {
             @Override
             public boolean matches(Method method, Class<?> target) {
                 return DataPermissionMethodHelper.resolve(method, target)
-                        .exists(com.github.zeng.alt.security.data.DataPermission::applyFilter);
+                        .exists(com.github.zeng.alt.security.data.annotation.DataPermission::applyFilter);
             }
         };
         final MethodInterceptor interceptor = invocation -> interceptors.getObject().invoke(invocation);

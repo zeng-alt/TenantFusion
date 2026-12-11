@@ -1,11 +1,12 @@
 package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.tenant.api.TenantRouting;
 import com.github.zeng.alt.tenant.liquibase.TenantLiquibaseRunner;
 import io.vavr.control.Either;
 import io.vavr.control.Try;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
+@NamedInterface("tenantstore")
 public class TenantDatabaseTemplate {
     private final ObjectProvider<TenantLiquibaseRunner> migrations;
 

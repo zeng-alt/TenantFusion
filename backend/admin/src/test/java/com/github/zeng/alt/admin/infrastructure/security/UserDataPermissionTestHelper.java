@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.query.api.UserDataPermission;
+import com.github.zeng.alt.admin.domain.model.UserDataPermission;
 
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import org.springframework.jdbc.core.JdbcTemplate;

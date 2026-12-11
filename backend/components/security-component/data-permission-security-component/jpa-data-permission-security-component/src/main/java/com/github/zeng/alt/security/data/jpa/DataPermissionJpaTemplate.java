@@ -50,8 +50,16 @@ public final class DataPermissionJpaTemplate {
             throw new IllegalArgumentException("Owner field must be Long or String: " + name);
         }
         requireType(entity.getSingularAttribute(resource.getDepartment()), Long.class);
+        final var customColumns = resource.getColumns().entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
+                    final var attribute = entity.getSingularAttribute(entry.getValue());
+                    if (!DataPermissionColumnValues.supports(entry.getKey(), attribute.getJavaType())) {
+                        throw new IllegalArgumentException("Invalid data permission field: " + entry.getKey());
+                    }
+                    return new DataPermissionMapping.Field(attribute.getName(), attribute.getJavaType());
+                }));
         return new DataPermissionMapping(name, resource.getEntity(), resource.getTenant(),
-                resource.getOwner(), resource.getDepartment());
+                resource.getOwner(), resource.getDepartment(), customColumns);
     }
 
     private void requireType(SingularAttribute<?, ?> attribute, Class<?> type) {

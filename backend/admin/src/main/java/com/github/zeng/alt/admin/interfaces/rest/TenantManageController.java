@@ -1,10 +1,10 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
 import com.github.zeng.alt.admin.query.api.TenantManageService;
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantUpdateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantVO;
-import com.github.zeng.alt.admin.query.api.dto.TenantPageQuery;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
+import com.github.zeng.alt.admin.domain.model.TenantVO;
+import com.github.zeng.alt.admin.domain.model.TenantPageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;

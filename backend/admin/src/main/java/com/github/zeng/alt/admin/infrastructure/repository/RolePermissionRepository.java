@@ -38,12 +38,19 @@ public interface RolePermissionRepository extends BaseRepository<RolePermission,
     Set<String> listGrantedRoles(String tenant, Long permissionId, Set<String> roles);
 
     @Query("""
-            select distinct operation.code
+            select distinct role.code as roleCode, operation.code as permissionCode
               from RolePermission grant join grant.role role
-              join BusinessPermission operation on operation.permissionId = grant.permission.permissionId
+              join AbacPermissionResource operation on operation.permissionId = grant.permission.permissionId
             where grant.tenantBy = :tenant and role.tenantBy = :tenant and operation.tenantBy = :tenant
-              and operation.serviceId = :service and operation.resourceType = 'ABAC'
+              and operation.serviceId = :service
               and operation.enabled = true and role.enabled = true and role.code in :roles
             """)
-    Set<String> listMethodOperations(String tenant, String service, List<String> roles);
+    List<MethodOperation> listMethodOperations(String tenant, String service, Set<String> roles);
+
+    /** 单个角色授予的 ABAC 方法编码。 */
+    interface MethodOperation {
+        String getRoleCode();
+
+        String getPermissionCode();
+    }
 }

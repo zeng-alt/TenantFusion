@@ -1,6 +1,6 @@
 package com.github.zeng.alt.workflow.model;
 
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataResource;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Data;

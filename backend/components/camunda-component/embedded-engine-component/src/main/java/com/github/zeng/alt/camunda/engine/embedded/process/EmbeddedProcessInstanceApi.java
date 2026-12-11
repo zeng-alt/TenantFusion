@@ -1,5 +1,6 @@
 package com.github.zeng.alt.camunda.engine.embedded.process;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceApi;
 import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceInfo;
@@ -58,7 +59,7 @@ public class EmbeddedProcessInstanceApi implements ProcessInstanceApi {
         camundaQuery.orderByProcessInstanceId().desc();
 
         long total = camundaQuery.count();
-        int firstResult = (q.getPageNo() - 1) * q.getPageSize();
+        int firstResult = (int) PageQuery.offset(q.getPageNo(), q.getPageSize());
         List<ProcessInstance> list = camundaQuery.listPage(firstResult, q.getPageSize());
         List<ProcessInstanceInfo> vos = list.stream().map(this::toInfo).toList();
         return PageRestResponse.of(vos, total, q.getPageSize(), q.getPageNo());

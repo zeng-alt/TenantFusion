@@ -1,8 +1,8 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.security.abac.AbacAuthorize;
-import com.github.zeng.alt.security.data.DataPermission;
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
+import com.github.zeng.alt.security.data.annotation.DataResource;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.MethodIntrospector;
 import org.springframework.core.annotation.AnnotatedElementUtils;

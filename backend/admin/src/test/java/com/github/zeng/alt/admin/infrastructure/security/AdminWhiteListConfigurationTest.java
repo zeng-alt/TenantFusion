@@ -37,12 +37,13 @@ class AdminWhiteListConfigurationTest {
             "POST,/v1/auth/password",
             "GET,/v1/user/detail",
             "GET,/v1/menu/resource/tree",
-            "GET,/v1/menu/resource/validate"
+            "GET,/v1/menu/resource/validate",
+            "GET,/v1/role/all"
     })
     void keepsAuthenticatedRulesInBothProfiles(String method, String path) {
         Stream.of("dev", "prod").forEach(profile -> runner(profile).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(WhiteListService.class).getAuthenticated()).hasSize(9);
+            assertThat(context.getBean(WhiteListService.class).getAuthenticated()).hasSize(10);
             assertThat(context.getBean(WhiteListTemplate.class).resolve(new MockHttpServletRequest(method, path)))
                     .isEqualTo(WhiteListAccess.AUTHENTICATED);
             assertThat(context.getBean(WhiteListTemplate.class).resolve(new MockHttpServletRequest("DELETE", path)))

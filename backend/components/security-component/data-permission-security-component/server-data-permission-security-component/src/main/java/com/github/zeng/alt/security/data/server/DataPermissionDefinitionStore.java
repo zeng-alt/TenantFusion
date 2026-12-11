@@ -1,6 +1,6 @@
 package com.github.zeng.alt.security.data.server;
 
-import com.github.zeng.alt.security.data.DataPermissionDefinitionDto;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionDto;
 import io.vavr.control.Either;
 
 import java.util.List;

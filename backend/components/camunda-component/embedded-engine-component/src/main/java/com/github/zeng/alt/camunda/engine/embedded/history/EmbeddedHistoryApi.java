@@ -1,5 +1,6 @@
 package com.github.zeng.alt.camunda.engine.embedded.history;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricActivityInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceInfo;
@@ -68,7 +69,7 @@ public class EmbeddedHistoryApi implements HistoryApi {
         camundaQuery.orderByProcessInstanceStartTime().desc();
 
         long total = camundaQuery.count();
-        int firstResult = (query.getPageNo() - 1) * query.getPageSize();
+        int firstResult = (int) PageQuery.offset(query.getPageNo(), query.getPageSize());
         List<HistoricProcessInstance> list = camundaQuery.listPage(firstResult, query.getPageSize());
         List<HistoricProcessInstanceInfo> vos = list.stream().map(this::toInfo).toList();
         return PageRestResponse.of(vos, total, query.getPageSize(), query.getPageNo());
@@ -104,7 +105,7 @@ public class EmbeddedHistoryApi implements HistoryApi {
         camundaQuery.orderByHistoricTaskInstanceEndTime().desc();
 
         long total = camundaQuery.count();
-        int firstResult = (pageNo - 1) * pageSize;
+        int firstResult = (int) PageQuery.offset(pageNo, pageSize);
         List<HistoricTaskInstance> list = camundaQuery.listPage(firstResult, pageSize);
         List<HistoricTaskInfo> vos = list.stream().map(this::toTaskInfo).toList();
         return PageRestResponse.of(vos, total, pageSize, pageNo);
@@ -128,7 +129,7 @@ public class EmbeddedHistoryApi implements HistoryApi {
             camundaQuery.variableName(variableName);
         }
         long total = camundaQuery.count();
-        int firstResult = (pageNo - 1) * pageSize;
+        int firstResult = (int) PageQuery.offset(pageNo, pageSize);
         List<HistoricVariableInstance> list = camundaQuery.listPage(firstResult, pageSize);
         List<HistoricVariableInfo> vos = list.stream().map(this::toVariableInfo).toList();
         return PageRestResponse.of(vos, total, pageSize, pageNo);

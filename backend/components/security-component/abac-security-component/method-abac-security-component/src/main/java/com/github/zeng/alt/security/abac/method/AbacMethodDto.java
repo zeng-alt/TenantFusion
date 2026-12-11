@@ -11,7 +11,7 @@ import java.util.Map;
  *
  * @param method 解析泛型桥接后的具体方法
  * @param targetClass 目标用户类型
- * @param argumentIndices 参数名与 pN/aN 别名对应的位置
+ * @param argumentIndices 参数声明名和位置编码对应的实参下标
  * @param parameterTypes 在目标类型中解析后的泛型参数类型
  * @param returnType 在目标类型中解析后的泛型返回类型
  * @author zeng-alt

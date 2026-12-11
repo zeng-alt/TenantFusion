@@ -42,5 +42,6 @@ public class DataPermissionProperties {
         private String tenant;
         private String owner;
         private String department;
+        private Map<String, String> columns = new LinkedHashMap<>();
     }
 }

@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
+import org.springframework.modulith.NamedInterface;
 /**
  * 独立租户库中的连接配置，只在服务端使用。
  *
@@ -19,6 +20,7 @@ package com.github.zeng.alt.admin.infrastructure.tenantstore;
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */
+@NamedInterface("tenantstore")
 public record TenantDataSourceDto(
     String sourceId,
     String sourceName,

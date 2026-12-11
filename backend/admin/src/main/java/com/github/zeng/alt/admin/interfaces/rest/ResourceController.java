@@ -2,7 +2,9 @@ package com.github.zeng.alt.admin.interfaces.rest;
 
 import com.github.zeng.alt.admin.infrastructure.entity.HttpResource;
 import com.github.zeng.alt.admin.infrastructure.repository.HttpResourceRepository;
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
+import com.github.zeng.alt.domain.base.BasePage;
 import com.github.zeng.alt.api.rest.RestResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,14 +26,18 @@ public class ResourceController {
     @Operation(summary = "分页查询HTTP资源（支持按menuId筛选）")
     @GetMapping("/http/page")
     public PageRestResponse<HttpResource> pageHttp(
+            @RequestParam(required = false) Integer pageNo,
+            @RequestParam(required = false) Integer pageSize,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) Long menuId) {
-        var pageable = org.springframework.data.domain.PageRequest.of(page - 1, size);
+        final var pagination = PageQuery.withFallback(pageNo, pageSize, page, size);
+        final var pageable = BasePage.toPage(pagination.getPageNo(), pagination.getPageSize());
         var pageResult = menuId != null
             ? httpResourceRepository.findByMenuId(menuId, pageable)
             : httpResourceRepository.findAll(pageable);
-        return PageRestResponse.of(pageResult.getContent(), pageResult.getTotalElements(), size, page);
+        return PageRestResponse.of(pageResult.getContent(), pageResult.getTotalElements(),
+                pagination.getPageSize(), pagination.getPageNo());
     }
 
     @Operation(summary = "批量关联HTTP资源到菜单")

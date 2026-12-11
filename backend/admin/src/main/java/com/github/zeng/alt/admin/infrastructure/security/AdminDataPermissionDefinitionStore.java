@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.security.data.DataPermissionDefinitionDto;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionDto;
 import com.github.zeng.alt.security.data.server.DataPermissionDefinitionStore;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import io.vavr.control.Either;

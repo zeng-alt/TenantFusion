@@ -1,8 +1,9 @@
 package com.github.zeng.alt.admin.query.api.dto;
 
-import com.github.zeng.alt.security.data.DataPermissionScope;
+import com.github.zeng.alt.security.data.scope.DataPermissionScope;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -23,7 +24,7 @@ import java.util.Set;
 public record DataPermissionRuleCmd(
     @NotBlank @Size(max = 256) String permission,
     @NotBlank @Size(max = 64) String roleCode,
-    @NotNull DataPermissionScope scope,
+    @NotBlank @Pattern(regexp = DataPermissionScope.CODE_PATTERN) String scope,
     @NotNull Set<@NotNull @Positive Long> departmentIds,
     @NotNull Boolean enabled,
     @Size(max = 100) String serviceId

@@ -1,5 +1,6 @@
 package com.github.zeng.alt.config.server.service;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.config.server.model.ConfigPageQuery;
 import com.github.zeng.alt.config.server.model.ConfigPageVO;
 import com.github.zeng.alt.config.server.model.ConfigParameterVO;
@@ -35,7 +36,7 @@ public class ConfigQueryServiceImpl implements ConfigQueryService {
                     final List<ConfigEntryDto> filtered = configs.stream().filter(config -> matches(config, query))
                             .filter(config -> categoryIds.isEmpty() || (config.categoryId() != null
                                     && categoryIds.contains(config.categoryId()))).toList();
-                    return new ConfigPageVO(filtered.stream().skip((long) (query.page() - 1) * query.size())
+                    return new ConfigPageVO(filtered.stream().skip(PageQuery.offset(query.page(), query.size()))
                             .limit(query.size()).map(ConfigParameterVO::new).toList(), filtered.size(),
                             configs.stream().collect(Collectors.groupingBy(config -> Option.of(config.categoryId())
                                     .getOrElse(0L), Collectors.counting())));

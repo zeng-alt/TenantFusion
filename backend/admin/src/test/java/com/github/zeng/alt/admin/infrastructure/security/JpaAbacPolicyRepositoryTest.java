@@ -5,6 +5,7 @@ import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQuery;
 import com.github.zeng.alt.security.abac.AbacPolicy;
+import com.github.zeng.alt.security.abac.method.AbacMethodResolver;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -39,13 +41,16 @@ class JpaAbacPolicyRepositoryTest {
     private final AbacPolicyQuery context = new AbacPolicyQuery("t001", "user:update");
     private JpaAbacPolicyRepository loader;
     private final SecurityOperationCatalog catalog = org.mockito.Mockito.mock(SecurityOperationCatalog.class);
+    private final AbacMethodResolver methods = org.mockito.Mockito.mock(AbacMethodResolver.class);
 
     @BeforeEach
     void setUp() {
         TenantContextHolder.clear();
         TenantContextHolder.setTenantId("t001");
-        loader = new JpaAbacPolicyRepository(repository, mapper, catalog);
+        loader = new JpaAbacPolicyRepository(repository, mapper, catalog, methods);
         org.mockito.Mockito.lenient().when(catalog.serviceId()).thenReturn("admin");
+        org.mockito.Mockito.lenient().when(methods.canonicalCondition(anyString(), anyString()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
     }
 
     @AfterEach
@@ -96,6 +101,17 @@ class JpaAbacPolicyRepositoryTest {
 
         verify(repository).listByPermission("t001", "admin", "user:update");
         verifyNoMoreInteractions(repository);
+    }
+
+    @Test
+    void preservesDeclaredNamesWhileCanonicalizingHistoricalAliases() {
+        when(repository.listByPermission("t001", "admin", "user:update"))
+                .thenReturn(List.of(rule(11L, "#id == 42 and #a1.enabled", true)));
+        when(methods.canonicalCondition("user:update", "#id == 42 and #a1.enabled"))
+                .thenReturn("#id == 42 and #p1.enabled");
+
+        assertThat(loader.list(context).get()).extracting(AbacPolicy::condition)
+                .containsExactly("#id == 42 and #p1.enabled");
     }
 
     @Test

@@ -1,18 +1,22 @@
 package com.github.zeng.alt.security.data.core;
 
-import com.github.zeng.alt.security.data.DataPermissionDepartmentResolver;
-import com.github.zeng.alt.security.data.DataPermissionPolicyLoader;
-import com.github.zeng.alt.security.data.DataPermissionQuery;
-import com.github.zeng.alt.security.data.DataPermissionRule;
-import com.github.zeng.alt.security.data.DataPermissionScope;
-import com.github.zeng.alt.security.data.DataPermissionSubject;
-import com.github.zeng.alt.security.data.DataPermissionSubjectResolver;
+import com.github.zeng.alt.security.data.spi.DataPermissionDepartmentResolver;
+import com.github.zeng.alt.security.data.spi.DataPermissionPolicyLoader;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
+import com.github.zeng.alt.security.data.model.DataPermissionRule;
+import com.github.zeng.alt.security.data.scope.DataPermissionGrant;
+import com.github.zeng.alt.security.data.scope.StandardDataPermissionScope;
+import com.github.zeng.alt.security.data.model.DataPermissionSubject;
+import com.github.zeng.alt.security.data.spi.DataPermissionSubjectResolver;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import io.vavr.control.Either;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 按授权并集合并范围；无规则产生空范围，错误不会变成全部数据。
@@ -25,6 +29,7 @@ public final class DataPermissionTemplateImpl implements DataPermissionTemplate 
     private final DataPermissionPolicyLoader policies;
     private final DataPermissionDepartmentResolver departments;
     private final DataPermissionProperties properties;
+    private final DataPermissionScopeRegistry scopes;
 
     public DataPermissionTemplateImpl(
             DataPermissionSubjectResolver subjects,
@@ -32,10 +37,21 @@ public final class DataPermissionTemplateImpl implements DataPermissionTemplate 
             DataPermissionDepartmentResolver departments,
             DataPermissionProperties properties
     ) {
+        this(subjects, policies, departments, properties, new DataPermissionScopeRegistry(Stream.empty()));
+    }
+
+    public DataPermissionTemplateImpl(
+            DataPermissionSubjectResolver subjects,
+            DataPermissionPolicyLoader policies,
+            DataPermissionDepartmentResolver departments,
+            DataPermissionProperties properties,
+            DataPermissionScopeRegistry scopes
+    ) {
         this.subjects = subjects;
         this.policies = policies;
         this.departments = departments;
         this.properties = properties;
+        this.scopes = scopes;
     }
 
     @Override
@@ -53,23 +69,30 @@ public final class DataPermissionTemplateImpl implements DataPermissionTemplate 
 
     private Either<String, DataPermissionQuery> resolve(DataPermissionSubject subject, List<DataPermissionRule> rules) {
         if ((subject.administrator() && properties.isAdministratorAll())
-                || rules.stream().anyMatch(rule -> rule.scope() == DataPermissionScope.ALL)) {
+                || rules.stream().anyMatch(rule -> StandardDataPermissionScope.ALL.code().equals(rule.scope()))) {
             return Either.right(new DataPermissionQuery(subject.tenant(), subject.userId(), true, false, Set.of()));
         }
-        final boolean self = rules.stream().anyMatch(rule -> rule.scope() == DataPermissionScope.SELF);
-        return Either.sequenceRight(rules.stream().map(rule -> departmentIds(subject, rule)).toList())
-                .map(groups -> groups.flatMap(ids -> ids).toJavaStream().collect(Collectors.toUnmodifiableSet()))
-                .map(ids -> new DataPermissionQuery(subject.tenant(), subject.userId(), false, self, ids));
+        return Either.sequenceRight(rules.stream().map(rule -> scopes.find(rule.scope())
+                        .toEither("未注册的数据权限范围: " + rule.scope())
+                        .flatMap(scope -> scope.resolve(subject, rule, departments))).toList())
+                .map(grants -> merge(subject, grants.asJava()));
     }
 
-    private Either<String, Set<Long>> departmentIds(DataPermissionSubject subject, DataPermissionRule rule) {
-        return switch (rule.scope()) {
-            case DEPT_SET -> Either.right(rule.departmentIds());
-            case DEPT -> Either.right(subject.departmentId().map(Set::of).getOrElse(Set::of));
-            case DEPT_TREE -> subject.departmentId()
-                    .map(id -> departments.descendants(subject.tenant(), id))
-                    .getOrElse(() -> Either.right(Set.of()));
-            case SELF, ALL -> Either.right(Set.of());
-        };
+    private DataPermissionQuery merge(DataPermissionSubject subject, List<DataPermissionGrant> grants) {
+        if (grants.stream().anyMatch(DataPermissionGrant::all)) {
+            return new DataPermissionQuery(subject.tenant(), subject.userId(), true, false, Set.of());
+        }
+        final Set<Long> departmentIds = new HashSet<>();
+        final Map<String, Set<String>> valuesByColumn = new HashMap<>();
+        for (DataPermissionGrant grant : grants) {
+            departmentIds.addAll(grant.departmentIds());
+            grant.valuesByColumn().forEach((code, values) -> {
+                if (!values.isEmpty()) {
+                    valuesByColumn.computeIfAbsent(code, key -> new HashSet<>()).addAll(values);
+                }
+            });
+        }
+        return new DataPermissionQuery(subject.tenant(), subject.userId(), false,
+                grants.stream().anyMatch(DataPermissionGrant::self), departmentIds, valuesByColumn);
     }
 }

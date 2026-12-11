@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.abac.method;
 
+import com.github.zeng.alt.security.abac.AbacResourceType;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.ExecutableMode;
 import org.springframework.aot.hint.MemberCategory;
@@ -31,18 +32,18 @@ public class AbacMethodAotProcessor implements BeanFactoryInitializationAotProce
     @Override
     public BeanFactoryInitializationAotContribution processAheadOfTime(ConfigurableListableBeanFactory beans) {
         final AbacAuthorizeAttributeRegistry registry = new AbacAuthorizeAttributeRegistry();
-        final List<AbacMethodDto> methods = new ArrayList<>();
+        final List<AbacAuthorizeAttribute> attributes = new ArrayList<>();
         for (String name : beans.getBeanDefinitionNames()) {
             final Class<?> type = beans.getType(name, false);
             if (type != null) {
                 final Class<?> userClass = ClassUtils.getUserClass(type);
-                methods.addAll(MethodIntrospector.selectMethods(userClass,
+                attributes.addAll(MethodIntrospector.selectMethods(userClass,
                                 (MethodIntrospector.MetadataLookup<AbacAuthorizeAttribute>) method ->
                                         registry.getAttribute(method, userClass).getOrNull())
-                        .values().stream().map(AbacAuthorizeAttribute::metadata).toList());
+                        .values());
             }
         }
-        if (methods.isEmpty()) {
+        if (attributes.isEmpty()) {
             return null;
         }
         return (context, code) -> {
@@ -50,7 +51,15 @@ public class AbacMethodAotProcessor implements BeanFactoryInitializationAotProce
             new BindingReflectionHintsRegistrar().registerReflectionHints(hints,
                     AbacSchemaDto.class, AbacMethodSchemaDto.class, AbacParameterDto.class, AbacFieldDto.class);
             final Set<ResolvableType> visited = new HashSet<>();
+            final List<AbacMethodDto> methods = attributes.stream().map(AbacAuthorizeAttribute::metadata).toList();
             methods.forEach(metadata -> register(metadata, hints, visited));
+            attributes.stream().flatMap(attribute -> attribute.resources().stream()).distinct().forEach(resolver -> {
+                final AbacResourceType resourceType = resolver.getAnnotation(AbacResourceType.class);
+                if (resourceType != null) {
+                    hints.registerType(resolver);
+                    registerType(ResolvableType.forClass(resourceType.value()), hints, visited);
+                }
+            });
             context.getGeneratedFiles().addResourceFile(AbacParameterNameResolver.RESOURCE, parameterNames(methods));
             context.getRuntimeHints().resources().registerPattern(AbacParameterNameResolver.RESOURCE);
         };

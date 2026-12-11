@@ -53,7 +53,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 验证账户停用后，合法旧 JWT 和 Refresh Token 均不能恢复认证。
+ * 验证有效 JWT 从声明恢复身份，凭证撤销和刷新仍受校验。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -102,14 +102,24 @@ class JwtAuthenticationFilterTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"disabled", "locked", "expired", "credentialsExpired", "missing"})
-    void shouldRejectExistingAccessForUnavailableAccount(String status) throws Exception {
-        final String access = tokens.createToken(user("active"));
+    @Test
+    void shouldRejectRevokedAccessAndRefreshBeforeLoadingUser() throws Exception {
+        final var account = user("active");
+        final String access = tokens.createToken(account);
+        final String refresh = tokens.createRefreshToken(account);
         cachedKeys.add(tokens.getAccessCacheKey(access));
-        stubUser(status);
+        cachedKeys.add(tokens.getRefreshCacheKey(refresh));
+        assertThat(authenticate(request(access), new MockHttpServletResponse())).isNotNull();
 
-        assertThat(authenticate(request(access), new MockHttpServletResponse())).isNull();
+        cachedKeys.remove(tokens.getAccessCacheKey(access));
+        cachedKeys.remove(tokens.getRefreshCacheKey(refresh));
+        final var request = request(access);
+        request.setCookies(new Cookie(properties.getRefreshCookieName(), refresh));
+        final var response = new MockHttpServletResponse();
+
+        assertThat(authenticate(request, response)).isNull();
+        assertThat(response.getHeader(properties.getNewAccessTokenHeader())).isNull();
+        verifyNoInteractions(users);
     }
 
     @ParameterizedTest
@@ -128,22 +138,23 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void shouldAuthenticateActiveAccountAndKeepSelectedRole() throws Exception {
-        final String access = tokens.createToken(user("active"));
+    void shouldRestoreAccessIdentityFromClaimsWithoutReadingUserDetails() throws Exception {
+        final var account = user("active");
+        account.setIdentityDepartment(19L);
+        final String access = tokens.createToken(account);
         cachedKeys.add(tokens.getAccessCacheKey(access));
-        final var viewer = new SimpleGrantedAuthority("viewer");
-        when(users.loadUserByUsername("review-user")).thenReturn(SecurityUser.withUsername("review-user")
-                .id("7").tenant("t001").password("unused")
-                .roles(viewer, new SimpleGrantedAuthority("operator")).currentRole(viewer).build());
 
         final Authentication authentication = authenticate(request(access), new MockHttpServletResponse());
 
         assertThat(authentication).isNotNull();
         assertThat(authentication.isAuthenticated()).isTrue();
-        assertThat(((SecurityUser) authentication.getPrincipal()).getPassword()).isNull();
-        assertThat(((SecurityUser) authentication.getPrincipal()).getCurrentRole().getAuthority())
-                .isEqualTo("operator");
-        verify(users).loadUserByUsername("review-user");
+        final var principal = (SecurityUser) authentication.getPrincipal();
+        assertThat(principal.getPassword()).isNull();
+        assertThat(principal.getCurrentRole().getAuthority()).isEqualTo("operator");
+        assertThat(principal.getIdentityDepartmentId()).isEqualTo(19L);
+        assertThat(principal.isIdentitySnapshotLoaded()).isTrue();
+        assertThat(TenantContextHolder.getTenantId()).isEqualTo("t001");
+        verifyNoInteractions(users);
     }
 
     @Test
@@ -176,6 +187,7 @@ class JwtAuthenticationFilterTest {
         final String replacement = response.getHeader(properties.getNewAccessTokenHeader());
         assertThat(replacement).isNotBlank();
         assertThat(cachedKeys).contains(tokens.getAccessCacheKey(replacement));
+        verify(users).loadUserByUsername("review-user");
     }
 
     @Test
@@ -203,10 +215,6 @@ class JwtAuthenticationFilterTest {
     void switchesOnlyAfterVerifyingOriginalIdentity() throws Exception {
         final String access = tokens.createToken(user("active"));
         cachedKeys.add(tokens.getAccessCacheKey(access));
-        when(users.loadUserByUsername("review-user")).thenAnswer(call -> {
-            assertThat(TenantContextHolder.getTenantId()).isEqualTo("t001");
-            return user("active");
-        });
         final var request = request(access);
         request.addHeader("X-Active-Tenant", "t002");
         final var response = new MockHttpServletResponse();
@@ -215,18 +223,20 @@ class JwtAuthenticationFilterTest {
 
         filter.doFilter(request, response, (req, res) -> {
             assertThat(TenantContextHolder.getTenantId()).isEqualTo("t002");
-            assertThat(((SecurityUser) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getTenant())
-                    .isEqualTo("t001");
+            final var principal = (SecurityUser) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            assertThat(principal.getTenant()).isEqualTo("t001");
+            assertThat(principal.getIdentityDepartmentId()).isNull();
+            assertThat(principal.isIdentitySnapshotLoaded()).isTrue();
         });
 
         assertThat(response.getStatus()).isEqualTo(200);
+        verifyNoInteractions(users);
     }
 
     @Test
     void exposesRequestHeadersDuringRemoteTenantValidation() throws Exception {
         final String access = tokens.createToken(user("active"));
         cachedKeys.add(tokens.getAccessCacheKey(access));
-        when(users.loadUserByUsername("review-user")).thenReturn(user("active"));
         final var request = request(access);
         request.addHeader("X-Active-Tenant", "t002");
         final var template = mock(TenantSwitchTemplate.class);
@@ -248,7 +258,6 @@ class JwtAuthenticationFilterTest {
     void rejectsUnauthorizedOrUnknownTenant(String reason) throws Exception {
         final String access = tokens.createToken(user("active"));
         cachedKeys.add(tokens.getAccessCacheKey(access));
-        when(users.loadUserByUsername("review-user")).thenReturn(user("active"));
         final var request = request(access);
         request.addHeader("X-Active-Tenant", reason.equals("unknown") ? "missing" : "t002");
         final var response = new MockHttpServletResponse();

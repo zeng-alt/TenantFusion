@@ -211,7 +211,7 @@ class AbacMethodInterceptorTest {
     }
 
     @Test
-    void shouldInjectMethodParametersByNameAndPosition() throws Throwable {
+    void bindsRealNamesAndPositionsInBothContexts() throws Throwable {
         stubSubject();
         stubDecision(Either.right(true));
         final TestResolver resolver = new TestResolver(Map.of("id", "42"));
@@ -220,11 +220,17 @@ class AbacMethodInterceptorTest {
 
         interceptor(beans(resolver)).invoke(invocation);
 
-        assertThat(resolver.captured.paramByName().get("id")).isEqualTo(42L);
-        assertThat(resolver.captured.paramByName().get("p0")).isEqualTo(42L);
-        assertThat(resolver.captured.paramByName().get("a0")).isEqualTo(42L);
-        assertThat(resolver.captured.paramByName().get("name")).isEqualTo("bob");
+        assertThat(resolver.captured.paramByName()).containsOnlyKeys("p0", "p1", "id", "name")
+                .containsEntry("p0", 42L).containsEntry("p1", "bob");
+        assertThat(resolver.captured.getParameter("id", Long.class)).isEqualTo(42L);
+        assertThat(resolver.captured.getParameter("name", String.class)).isEqualTo("bob");
         assertThat(resolver.captured.permission()).isEqualTo("user:update");
+
+        final ArgumentCaptor<AbacContext> captor = ArgumentCaptor.forClass(AbacContext.class);
+        verify(template, org.mockito.Mockito.times(2)).authorize(captor.capture());
+        assertThat(captor.getValue().invocation().variables()).containsOnlyKeys("p0", "p1", "id", "name")
+                .containsEntry("p0", 42L).containsEntry("id", 42L)
+                .containsEntry("p1", "bob").containsEntry("name", "bob");
     }
 
     @Test
@@ -236,8 +242,8 @@ class AbacMethodInterceptorTest {
         interceptor.invoke(invocation("patchUser", new Class<?>[]{Long.class, String.class}, new Object[]{42L, "bob"}));
         final AbacMethodContext first = resolver.captured;
         interceptor.invoke(invocation("patchUser", new Class<?>[]{Long.class, String.class}, new Object[]{43L, "alice"}));
-        assertThat(first.paramByName()).containsEntry("id", 42L).containsEntry("name", "bob");
-        assertThat(resolver.captured.paramByName()).containsEntry("id", 43L).containsEntry("name", "alice");
+        assertThat(first.paramByName()).containsEntry("p0", 42L).containsEntry("p1", "bob");
+        assertThat(resolver.captured.paramByName()).containsEntry("p0", 43L).containsEntry("p1", "alice");
     }
 
     @Test

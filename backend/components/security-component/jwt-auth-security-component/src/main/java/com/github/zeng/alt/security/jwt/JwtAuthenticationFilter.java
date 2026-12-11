@@ -97,6 +97,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.refreshTokenHeader = properties.getRefreshTokenHeader();
     }
 
+    /** 保留已建立的内部服务身份。对外部请求先恢复登录身份，再处理 {@code X-Active-Tenant} 切换。 */
     @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
@@ -140,6 +141,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
+    /** Access Token 过期或查不到会话键时尝试刷新。签名无效等校验失败直接结束 JWT 认证。 */
     private Option<SecurityUser> resolveUser(
             String token, HttpServletRequest request, HttpServletResponse response
     ) {
@@ -147,25 +149,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         log.debug(LogMessage.format("JWT validation: method=%s path=%s status=%s",
                 request.getMethod(), request.getRequestURI(), parsed.result()));
         return switch (parsed.result()) {
-            case VALID -> Option.of(jwtTokenProvider.getAccessCacheKey(parsed.jwt())).filter(jwtStorage::hasToken)
-                    .peek(key -> log.debug("JWT access token cache hit"))
-                    .onEmpty(() -> log.debug("JWT access token cache miss"))
-                    .isDefined() ? accessUser(parsed.jwt()).peek(user -> request.setAttribute(VerifiedUserSession.class.getName(),
-                            new VerifiedUserSession(jwtTokenProvider.getAccessCacheKey(parsed.jwt()), parsed.jwt().getExpiresAt())))
-                            : refreshUser(token, request, response);
+            case VALID -> restoreAccessUser(parsed.jwt(), request)
+                    .orElse(() -> refreshUser(token, request, response));
             case EXPIRED -> refreshUser(token, request, response);
             case INVALID -> Option.none();
         };
     }
 
-    private Option<SecurityUser> accessUser(Jwt jwt) {
-        setTenant(jwtTokenProvider.getClaimTenant(jwt));
-        if (userDetailsService.isEmpty()) {
-            return Option.of(jwtTokenProvider.getUserFromClaims(jwt));
-        }
-        return loadUser(jwt).peek(user -> restoreCurrentRole(user, jwt.getClaimAsString("currentRole")));
+    /**
+     * 验签通过后以缓存键确认会话仍有效，直接从声明恢复身份，无需查询账号。
+     * 同时记录已验证的会话键和过期时间，供内部服务调用使用。
+     */
+    private Option<SecurityUser> restoreAccessUser(Jwt jwt, HttpServletRequest request) {
+        return Option.of(jwtTokenProvider.getAccessCacheKey(jwt))
+                .filter(jwtStorage::hasToken)
+                .map(key -> {
+                    setTenant(jwtTokenProvider.getClaimTenant(jwt));
+                    request.setAttribute(VerifiedUserSession.class.getName(),
+                            new VerifiedUserSession(key, jwt.getExpiresAt()));
+                    return jwtTokenProvider.getUserFromClaims(jwt);
+                });
     }
 
+    /** 刷新时在登录租户查询当前账号，校验账号状态及用户 ID、租户是否与 Refresh Token 一致。 */
     private Option<SecurityUser> loadUser(Jwt jwt) {
         return userDetailsService.flatMap(service -> Try.of(
                         () -> Option.of(service.loadUserByUsername(jwt.getSubject())))
@@ -185,6 +191,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .peek(SecurityUser::eraseCredentials);
     }
 
+    /**
+     * 签发端先验证 Refresh Token 及其缓存键，再切回登录租户读取当前账号。
+     * 旧 Access Token 中的角色只用于恢复选择，且必须仍属于该账号。
+     */
     private Option<SecurityUser> refreshUser(
             String oldToken, HttpServletRequest request, HttpServletResponse response
     ) {
@@ -207,6 +217,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .peek(role -> user.setCurrentRole(new SimpleGrantedAuthority(role)));
     }
 
+    /** 登记新 Access Token 的会话键、清理旧键，并通过配置的响应头把新凭证交给客户端。 */
     private void refreshAccessToken(SecurityUser user, String oldToken, HttpServletRequest request, HttpServletResponse response) {
         final String replacement = jwtTokenProvider.createToken(user);
         final var parsed = jwtTokenProvider.parseAccessToken(replacement);
@@ -217,6 +228,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         response.setHeader(newAccessTokenHeader, replacement);
     }
 
+    /** 优先从配置的请求头读取 Refresh Token，请求头为空时再读取 Cookie。 */
     private Option<String> refreshToken(HttpServletRequest request) {
         return Option.of(request.getHeader(refreshTokenHeader)).filter(StringUtils::hasText)
                 .orElse(() -> Option.of(request.getCookies()).map(Arrays::stream)
@@ -225,6 +237,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                 .map(Cookie::getValue).findFirst())));
     }
 
+    /** 设置租户时清空旧的路由信息，让后续查询按当前租户重新解析数据源。 */
     private void setTenant(String tenant) {
         TenantContextHolder.setTenantId(tenant);
         TenantContextHolder.setRouting(null);

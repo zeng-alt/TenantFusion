@@ -95,6 +95,7 @@ dependencies {
     implementation(project(":backend:components:security-component:xss-security-component"))
     implementation(project(":backend:components:security-component:captcha-auth-security-component"))
     implementation(project(":backend:components:security-component:data-permission-security-component:jpa-data-permission-security-component"))
+    implementation(project(":backend:components:security-component:data-permission-security-component:cache-data-permission-security-component"))
     implementation(project(":backend:components:security-component:data-permission-security-component:server-data-permission-security-component"))
     // RBAC 服务端（鉴权）
     implementation(project(":backend:components:security-component:rbac-security-component:rbac-serve-security-component"))

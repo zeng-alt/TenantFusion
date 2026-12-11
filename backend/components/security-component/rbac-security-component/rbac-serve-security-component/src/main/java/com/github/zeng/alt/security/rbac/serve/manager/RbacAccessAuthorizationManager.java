@@ -3,6 +3,8 @@ package com.github.zeng.alt.security.rbac.serve.manager;
 import com.github.zeng.alt.security.rbac.serve.handler.ResourceHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.core.Authentication;
@@ -22,6 +24,7 @@ public final class RbacAccessAuthorizationManager
 		implements AuthorizationManager<RequestAuthorizationContext>, InitializingBean {
 
 	private final ParseManager parseManager;
+	private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
 
 	public RbacAccessAuthorizationManager(ParseManager parseManager) {
 		this.parseManager = parseManager;
@@ -30,8 +33,7 @@ public final class RbacAccessAuthorizationManager
 	@Override
 	public AuthorizationDecision authorize(Supplier<? extends Authentication> supplier, RequestAuthorizationContext object) {
 		Authentication authentication = supplier.get();
-		if (authentication == null) {
-			log.warn("Authentication is null, denying access");
+		if (!trustResolver.isAuthenticated(authentication)) {
 			return new AuthorizationDecision(false);
 		}
 		ResourceHandler handler = parseManager.parse(object.getRequest());

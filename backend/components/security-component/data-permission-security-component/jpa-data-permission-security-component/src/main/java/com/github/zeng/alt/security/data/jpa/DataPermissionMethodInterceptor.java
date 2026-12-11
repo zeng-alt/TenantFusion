@@ -1,8 +1,8 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.DataPermission;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataResource;
 import jakarta.persistence.EntityManager;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;

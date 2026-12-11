@@ -48,6 +48,7 @@ public class JwtLoginHelper implements LoginHelper {
         return login(username, password, false);
     }
 
+    /** 为已认证用户签发凭证，并在启用记住我时把 Refresh Token 写入 HTTP Cookie。 */
     @Override
     public LoginResponse reset(SecurityUser user, boolean rememberMe, HttpServletRequest request, HttpServletResponse response) {
         LoginResponse reset = reset(user, rememberMe);
@@ -59,6 +60,7 @@ public class JwtLoginHelper implements LoginHelper {
         return reset;
     }
 
+    /** 为已认证用户重新签发并登记凭证，例如切换角色后让新 Access Token 携带当前角色。 */
     @Override
     public LoginResponse reset(SecurityUser user, boolean rememberMe) {
         String token = jwtTokenProvider.createToken(user);
@@ -82,6 +84,7 @@ public class JwtLoginHelper implements LoginHelper {
         return loginResponse;
     }
 
+    /** 程序化登录入口。校验账号密码后登记凭证，并在启用记住我时把 Refresh Token 放入返回结果。 */
     @Override
     public LoginResponse login(String username, String password, boolean rememberMe) {
         final SecurityUser user = new LoginLogHandler(eventPublisher)
@@ -114,6 +117,7 @@ public class JwtLoginHelper implements LoginHelper {
         return response;
     }
 
+    /** 撤销当前请求携带的凭证。先根据 Authorization 中的 Access Token 定位会话，再处理刷新凭证。 */
     @Override
     public void logout(HttpServletRequest request) {
         String authHeader = request.getHeader("Authorization");
@@ -128,6 +132,12 @@ public class JwtLoginHelper implements LoginHelper {
         cleanRefreshTokens(request);
     }
 
+    /**
+     * 撤销当前租户下该用户的所有登录会话。
+     * 同时删除 Access Token 和 Refresh Token 的缓存键，避免旧会话通过自动刷新重新建立。
+     *
+     * @param id 用户 ID
+     */
     @Override
     public void logout(String id) {
         String accessCachePrefix = jwtTokenProvider.getAccessCachePrefix(id);

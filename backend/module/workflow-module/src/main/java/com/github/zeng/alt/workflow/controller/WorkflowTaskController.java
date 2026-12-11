@@ -102,9 +102,9 @@ public class WorkflowTaskController {
     @GetMapping("/{id}/comments")
     public PageRestResponse<TaskCommentVO> comments(
             @PathVariable String id,
-            @Parameter(description = "页码") @RequestParam(defaultValue = "1") int pageNum,
-            @Parameter(description = "每页条数") @RequestParam(defaultValue = "20") int pageSize) {
-        return taskService.getComments(id, pageNum, pageSize);
+            @Valid @ModelAttribute WorkflowPageQuery.LegacyQuery query) {
+        final var pagination = query.toPageQuery();
+        return taskService.getComments(id, pagination.getPageNo(), pagination.getPageSize());
     }
 
     @Operation(summary = "添加任务批注")

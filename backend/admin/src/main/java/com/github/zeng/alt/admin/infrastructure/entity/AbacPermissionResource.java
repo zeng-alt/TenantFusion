@@ -1,7 +1,9 @@
 package com.github.zeng.alt.admin.infrastructure.entity;
 
+import com.github.zeng.alt.admin.infrastructure.listener.AbacPermissionListener;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 
 /**
  * 可配置 ABAC 策略的方法权限定义。
@@ -11,5 +13,6 @@ import jakarta.persistence.Entity;
  */
 @Entity
 @DiscriminatorValue("ABAC")
+@EntityListeners(AbacPermissionListener.class)
 public class AbacPermissionResource extends BusinessPermission {
 }

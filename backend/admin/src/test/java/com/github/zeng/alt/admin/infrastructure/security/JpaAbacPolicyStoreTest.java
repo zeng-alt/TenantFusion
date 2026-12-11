@@ -37,6 +37,8 @@ class JpaAbacPolicyStoreTest {
     private PolicyRuleRepository repository;
     @Mock
     private SecurityOperationCatalog catalog;
+    @Mock
+    private JpaAbacPolicyOrderRepository orders;
 
     private final AbacPolicyMapper mapper = Mappers.getMapper(AbacPolicyMapper.class);
     private final AbacPolicyCreateCmd cmd = new AbacPolicyCreateCmd("t001",
@@ -49,7 +51,7 @@ class JpaAbacPolicyStoreTest {
     void setUp() {
         TenantContextHolder.clear();
         TenantContextHolder.setTenantId("t001");
-        store = new JpaAbacPolicyStore(repository, catalog, mapper);
+        store = new JpaAbacPolicyStore(repository, catalog, mapper, orders);
         org.mockito.Mockito.lenient().when(catalog.serviceId()).thenReturn("admin");
     }
 
@@ -97,6 +99,7 @@ class JpaAbacPolicyStoreTest {
     @Test
     void shouldCreateRuleWithResolvedPermission() {
         when(catalog.findPermission(SecurityOperationKind.ABAC, "user:update")).thenReturn(Option.of(permission()));
+        when(orders.nextPosition("t001", 1L, true)).thenReturn(2);
         when(repository.save(any(PolicyRule.class))).thenAnswer(invocation -> {
             final PolicyRule rule = invocation.getArgument(0);
             rule.setPolicyRuleId(11L);
@@ -110,6 +113,7 @@ class JpaAbacPolicyStoreTest {
         assertThat(captor.getValue().getCondition()).isEqualTo(cmd.condition());
         assertThat(captor.getValue().getTenantBy()).isEqualTo("t001");
         assertThat(captor.getValue().getPreAuth()).isTrue();
+        assertThat(captor.getValue().getExecutionOrder()).isEqualTo(2);
         assertThat(captor.getValue().getPermission().getCode()).isEqualTo("user:update");
         assertThat(created.id()).isEqualTo("11");
         assertThat(created.tenant()).isEqualTo("t001");
@@ -185,6 +189,7 @@ class JpaAbacPolicyStoreTest {
 
     private AbacPermissionResource permission() {
         final var permission = new AbacPermissionResource();
+        permission.setPermissionId(1L);
         permission.setCode("user:update");
         return permission;
     }

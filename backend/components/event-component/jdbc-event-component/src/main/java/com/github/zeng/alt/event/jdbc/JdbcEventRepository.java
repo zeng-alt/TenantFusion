@@ -1,5 +1,6 @@
 package com.github.zeng.alt.event.jdbc;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import io.vavr.control.Option;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -42,7 +43,7 @@ public class JdbcEventRepository {
     }
 
     public Page<EventRecordVO> page(EventPageQuery query) {
-        final var pageable = PageRequest.of(query.pageNo() - 1, query.pageSize());
+        final var pageable = PageRequest.of(PageQuery.pageIndex(query.pageNo()), query.pageSize());
         final var parameters = new MapSqlParameterSource();
         final String condition = conditions(query, parameters);
         final String base = " from (" + records(false) + ") events where " + condition;

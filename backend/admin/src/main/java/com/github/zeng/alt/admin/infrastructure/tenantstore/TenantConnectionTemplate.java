@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
+import org.springframework.modulith.NamedInterface;
 import com.github.zeng.alt.admin.infrastructure.repository.TenantDataSourceRepository;
 import com.github.zeng.alt.api.exception.BaseException;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
  * @since 0.0.1-SNAPSHOT
  */
 @RequiredArgsConstructor
+@NamedInterface("tenantstore")
 public class TenantConnectionTemplate implements TenantDataSourceResolver {
     private final TenantDataSourceRepository repository;
     private final TenantCredentialTemplate credentials;

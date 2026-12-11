@@ -1,7 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.infrastructure.projection.UserDto;
+import com.github.zeng.alt.admin.domain.model.UserDetailDto;
+import com.github.zeng.alt.admin.domain.model.UserDto;
 import com.github.zeng.alt.api.rest.PageEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.generate.ClassNameGenerator;
@@ -33,7 +33,7 @@ class UserDataPermissionAotTest {
             assertThat(reflection.onMethod(PageEntity.class, "getTotal").test(generation.getRuntimeHints())).isTrue();
             assertThat(reflection.onMethod(PageEntity.class, "getPageData")
                     .test(generation.getRuntimeHints())).isTrue();
-            assertThat(reflection.onMethod(User.class, "getUserId").test(generation.getRuntimeHints())).isTrue();
+            assertThat(reflection.onMethod(UserDetailDto.class, "userId").test(generation.getRuntimeHints())).isTrue();
             assertThat(reflection.onMethod(UserDto.UserRoleDto.class, "getRole")
                     .test(generation.getRuntimeHints())).isTrue();
         }

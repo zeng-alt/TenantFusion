@@ -5,6 +5,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 
 import java.sql.DriverManager;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,6 +17,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @since 0.0.1-SNAPSHOT
  */
 class AbacMigrationTest {
+    @Test
+    void backfillsExecutionOrderByIdWithinEachTenantPermissionAndPhase() throws Exception {
+        try (final var connection = DriverManager.getConnection("jdbc:h2:mem:abac_order_migration");
+                final var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE main_policy_rule (policy_rule_id BIGINT PRIMARY KEY, permission_id BIGINT,
+                    tenant_by VARCHAR(50), is_pre_auth BOOLEAN, is_deleted BOOLEAN DEFAULT FALSE)
+                    """);
+            statement.execute("""
+                    INSERT INTO main_policy_rule VALUES
+                    (19, 1, 't001', TRUE, FALSE), (11, 1, 't001', TRUE, FALSE), (15, 1, 't001', TRUE, TRUE),
+                    (12, 1, 't001', FALSE, FALSE), (13, 1, 't001', NULL, FALSE),
+                    (14, 2, 't001', TRUE, FALSE), (16, 1, 't002', TRUE, FALSE)
+                    """);
+            ScriptUtils.executeSqlScript(connection,
+                    new ClassPathResource("db/changelog/shared/V0030-2026-12-11-abac-policy-order.sql"));
+            final Map<Long, Integer> positions = new LinkedHashMap<>();
+            try (final var rows = statement.executeQuery("SELECT policy_rule_id, execution_order FROM main_policy_rule")) {
+                while (rows.next()) {
+                    positions.put(rows.getLong(1), rows.getObject(2, Integer.class));
+                }
+            }
+            assertThat(positions).containsAllEntriesOf(Map.of(11L, 1, 19L, 2, 12L, 1, 13L, 2, 14L, 1, 16L, 1))
+                    .containsEntry(15L, null);
+        }
+    }
+
     @Test
     void upgradesToMethodOnlyPoliciesAndRetainsTenantBoundManagementPermissions() throws Exception {
         try (final var connection = DriverManager.getConnection("jdbc:h2:mem:abac_migration;MODE=PostgreSQL");

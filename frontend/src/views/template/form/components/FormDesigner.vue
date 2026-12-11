@@ -28,7 +28,7 @@
     <div v-if="loading" class="flex flex-1 items-center justify-center">
       <NSpin />
     </div>
-    <div v-else class="min-h-0 flex-1 overflow-hidden">
+    <div v-else class="form-builder-body min-h-0 flex-1 overflow-hidden">
       <BuilderProvider v-bind="formBuilderTheme" :config="formBuilderConfig">
         <FormBuilder v-model="definition" />
       </BuilderProvider>
@@ -182,3 +182,14 @@ function handleSaveAndPublish() {
   doSave(true)
 }
 </script>
+
+<style scoped>
+.form-builder-body {
+  container-type: size;
+}
+
+/* 组件默认占用整个视口，嵌入时应使用页面工具栏下方的剩余高度。 */
+.form-builder-body :deep(.n-layout.h-screen) {
+  height: 100cqh;
+}
+</style>

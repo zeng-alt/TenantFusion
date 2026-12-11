@@ -29,7 +29,6 @@ import com.querydsl.core.types.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,7 +69,7 @@ public class FormDataServiceImpl implements FormDataService {
         Sort sort = Sort.by(Sort.Direction.fromOptionalString(query.getOrder()).orElse(Sort.Direction.DESC),
                 query.getSort());
         Page<FormDataEntity> pageResult = formDataRepository.findAll(predicate,
-                PageRequest.of(query.getPageNo() - 1, query.getPageSize(), sort));
+                query.toPage(sort));
         List<FormDataEntity> entities = pageResult.getContent();
         Map<Long, String> templateNames = resolveTemplateNames(entities);
         List<FormDataVO> vos = entities.stream()

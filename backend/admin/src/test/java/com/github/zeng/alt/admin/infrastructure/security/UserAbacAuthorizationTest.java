@@ -105,7 +105,7 @@ class UserAbacAuthorizationTest {
                 context -> List.of(new AbacPolicy("1",
                 "t001",
                 "user:update",
-                "principal['deptId'] == resource['deptId']",
+                "#id == #p0 and resource.id == #id and principal['deptId'] == resource['deptId']",
                 true)),
                 new SpelAbacEvaluator(), new AbacProperties());
         final AbacMethodInterceptor interceptor = new AbacMethodInterceptor(

@@ -1,12 +1,11 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.model.UserDataPermission;
+import com.github.zeng.alt.admin.domain.model.UserDetailDto;
+import com.github.zeng.alt.admin.domain.model.UserDto;
+import com.github.zeng.alt.admin.domain.model.UserInfoDto;
+import com.github.zeng.alt.admin.domain.model.UserSearchQuery;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.infrastructure.projection.UserDto;
-import com.github.zeng.alt.admin.infrastructure.projection.UserIdentityDto;
-import com.github.zeng.alt.admin.query.api.UserDataPermission;
-import com.github.zeng.alt.admin.query.api.dto.UserInfoDto;
-import com.github.zeng.alt.admin.query.api.dto.UserPageQuery;
-import com.github.zeng.alt.admin.query.api.dto.UserSearchQuery;
 import com.github.zeng.alt.api.rest.PageEntity;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
@@ -22,7 +21,7 @@ import org.springframework.context.annotation.Configuration;
  * @since 0.0.1-SNAPSHOT
  */
 @Configuration(proxyBeanMethods = false)
-@RegisterReflectionForBinding({User.class, UserDto.class, UserIdentityDto.class, UserInfoDto.class, UserPageQuery.class,
+@RegisterReflectionForBinding({User.class, UserDto.class, UserInfoDto.class, UserDetailDto.class,
         UserSearchQuery.class, PageEntity.class, PageRestResponse.class, RestResponse.class})
 public class UserDataPermissionConfiguration {
     @Bean

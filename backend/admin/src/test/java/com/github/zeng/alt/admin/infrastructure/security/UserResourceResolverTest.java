@@ -3,10 +3,12 @@ package com.github.zeng.alt.admin.infrastructure.security;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.security.abac.AbacMethodContext;
-
+import com.github.zeng.alt.security.abac.method.AbacValueResolver;
 import io.vavr.control.Option;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 
 import java.util.Map;
 
@@ -16,7 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 用户资源解析器：从 #id 查库映射标量属性，非法 ID 与缺失资源 fail-closed。
+ * 用户资源解析器：按声明名读取 ID，非法 ID 与缺失资源 fail-closed。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -28,7 +30,15 @@ class UserResourceResolverTest {
 
     private AbacMethodContext context(Object id) throws Exception {
         return new AbacMethodContext(Object.class.getMethod("toString"), UserResourceResolver.class,
-                new Object[]{}, Map.of("id", id), "user:update");
+                new Object[]{id}, Map.of("id", id), "user:update");
+    }
+
+    @Test
+    void discoversResourceResolverWithSpringComponentScanning() {
+        final var scanner = new ClassPathScanningCandidateComponentProvider(true);
+        assertThat(scanner.findCandidateComponents(UserResourceResolver.class.getPackageName()))
+                .extracting(BeanDefinition::getBeanClassName)
+                .contains(UserResourceResolver.class.getName());
     }
 
     @Test
@@ -37,13 +47,18 @@ class UserResourceResolverTest {
         user.setUserId(42L);
         user.setDeptId(20L);
         user.setTenantBy("t001");
+        user.setEnabled(true);
         when(users.findById(42L)).thenReturn(Option.of(user));
 
-        final Map<String, Object> attributes = resolver.resolve(context(42L));
+        final AbacUserDto resource = resolver.resolve(context(42L));
+        assertThat(resource).isEqualTo(new AbacUserDto(42L, "t001", Option.of(20L), true));
+    }
 
-        assertThat(attributes.get("id")).isEqualTo(42L);
-        assertThat(attributes.get("deptId")).isEqualTo(20L);
-        assertThat(attributes.get("tenant")).isEqualTo("t001");
+    @Test
+    void shouldProjectUnsetDepartmentAsNull() {
+        final AbacUserDto resource = new AbacUserDto(42L, "t001", Option.none(), true);
+        final Map<String, Object> attributes = new AbacValueResolver().projectResource(AbacUserDto.class, resource);
+        assertThat(attributes).hasSize(4).containsEntry("deptId", null);
     }
 
     @Test

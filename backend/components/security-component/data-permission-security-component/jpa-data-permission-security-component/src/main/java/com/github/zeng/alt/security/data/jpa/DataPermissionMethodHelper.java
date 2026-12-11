@@ -1,6 +1,6 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.DataPermission;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
 import io.vavr.control.Option;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.core.annotation.AnnotatedElementUtils;

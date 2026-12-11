@@ -2,6 +2,7 @@ package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
 import com.github.zeng.alt.security.api.UserContextHolder;
 import io.vavr.control.Option;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
  * @since 0.0.1-SNAPSHOT
  */
 @Component
+@NamedInterface("tenantstore")
 public class PlatformTenantHelper {
     public void requireAdmin() {
         if (Option.of(UserContextHolder.getSecurityUser()).filter(user -> user.isEnabled()

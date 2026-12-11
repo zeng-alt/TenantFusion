@@ -1,7 +1,7 @@
 package com.github.zeng.alt.security.data.server;
 
-import com.github.zeng.alt.security.data.DataPermissionQuery;
-import com.github.zeng.alt.security.data.DataPermissionQueryDto;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionQueryDto;
 import io.vavr.control.Either;
 
 /**

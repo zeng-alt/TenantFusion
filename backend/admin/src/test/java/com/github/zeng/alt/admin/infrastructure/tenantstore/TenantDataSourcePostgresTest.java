@@ -2,8 +2,8 @@ package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
 import com.github.zeng.alt.admin.infrastructure.repository.TenantDataSourceRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantDataSourceCmd;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
 import com.github.zeng.alt.admin.query.service.TenantDataSourceServiceImpl;
 import com.github.zeng.alt.admin.query.service.TenantManageServiceImpl;
 import com.github.zeng.alt.security.api.SecurityUser;

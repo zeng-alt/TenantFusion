@@ -2,7 +2,7 @@ package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
 import com.github.zeng.alt.admin.infrastructure.repository.TenantDataSourceRepository;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import javax.sql.DataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;

@@ -2,13 +2,14 @@ package com.github.zeng.alt.admin.interfaces.rest;
 
 import app.tozzi.exception.JPASearchException;
 import app.tozzi.model.input.JPASearchInput;
-import com.github.zeng.alt.admin.infrastructure.projection.UserDto;
+import com.github.zeng.alt.admin.domain.model.UserDto;
 import com.github.zeng.alt.admin.query.api.UserQueryService;
 import com.github.zeng.alt.admin.query.api.dto.UserPageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/v1/user")
 @RequiredArgsConstructor
+@RegisterReflectionForBinding(UserPageQuery.class)
 public class UserQueryController {
     private final UserQueryService queries;
 

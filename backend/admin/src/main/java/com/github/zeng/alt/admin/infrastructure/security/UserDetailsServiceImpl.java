@@ -52,13 +52,16 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         return userRepository
                 .findByUsername(username)
                 .map(user -> {
-                    Set<GrantedAuthority> roles = user.getUserRoles().stream().map(UserRole::getRole).map(r -> {
-                        RoleGrantedAuthority authority = new RoleGrantedAuthority();
-                        authority.setEnable(r.getEnabled());
-                        authority.setCode(r.getCode());
-                        authority.setName(r.getName());
-                        return authority;
-                    }).collect(Collectors.toSet());
+                    Set<GrantedAuthority> roles = user.getUserRoles().stream()
+                            .map(UserRole::getRole)
+                            .filter(role -> Boolean.TRUE.equals(role.getEnabled()))
+                            .map(role -> {
+                                RoleGrantedAuthority authority = new RoleGrantedAuthority();
+                                authority.setEnable(role.getEnabled());
+                                authority.setCode(role.getCode());
+                                authority.setName(role.getName());
+                                return authority;
+                            }).collect(Collectors.toSet());
                     final Tenant tenant = provider != null
                             ? provider.findById(user.getTenantBy()).orElseThrow(
                                     () -> new UsernameNotFoundException("租户不存在或已停用"))

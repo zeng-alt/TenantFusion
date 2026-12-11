@@ -1,6 +1,6 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.DataPermissionQuery;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.github.zeng.alt.security.data.core.DataPermissionProperties;
 import com.querydsl.core.types.dsl.PathBuilder;
@@ -21,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,6 +81,17 @@ class DataPermissionJpaTemplateTest {
         assertThat(query.count().get()).isEqualTo(2);
         assertThat(query.getDetail(3L).get()).isEmpty();
         assertThat(query.getDetail(4L).get()).isEmpty();
+    }
+
+    @Test
+    void compilesCustomColumnsForQuerydslAndSpecification() {
+        final var secured = template(new DataPermissionQuery("t1", "7", false, true, Set.of(),
+                Map.of("BUSINESS_LABEL", Set.of("hidden", "other-tenant"))));
+        final var query = secured.query(Account.class).permission("read");
+        assertThat(query.list(Sort.by("id")).get()).extracting(account -> account.id).containsExactly(1L, 3L);
+        final Specification<Account> any = (root, criteria, cb) -> cb.conjunction();
+        assertThat(query.where(any).list(Sort.by("id")).get()).extracting(account -> account.id)
+                .containsExactly(1L, 3L);
     }
 
     @Test
@@ -161,7 +173,8 @@ class DataPermissionJpaTemplateTest {
 
     private DataPermissionProperties properties() {
         return new DataPermissionProperties().resource("account", Account.class,
-                fields -> fields.setTenant("tenant").setOwner("ownerId").setDepartment("departmentId"));
+                fields -> fields.setTenant("tenant").setOwner("ownerId").setDepartment("departmentId")
+                        .setColumns(Map.of("BUSINESS_LABEL", "name")));
     }
 
     /**

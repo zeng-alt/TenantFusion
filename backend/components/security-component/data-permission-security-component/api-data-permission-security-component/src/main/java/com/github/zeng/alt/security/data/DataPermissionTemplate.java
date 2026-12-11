@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.data;
 
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import io.vavr.control.Either;
 
 /**

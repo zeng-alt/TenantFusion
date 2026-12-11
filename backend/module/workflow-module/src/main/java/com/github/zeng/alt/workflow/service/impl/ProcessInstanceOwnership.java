@@ -1,7 +1,7 @@
 package com.github.zeng.alt.workflow.service.impl;
 
 import com.github.zeng.alt.security.api.UserContextHolder;
-import com.github.zeng.alt.security.data.DataPermissionQuery;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Option;
 import org.springframework.security.access.AccessDeniedException;
@@ -44,6 +44,9 @@ final class ProcessInstanceOwnership {
     }
 
     static Map<String, List<Object>> conditions(DataPermissionQuery scope) {
+        if (!scope.valuesByColumn().isEmpty()) {
+            throw new AccessDeniedException("流程实例查询未映射自定义数据权限字段");
+        }
         if (scope.all()) {
             return Map.of();
         }

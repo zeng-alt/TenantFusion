@@ -108,6 +108,7 @@ public class JwtAuthAutoConfiguration {
                 authenticationManager, jwtTokenProvider, jwtStorage, jwtProperties, eventPublisher);
     }
 
+    /** 安装无状态 JWT 认证过滤器。只有开启 {@code authentication} 的服务才提供账号查询和刷新能力。 */
     @Bean("jwtAuthenticationSecurityCustomizer")
     @ConditionalOnProperty(prefix = "security.jwt-auth", name = "validation", havingValue = "true")
     public SecurityBuilderCustomizer authCookieSecurityCustomizer(
@@ -130,6 +131,7 @@ public class JwtAuthAutoConfiguration {
         };
     }
 
+    /** 注册配置路径上的签发和登出入口，由各自的处理器写入或撤销凭证。 */
     @Bean
     @ConditionalOnProperty(prefix = "security.jwt-auth", name = "authentication", havingValue = "true")
     public SecurityBuilderCustomizer jwtSecurityCustomizer(

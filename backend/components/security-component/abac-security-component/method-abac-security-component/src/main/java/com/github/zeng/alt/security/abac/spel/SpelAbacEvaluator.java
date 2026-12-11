@@ -9,6 +9,7 @@ import io.vavr.control.Either;
 import io.vavr.control.Try;
 import org.springframework.expression.AccessException;
 import org.springframework.expression.TypedValue;
+import org.springframework.expression.spel.SpelNode;
 import org.springframework.expression.spel.standard.SpelExpression;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
@@ -16,6 +17,7 @@ import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +66,22 @@ public final class SpelAbacEvaluator implements AbacEvaluator {
     }
 
     public Set<String> functions() { return functions.keySet(); }
+
+    /** 替换旧策略中的变量引用，字符串字面量及其他表达式文本保持原样。 */
+    public String canonicalVariables(String condition, Map<String, String> replacements) {
+        if (replacements.isEmpty()) {
+            return condition;
+        }
+        return getCondition(condition).fold(failure -> condition, cached -> {
+            final List<SpelNode> references = new ArrayList<>();
+            expressions.variableReferences(cached.expression().getAST(), replacements, references);
+            final var result = new StringBuilder(condition);
+            references.stream().sorted(Comparator.comparingInt(SpelNode::getStartPosition).reversed())
+                    .forEach(node -> result.replace(node.getStartPosition(), node.getEndPosition(),
+                            replacements.get(node.toStringAST())));
+            return result.toString();
+        });
+    }
 
     @Override
     public Either<AbacFailure, Boolean> evaluate(String condition, AbacContext context) {

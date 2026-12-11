@@ -1,5 +1,6 @@
 package com.github.zeng.alt.camunda.engine.remote.repository;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.repository.ProcessDefinitionApi;
 import com.github.zeng.alt.camunda.engine.api.repository.ProcessDefinitionInfo;
@@ -41,7 +42,7 @@ public class RemoteProcessDefinitionApi implements ProcessDefinitionApi {
                 null, null, null, active(q.getSuspended()), suspended(q.getSuspended()),
                 null, null, null, null, null, null, null, null, null, null, null, null, null)
                 .getBody().getCount();
-        int firstResult = (q.getPageNo() - 1) * q.getPageSize();
+        int firstResult = (int) PageQuery.offset(q.getPageNo(), q.getPageSize());
         List<ProcessDefinitionDto> list = processDefinitionApiClient.getProcessDefinitions(
                 null, null, q.getName(), nameLike(q.getName()), null, null, null,
                 q.getKey(), null, null, null, null, null, q.getLatestVersion(),

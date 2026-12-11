@@ -1,8 +1,8 @@
 package com.github.zeng.alt.security.data.core;
 
-import com.github.zeng.alt.security.data.DataPermissionRule;
-import com.github.zeng.alt.security.data.DataPermissionScope;
-import com.github.zeng.alt.security.data.DataPermissionSubject;
+import com.github.zeng.alt.security.data.model.DataPermissionRule;
+import com.github.zeng.alt.security.data.scope.StandardDataPermissionScope;
+import com.github.zeng.alt.security.data.model.DataPermissionSubject;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import io.vavr.control.Either;
 import io.vavr.control.Option;
@@ -27,10 +27,10 @@ class DataPermissionTemplateTest {
     @Test
     void shouldUnionSelfDepartmentTreeAndExplicitDepartments() {
         final var template = template(List.of(
-                new DataPermissionRule(DataPermissionScope.SELF, Set.of()),
-                new DataPermissionRule(DataPermissionScope.DEPT, Set.of()),
-                new DataPermissionRule(DataPermissionScope.DEPT_TREE, Set.of()),
-                new DataPermissionRule(DataPermissionScope.DEPT_SET, Set.of(30L))));
+                new DataPermissionRule(StandardDataPermissionScope.SELF.code(), Set.of()),
+                new DataPermissionRule(StandardDataPermissionScope.DEPT.code(), Set.of()),
+                new DataPermissionRule(StandardDataPermissionScope.DEPT_TREE.code(), Set.of()),
+                new DataPermissionRule(StandardDataPermissionScope.DEPT_SET.code(), Set.of(30L))));
         final var query = template.resource("user").permission("read").get().get();
         assertThat(query.self()).isTrue();
         assertThat(query.all()).isFalse();
@@ -46,14 +46,14 @@ class DataPermissionTemplateTest {
         assertThat(query.departmentIds()).isEmpty();
         final var noDepartment = new DataPermissionTemplateImpl(p -> Either.right(new DataPermissionSubject(
                 "t1", "7", Option.none(), Set.of("manager"), false)),
-                (r, p, s) -> Either.right(List.of(new DataPermissionRule(DataPermissionScope.DEPT, Set.of()))),
+                (r, p, s) -> Either.right(List.of(new DataPermissionRule(StandardDataPermissionScope.DEPT.code(), Set.of()))),
                 (t, d) -> Either.right(Set.of(d)), new DataPermissionProperties());
         assertThat(noDepartment.resource("user").permission("read").get().get().departmentIds()).isEmpty();
     }
 
     @Test
     void shouldKeepTenantBoundaryForAllGrant() {
-        final var query = template(List.of(new DataPermissionRule(DataPermissionScope.ALL, Set.of())))
+        final var query = template(List.of(new DataPermissionRule(StandardDataPermissionScope.ALL.code(), Set.of())))
                 .resource("user").permission("read").get().get();
         assertThat(query.all()).isTrue();
         assertThat(query.tenant()).isEqualTo("t1");
@@ -87,7 +87,7 @@ class DataPermissionTemplateTest {
     @Test
     void shouldPropagateDepartmentResolutionFailure() {
         final var template = new DataPermissionTemplateImpl(p -> Either.right(subject),
-                (r, p, u) -> Either.right(List.of(new DataPermissionRule(DataPermissionScope.DEPT_TREE, Set.of()))),
+                (r, p, u) -> Either.right(List.of(new DataPermissionRule(StandardDataPermissionScope.DEPT_TREE.code(), Set.of()))),
                 (t, d) -> Either.left("departments unavailable"), new DataPermissionProperties());
         assertThat(template.resource("user").permission("read").get().getLeft()).isEqualTo("departments unavailable");
     }

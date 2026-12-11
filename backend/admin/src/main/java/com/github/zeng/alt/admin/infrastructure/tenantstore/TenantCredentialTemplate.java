@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
+import org.springframework.modulith.NamedInterface;
 import com.github.zeng.alt.api.exception.BaseException;
 import io.vavr.control.Try;
 import java.nio.ByteBuffer;
@@ -21,6 +22,7 @@ import javax.crypto.spec.SecretKeySpec;
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */
+@NamedInterface("tenantstore")
 public class TenantCredentialTemplate {
     private final SecretKey key;
     private final SecureRandom random = new SecureRandom();

@@ -1,8 +1,8 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.security.api.UserContextHolder;
-import com.github.zeng.alt.security.data.DataPermissionSubject;
-import com.github.zeng.alt.security.data.DataPermissionSubjectResolver;
+import com.github.zeng.alt.security.data.model.DataPermissionSubject;
+import com.github.zeng.alt.security.data.spi.DataPermissionSubjectResolver;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Either;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +26,7 @@ public class AdminDataPermissionSubjectResolver implements DataPermissionSubject
         return abac.resolvePrincipal().map(subject -> {
             final var user = UserContextHolder.getSecurityUser();
             return new DataPermissionSubject(TenantContextHolder.getTenantId(), user.getId(),
-                    subject.deptId(), Set.copyOf(abac.effectiveRoles(user)), abac.hasAdmin(user));
+                    subject.deptId(), Set.copyOf(abac.selectedRoles(user)), abac.hasAdmin(user));
         });
     }
 }

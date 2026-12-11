@@ -1,7 +1,7 @@
 <template>
-  <div aria-label="ABAC 表达式编辑器" @keydown.capture="shortcut">
+  <div ref="editorRoot" aria-label="ABAC 表达式编辑器" @keydown.capture="shortcut">
     <div class="mb-12 flex flex-wrap items-center gap-x-16 gap-y-8">
-      <NRadioGroup :value="mode" size="small" @update:value="setMode">
+      <NRadioGroup :value="mode" size="small" :disabled="disabled" @update:value="setMode">
         <NRadioButton value="code">
           表达式编辑
         </NRadioButton>
@@ -17,23 +17,24 @@
       {{ conversionError }}
     </NAlert>
     <QuerySpelEditor
-      v-if="mode === 'code'" :model-value="modelValue" :authentication="bindings.authentication"
+      v-if="mode === 'code'" ref="codeEditor" :model-value="modelValue" :authentication="bindings.authentication"
       :principal="bindings.principal" :locals="bindings.locals" :globals="bindings.globals"
-      :methods="methods" :height="280" :theme="theme" size="small" locale="zh"
+      :methods="methods" :height="200" :theme="theme" :disabled="disabled" size="small" locale="zh"
       @update:model-value="emit('update:modelValue', $event)"
     />
     <RuleTree
       v-else v-model="rule" :authentication="bindings.authentication" :principal="bindings.principal"
       :locals="bindings.locals" :globals="bindings.globals" :methods="methods" :theme="theme"
-      size="small" locale="zh" @change="changeRule"
+      :disabled="disabled" size="small" locale="zh" @change="changeRule"
     />
   </div>
 </template>
 
 <script setup>
+import { EditorView } from '@codemirror/view'
 import { useDark } from '@vueuse/core'
 import { SpelEditor as QuerySpelEditor, RuleTree } from '@zeng-alt/vue-spel-query-builder'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { parseVisualRule, ruleNodeToSpel } from '../builder.js'
 import { builderContext } from '../model.js'
 import '@zeng-alt/vue-spel-query-builder/style.css'
@@ -43,8 +44,11 @@ const props = defineProps({
   schema: { type: Object, default: null },
   preAuth: { type: Boolean, default: true },
   method: { type: String, default: '' },
+  disabled: Boolean,
 })
 const emit = defineEmits(['update:modelValue', 'run'])
+const editorRoot = ref(null)
+const codeEditor = ref(null)
 const mode = ref('code')
 const rule = ref(parseVisualRule(''))
 const conversionError = ref('')
@@ -83,6 +87,25 @@ function shortcut(event) {
     emit('run')
   }
 }
+
+async function insert(text) {
+  if (props.disabled)
+    return
+  if (mode.value !== 'code') {
+    setMode('code')
+    await nextTick()
+  }
+  const view = editorRoot.value && EditorView.findFromDOM(editorRoot.value)
+  if (view) {
+    view.dispatch(view.state.replaceSelection(text))
+    view.focus()
+    return
+  }
+  emit('update:modelValue', props.modelValue + text)
+  codeEditor.value?.focus()
+}
+
+defineExpose({ insert })
 
 watch(() => props.modelValue, (value) => {
   if (mode.value === 'visual' && value !== ruleNodeToSpel(rule.value)) {

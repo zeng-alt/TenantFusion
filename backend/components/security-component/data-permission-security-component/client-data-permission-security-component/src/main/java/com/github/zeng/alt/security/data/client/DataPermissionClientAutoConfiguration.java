@@ -1,7 +1,7 @@
 package com.github.zeng.alt.security.data.client;
 
-import com.github.zeng.alt.security.data.DataPermissionDefinitionsCmd;
-import com.github.zeng.alt.security.data.DataPermissionScopeDto;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionsCmd;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionScopeDto;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.github.zeng.alt.security.data.core.DataPermissionAutoConfiguration;
 import com.github.zeng.alt.security.data.core.DataPermissionCustomizer;

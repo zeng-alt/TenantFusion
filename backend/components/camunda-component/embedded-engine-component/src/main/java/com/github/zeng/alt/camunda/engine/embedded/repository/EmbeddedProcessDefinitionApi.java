@@ -1,5 +1,6 @@
 package com.github.zeng.alt.camunda.engine.embedded.repository;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.repository.ProcessDefinitionApi;
 import com.github.zeng.alt.camunda.engine.api.repository.ProcessDefinitionInfo;
@@ -48,7 +49,7 @@ public class EmbeddedProcessDefinitionApi implements ProcessDefinitionApi {
         query.orderByProcessDefinitionKey().asc().orderByProcessDefinitionVersion().desc();
 
         long total = query.count();
-        int firstResult = (q.getPageNo() - 1) * q.getPageSize();
+        int firstResult = (int) PageQuery.offset(q.getPageNo(), q.getPageSize());
         List<ProcessDefinition> list = query.listPage(firstResult, q.getPageSize());
         List<ProcessDefinitionInfo> vos = list.stream().map(this::toInfo).toList();
         return PageRestResponse.of(vos, total, q.getPageSize(), q.getPageNo());

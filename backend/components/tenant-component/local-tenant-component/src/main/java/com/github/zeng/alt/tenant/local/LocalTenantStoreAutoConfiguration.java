@@ -44,15 +44,8 @@ public class LocalTenantStoreAutoConfiguration {
     /** 租户库 JdbcTemplate Bean 名 */
     public static final String TENANT_STORE_JDBC_TEMPLATE = "tenantStoreJdbcTemplate";
 
-    /**
-     * 租户库数据源（Bean 名刻意不叫 {@code dataSource}）。
-     * <p>
-     * 本模块引入第二数据源后，老模块里所有按类型注入的 {@code DataSource}
-     * 会产生歧义，因此本配置同时把业务主库标为 {@code @Primary}
-     * （见 {@link #markBusinessDataSourcePrimary}），老代码不用动；
-     * 租户库一律用 Bean 名具名索取。
-     */
-    @Bean(TENANT_STORE_DATA_SOURCE)
+    /** 租户库连接通过限定名注入，保留 Boot 对业务数据源的自动配置。 */
+    @Bean(name = TENANT_STORE_DATA_SOURCE, defaultCandidate = false)
     @ConditionalOnMissingBean(name = TENANT_STORE_DATA_SOURCE)
     public DataSource tenantStoreDataSource(TenantStoreProperties properties) {
         HikariConfig config = new HikariConfig();
@@ -69,7 +62,8 @@ public class LocalTenantStoreAutoConfiguration {
         return new HikariDataSource(config);
     }
 
-    @Bean(TENANT_STORE_JDBC_TEMPLATE)
+    /** 保留 Boot 创建业务主库的默认 JdbcTemplate。 */
+    @Bean(name = TENANT_STORE_JDBC_TEMPLATE, defaultCandidate = false)
     @ConditionalOnMissingBean(name = TENANT_STORE_JDBC_TEMPLATE)
     public JdbcTemplate tenantStoreJdbcTemplate(
             @org.springframework.beans.factory.annotation.Qualifier(TENANT_STORE_DATA_SOURCE)
@@ -94,11 +88,9 @@ public class LocalTenantStoreAutoConfiguration {
     }
 
     /**
-     * 双数据源的定心丸：把业务主库（Boot 默认 Bean 名 {@code dataSource}）标为
-     * {@code @Primary}，此后所有按类型注入的 {@code DataSource}/{@code JdbcTemplate}
-     * 都归位到业务库，{@code lock} 等老模块零改动。
+     * 将默认名称 {@code dataSource} 对应的业务数据源标为 {@code @Primary}。
      * <p>
-     * 租户库相关 Bean 一律用 Bean 名具名注入，不受此影响。
+     * 租户库相关 Bean 通过限定名注入。
      * 若某应用希望租户库做主库，覆盖本 Bean 即可。
      *
      * @return BeanFactory 后处理器

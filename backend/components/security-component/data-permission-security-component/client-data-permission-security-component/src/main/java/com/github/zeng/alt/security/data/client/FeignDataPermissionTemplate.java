@@ -1,9 +1,9 @@
 package com.github.zeng.alt.security.data.client;
 
 import com.github.zeng.alt.security.api.UserContextHolder;
-import com.github.zeng.alt.security.data.DataPermissionQuery;
-import com.github.zeng.alt.security.data.DataPermissionQueryDto;
-import com.github.zeng.alt.security.data.DataPermissionScopeDto;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionQueryDto;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionScopeDto;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Either;

@@ -4,9 +4,7 @@ import com.github.zeng.alt.security.abac.AbacFailure;
 import com.github.zeng.alt.security.abac.spel.SpelAbacEvaluator;
 import io.vavr.control.Either;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -25,16 +23,13 @@ public final class AbacExpressionValidator {
             return Either.left(new AbacFailure("METHOD_NOT_FOUND", "该权限未绑定授权方法"));
         }
         return evaluator.references(condition).flatMap(references -> {
-            final List<List<AbacFieldDto>> contexts = new ArrayList<>();
-            schema.methods().forEach(method -> {
-                final List<AbacFieldDto> fields = new ArrayList<>(schema.globals());
-                fields.addAll(method.parameters().stream().map(AbacParameterDto::schema).toList());
-                if (!preAuth) { fields.add(method.returned()); }
-                contexts.add(fields);
-            });
-            for (List<AbacFieldDto> fields : contexts) {
+            for (AbacMethodSchemaDto method : schema.methods()) {
                 final Set<String> paths = new HashSet<>();
-                fields.forEach(field -> flatten(field, paths));
+                schema.globals().forEach(field -> flatten(field, paths));
+                method.parameters().forEach(parameter -> addParameterPaths(parameter, paths));
+                if (!preAuth) {
+                    flatten(method.returned(), paths);
+                }
                 for (String reference : references) {
                     final String normalized = reference.replace("authentication.principal", "principal")
                             .replaceFirst("^#(?:root|this)\\.", "").replaceAll("\\.[0-9]+(?=\\.|$)", "[0]");
@@ -46,6 +41,16 @@ public final class AbacExpressionValidator {
             }
             return Either.right(true);
         });
+    }
+
+    private void addParameterPaths(AbacParameterDto parameter, Set<String> paths) {
+        final Set<String> parameterPaths = new HashSet<>();
+        flatten(parameter.schema(), parameterPaths);
+        paths.addAll(parameterPaths);
+        if (!parameter.declaredName().isEmpty()) {
+            final int prefixLength = parameter.schema().path().length();
+            parameterPaths.forEach(path -> paths.add("#" + parameter.declaredName() + path.substring(prefixLength)));
+        }
     }
 
     private void flatten(AbacFieldDto field, Set<String> paths) {

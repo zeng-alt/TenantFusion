@@ -5,6 +5,7 @@ import com.github.zeng.alt.security.abac.AbacContext;
 import com.github.zeng.alt.security.abac.AbacMethodContext;
 import com.github.zeng.alt.security.abac.AbacInvocationDto;
 import com.github.zeng.alt.security.abac.AbacResourceResolver;
+import com.github.zeng.alt.security.abac.AbacResourceType;
 import com.github.zeng.alt.security.abac.AbacTemplate;
 
 import io.vavr.control.Either;
@@ -23,7 +24,7 @@ import java.util.Map;
 /**
  * 方法级 ABAC 拦截器：解析可信身份、资源和参数后执行前置规则，方法返回后在事务提交前执行后置规则。
  * 授权拒绝抛 {@link AccessDeniedException}；后置规则缺少活动事务时抛 {@link IllegalStateException}。
- * 方法参数按名及 #p0/#a0 自动注入 {@link AbacMethodContext}。
+ * 方法参数以声明名和位置编码注入 {@link AbacMethodContext}。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -89,7 +90,15 @@ public final class AbacMethodInterceptor implements MethodInterceptor {
             final Map<String, Object> environment = Map.copyOf(environmentProvider.environment(context));
             final Map<String, Object> resource = new LinkedHashMap<>();
             for (Class<? extends AbacResourceResolver> type : attribute.resources()) {
-                resource.putAll(beanFactory.getBean(type).resolve(context));
+                final Object resolved = beanFactory.getBean(type).resolve(context);
+                final AbacResourceType resourceType = type.getAnnotation(AbacResourceType.class);
+                if (resourceType != null) {
+                    resource.putAll(values.projectResource(resourceType.value(), resolved));
+                } else if (resolved instanceof Map<?, ?> attributes) {
+                    attributes.forEach((name, value) -> resource.put((String) name, value));
+                } else {
+                    throw new IllegalArgumentException("授权资源应返回 Map 或声明 @AbacResourceType: " + type.getName());
+                }
             }
             if (resource.containsKey("tenant") && !subject.tenant().equals(resource.get("tenant"))) {
                 throw new AccessDeniedException("资源不属于当前租户");

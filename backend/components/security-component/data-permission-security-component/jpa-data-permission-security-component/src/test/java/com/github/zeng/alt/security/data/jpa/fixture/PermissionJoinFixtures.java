@@ -1,6 +1,6 @@
 package com.github.zeng.alt.security.data.jpa.fixture;
 
-import com.github.zeng.alt.security.data.DataPermission;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures.Document;
 import com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures.Documents;
 import com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures.Folder;

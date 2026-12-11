@@ -9,6 +9,7 @@ import com.github.zeng.alt.event.jdbc.EventRecordVO;
 import com.github.zeng.alt.event.jdbc.EventSourceVO;
 import io.vavr.control.Either;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -23,6 +24,7 @@ import java.util.stream.Stream;
  */
 @Service
 @RequiredArgsConstructor
+@NamedInterface("event")
 public class PlatformEventService {
     private final EventManagementService local;
     private final EventSourceVO source;

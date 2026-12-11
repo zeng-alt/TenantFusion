@@ -1,3 +1,7 @@
+logging:
+  level:
+    org.hibernate.orm.jdbc.bind: TRACE
+
 spring:
   # 开启 Docker Compose 自动管理
   docker:

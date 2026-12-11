@@ -6,9 +6,9 @@ import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionTemp
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDatabaseTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantStoreTestHelper;
 import io.vavr.control.Either;
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantUpdateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantVO;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
+import com.github.zeng.alt.admin.domain.model.TenantVO;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;

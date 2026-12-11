@@ -1,14 +1,11 @@
 package com.github.zeng.alt.admin.infrastructure.entity;
 
 import com.github.zeng.alt.domain.key.SnowflakeId;
-import com.github.zeng.alt.security.data.DataPermissionScope;
 import com.github.zeng.alt.tenant.row.TenantBaseEntity;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -38,9 +35,8 @@ public class DataPermissionEntity extends TenantBaseEntity<Long> {
     @JoinColumn(name = "permission_id")
     private DataPermissionResource permission;
     private String roleCode;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "scope_type")
-    private DataPermissionScope scope;
+    @Column(name = "scope_type", length = 64, nullable = false)
+    private String scope;
     @Column(name = "is_enabled")
     private boolean enabled = true;
     @ElementCollection

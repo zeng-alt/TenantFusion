@@ -128,7 +128,7 @@ security:
 
 ## 变量、元数据与事务内后置授权
 
-`principal`、`resource`、`env` 和只读 `authentication` 是统一根对象；方法参数自动绑定为 `#参数名`、`#p0` / `#a0`。后置阶段提供解包后的 `returnObject`。参数与结果经缓存的 getter/record 元数据投影为不可变 JSON 树，不暴露 class、password、secret、token、credentials。不保留旧变量别名或旧协议构造器。
+`principal`、`resource`、`env` 和只读 `authentication` 是统一根对象。方法参数按声明顺序绑定为 `#p0`、`#p1` 等位置变量，试算 JSON 在 `variables` 中填写 `p0`、`p1`。Admin 加载已保存策略时，将元数据可确定位置的历史参数引用转换为位置变量。后置阶段提供解包后的 `returnObject`。参数与结果经缓存的 getter/record 元数据投影为不可变 JSON 树，过滤 `class`、`password`、`secret`、`token` 和 `credentials` 字段。
 
 ABAC 统一在方法调用时执行，前置与后置阶段分别执行策略；`requirePolicy` 允许只配置后置规则。后置规则要求实际活动事务；事务 Advisor 包围 ABAC Advisor，使校验发生在方法调用后、提交前。拒绝抛异常并触发回滚；没有事务直接报错，业务方法不执行。`@Transactional` 支持写方法，`void` 返回仍会校验；事务传播与自调用遵循 Spring 代理规则，业务 `Either.left` / `Option.none` 不执行后置授权。
 

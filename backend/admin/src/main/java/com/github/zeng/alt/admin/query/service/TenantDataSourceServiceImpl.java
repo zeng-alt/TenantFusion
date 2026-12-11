@@ -7,8 +7,8 @@ import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantCredentialTemp
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDataSourceDto;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantJdbcHelper;
 import com.github.zeng.alt.admin.query.api.TenantDataSourceService;
-import com.github.zeng.alt.admin.query.api.dto.TenantDataSourceCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantDataSourceVO;
+import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
+import com.github.zeng.alt.admin.domain.model.TenantDataSourceVO;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
 import io.vavr.control.Either;

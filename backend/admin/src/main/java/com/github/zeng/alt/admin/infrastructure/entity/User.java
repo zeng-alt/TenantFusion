@@ -3,10 +3,11 @@ package com.github.zeng.alt.admin.infrastructure.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.zeng.alt.admin.infrastructure.listener.UserListener;
-import com.github.zeng.alt.admin.query.api.UserDataPermission;
-import com.github.zeng.alt.security.data.DataColumn;
-import com.github.zeng.alt.security.data.DataColumnType;
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.admin.domain.model.UserDataPermission;
+import com.github.zeng.alt.security.data.annotation.DataColumn;
+import com.github.zeng.alt.security.data.column.DataColumnType;
+import com.github.zeng.alt.security.data.annotation.DataResource;
+import com.github.zeng.alt.security.data.jpa.fill.DataColumnInsertListener;
 import com.github.zeng.alt.tenant.row.TenantBaseEntity;
 import com.github.zeng.alt.domain.key.SnowflakeId;
 import com.github.zeng.alt.domain.validation.UniqueCheck;
@@ -33,7 +34,7 @@ import java.util.List;
     where user_id=?
 """)
 @SQLRestriction("is_deleted=false")
-@EntityListeners(UserListener.class)
+@EntityListeners({UserListener.class, DataColumnInsertListener.class})
 @UniqueCheck(field = "username")
 public class User extends TenantBaseEntity<Long> {
 
@@ -54,7 +55,7 @@ public class User extends TenantBaseEntity<Long> {
     private String gender;
 
     @QueryField
-    @DataColumn(DataColumnType.DEPARTMENT)
+    @DataColumn(value = DataColumnType.DEPARTMENT, fillOnInsert = true)
     private Long deptId;
 
     @QueryField

@@ -2,13 +2,20 @@ package com.github.zeng.alt.config.server;
 
 import com.github.zeng.alt.config.server.controller.ConfigLongPollController;
 import com.github.zeng.alt.config.server.controller.ConfigManageController;
+import com.github.zeng.alt.config.server.controller.ConfigQueryController;
 import com.github.zeng.alt.config.server.listener.ConfigLongPollManager;
 import com.github.zeng.alt.config.server.model.ConfigUpdateCmd;
+import com.github.zeng.alt.config.server.model.ConfigPageQuery;
+import com.github.zeng.alt.config.server.model.ConfigPageVO;
 import com.github.zeng.alt.config.server.service.ConfigManageService;
+import com.github.zeng.alt.config.server.service.ConfigQueryService;
 import com.github.zeng.alt.config.storage.model.ConfigEntryDto;
 import io.vavr.control.Either;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -20,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,6 +39,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @since 0.0.1-SNAPSHOT
  */
 class ConfigControllerTest {
+    @ParameterizedTest
+    @CsvSource({
+            "pageNo=2&pageSize=5,2,5",
+            "page=3&size=6,3,6",
+            "page=3&size=6&pageNo=2&pageSize=5,2,5"
+    })
+    void normalizesPagingParameters(String parameters, int pageNo, int pageSize) throws Exception {
+        final var queries = mock(ConfigQueryService.class);
+        when(queries.page(any())).thenReturn(Either.right(new ConfigPageVO(List.of(), 0, Map.of())));
+        final var mvc = MockMvcBuilders.standaloneSetup(new ConfigQueryController(queries)).build();
+
+        mvc.perform(get("/api/config/admin/configs?appCode=admin&" + parameters)).andExpect(status().isOk());
+
+        verify(queries).page(new ConfigPageQuery("admin", null, null, pageNo, pageSize, null));
+    }
+
     @Test
     void acceptsLongIdsAndRejectsMissingRequiredContent() throws Exception {
         final var manage = mock(ConfigManageService.class);

@@ -2,9 +2,9 @@ package com.github.zeng.alt.security.data.client;
 
 import com.github.zeng.alt.feign.api.ServiceCall;
 import com.github.zeng.alt.feign.api.ServiceCallMode;
-import com.github.zeng.alt.security.data.DataPermissionDefinitionsCmd;
-import com.github.zeng.alt.security.data.DataPermissionRemoteApi;
-import com.github.zeng.alt.security.data.DataPermissionScopeDto;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionsCmd;
+import com.github.zeng.alt.security.data.remote.DataPermissionRemoteApi;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionScopeDto;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;

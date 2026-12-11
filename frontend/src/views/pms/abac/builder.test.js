@@ -5,9 +5,9 @@ import { normalizeOperators, parseVisualRule, ruleNodeToSpel } from './builder.j
 import { builderContext } from './model.js'
 
 test('实际 query-builder 往返保留资源与方法参数路径及逻辑分组', () => {
-  const expression = 'principal.deptId == resource.deptId and (#dto.deptId == null or #dto.deptId == principal.deptId)'
+  const expression = 'principal.deptId == resource.deptId and (#p1.deptId == null or #p1.deptId == principal.deptId)'
   const generated = ruleNodeToSpel(parseVisualRule(expression))
-  assert.equal(generated, '(principal.deptId == resource.deptId && (#dto.deptId == null || #dto.deptId == principal.deptId))')
+  assert.equal(generated, '(principal.deptId == resource.deptId && (#p1.deptId == null || #p1.deptId == principal.deptId))')
   assert.ok(!generated.includes('#resource'))
 })
 
@@ -27,10 +27,14 @@ test('构建器按后端字段定义分别接收 globals 和 locals，无旧命�
       { ...field('resource', 'Object'), fields: [field('resource.deptId', 'java.lang.Long')] },
       { ...field('env', 'Object'), fields: [field('env.hour', 'Integer')] },
     ],
-    methods: [{ method: 'Users.update', parameters: [{ name: 'id', index: 0, schema: field('#id', 'java.lang.Long') }], returned: field('returnObject', 'java.lang.Long') }],
+    methods: [{ method: 'Users.update', parameters: [
+      { name: 'p0', index: 0, schema: field('#p0', 'java.lang.Long') },
+      { name: 'id', index: 0, schema: field('#id', 'java.lang.Long') },
+      { name: 'a0', index: 0, schema: field('#a0', 'java.lang.Long') },
+    ], returned: field('returnObject', 'java.lang.Long') }],
     functions: [],
   }, false)
   assert.deepEqual(context.globals, { resource: { deptId: 0 }, env: { hour: 0 }, returnObject: 0 })
-  assert.deepEqual(context.locals, { id: 0 })
+  assert.deepEqual(context.locals, { p0: 0 })
   assert.ok(!('subject' in context))
 })

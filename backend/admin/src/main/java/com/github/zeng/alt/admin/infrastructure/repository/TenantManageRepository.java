@@ -1,9 +1,10 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantUpdateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantVO;
-import com.github.zeng.alt.admin.query.api.dto.TenantPageQuery;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
+import com.github.zeng.alt.admin.domain.model.TenantVO;
+import com.github.zeng.alt.admin.domain.model.TenantPageQuery;
+import com.github.zeng.alt.domain.base.BasePage;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionSelectionDto;
 import io.vavr.control.Option;
 import java.time.LocalDateTime;
@@ -11,7 +12,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -64,21 +64,22 @@ public class TenantManageRepository {
     }
 
     public Page<TenantVO> page(TenantPageQuery query) {
+        final var pageable = BasePage.toPage(query.pageNo(), query.pageSize());
         final Map<String, Object> parameters = Map.ofEntries(
                 Map.entry("keyword", "%" + query.keyword().trim().toLowerCase(Locale.ROOT) + "%"),
                 Map.entry("allStatuses", query.enabled() == null),
                 Map.entry("enabled", Boolean.TRUE.equals(query.enabled())),
                 Map.entry("allSources", query.sourceId() == null),
                 Map.entry("sourceId", query.sourceId() == null ? "" : query.sourceId()),
-                Map.entry("limit", query.pageSize()),
-                Map.entry("offset", (long) (query.pageNo() - 1) * query.pageSize())
+                Map.entry("limit", pageable.getPageSize()),
+                Map.entry("offset", pageable.getOffset())
         );
         final long total = named.queryForObject("SELECT COUNT(*) " + FILTER, parameters, Long.class);
         final var tenants = named.query("SELECT " + COLUMNS + FILTER + """
                  ORDER BY CASE WHEN t.tenant_id = 'master' THEN 0 ELSE 1 END, t.created_date DESC, t.tenant_id
                  LIMIT :limit OFFSET :offset
                 """, parameters, ROW_MAPPER);
-        return new PageImpl<>(tenants, PageRequest.of(query.pageNo() - 1, query.pageSize()), total);
+        return new PageImpl<>(tenants, pageable, total);
     }
 
     /** 标识保留包括已软删除的记录。 */

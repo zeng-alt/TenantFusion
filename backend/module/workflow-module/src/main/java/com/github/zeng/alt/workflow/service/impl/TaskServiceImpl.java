@@ -1,5 +1,6 @@
 package com.github.zeng.alt.workflow.service.impl;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.exception.BaseException;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.history.HistoryApi;
@@ -147,7 +148,7 @@ public class TaskServiceImpl implements TaskService {
     @Override
     public PageRestResponse<TaskCommentVO> getComments(String taskId, int pageNum, int pageSize) {
         List<CommentInfo> comments = taskApi.comments(taskId);
-        int fromIndex = Math.min((pageNum - 1) * pageSize, comments.size());
+        int fromIndex = Math.min((int) PageQuery.offset(pageNum, pageSize), comments.size());
         int toIndex = Math.min(fromIndex + pageSize, comments.size());
         List<TaskCommentVO> vos = comments.subList(fromIndex, toIndex)
                 .stream().map(this::toCommentVO).toList();

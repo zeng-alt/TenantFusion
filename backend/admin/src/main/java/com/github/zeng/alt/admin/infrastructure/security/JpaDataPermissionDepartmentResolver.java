@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.security.data.DataPermissionDepartmentResolver;
+import com.github.zeng.alt.security.data.spi.DataPermissionDepartmentResolver;
 import io.vavr.control.Either;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;

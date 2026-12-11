@@ -121,3 +121,75 @@ databaseChangeLog:
             referencedTableName: main_permission
             referencedColumnNames: permission_id
             constraintName: fk_abac_policy_permission
+
+  - changeSet:
+      id: data-permission-scope-dictionary-2026-12-10
+      author: zeng-alt
+      changes:
+        - sqlFile:
+            path: shared/V0028-2026-12-10-data-permission-scope-dict.sql
+            relativeToChangelogFile: true
+            encoding: UTF-8
+
+  - include:
+      file: shared/V0029-2026-12-10-extensible-data-permission-scope.sql
+      relativeToChangelogFile: true
+
+  - include:
+      file: shared/V0030-2026-12-11-abac-policy-order.sql
+      relativeToChangelogFile: true
+
+  - include:
+      file: shared/V0031-2026-12-11-master-bob-menu-grants.sql
+      relativeToChangelogFile: true
+
+  - changeSet:
+      id: admin-http-permission-menu-links-2026-12-11
+      author: zeng-alt
+      changes:
+        - sql:
+            sql: |
+              MERGE INTO main_permission AS button
+              USING (
+                SELECT route.permission_id, menu.permission_id AS menu_id
+                FROM (
+                  SELECT http.permission_id, http.tenant_by,
+                         CASE
+                           WHEN http.path IN ('/v1/logout/jwt', '/v1/auth/admin', '/v1/auth/password',
+                                              '/v1/auth/tenant', '/v1/auth/tenants', '/v1/user/detail',
+                                              '/v1/menu/resource/tree', '/v1/menu/resource/validate')
+                             OR http.path LIKE '/v1/auth/current-role/%'
+                             OR http.path LIKE '/v1/user/profile/%' THEN 'UserProfile'
+                           WHEN http.path = '/v1/resource/http/associate'
+                             OR http.path LIKE '/v1/resource/http/%/disconnect' THEN 'MenuResourceMgt'
+                           WHEN http.path = '/v1/menu/resource/tree/all' THEN 'RoleMgt'
+                           WHEN http.path LIKE '/v1/role/users/%' THEN 'AssginRoleMgt'
+                           WHEN http.path = '/v1/user' OR http.path LIKE '/v1/user/%'
+                             OR http.path LIKE '/v1/auth/logoff/%' THEN 'UserMgt'
+                           WHEN http.path = '/v1/http' OR http.path LIKE '/v1/http/%'
+                             OR http.path = '/v1/resource/http/page' THEN 'HttpMgt'
+                           WHEN http.path = '/v1/menu' OR http.path LIKE '/v1/menu/%' THEN 'MenuResourceMgt'
+                           WHEN http.path = '/v1/role' OR http.path LIKE '/v1/role/%' THEN 'RoleMgt'
+                           WHEN http.path = '/v1/dict/data' OR http.path LIKE '/v1/dict/data/%' THEN 'DictDataMgt'
+                           WHEN http.path = '/v1/dict/type' OR http.path LIKE '/v1/dict/type/%' THEN 'DictMgt'
+                           WHEN http.path = '/v1/dept' OR http.path LIKE '/v1/dept/%' THEN 'DeptMgt'
+                           WHEN http.path = '/v1/tenant' OR http.path LIKE '/v1/tenant/%'
+                             OR http.path = '/v1/tenant-datasource'
+                             OR http.path LIKE '/v1/tenant-datasource/%' THEN 'TenantMgt'
+                           WHEN http.path LIKE '/v1/abac/%' THEN 'AbacMgt'
+                           WHEN http.path = '/v1/data-permissions' OR http.path LIKE '/v1/data-permissions/%'
+                             THEN 'DataPermissionMgt'
+                           WHEN http.path LIKE '/v1/log/login/%' THEN 'LoginLogMgt'
+                           WHEN http.path LIKE '/v1/log/oper/%' THEN 'OperLogMgt'
+                           WHEN http.path LIKE '/v1/events/%' THEN 'EventMgt'
+                           WHEN http.path LIKE '/api/config/admin/%' THEN 'SystemPerMgt'
+                         END AS menu_code
+                  FROM main_permission http
+                  WHERE http.resource_type = 'HTTP' AND http.is_deleted = FALSE AND http.menu_id IS NULL
+                    AND http.service_id IN ('', 'admin-application')
+                ) route
+                JOIN main_permission menu ON menu.tenant_by = route.tenant_by AND menu.code = route.menu_code
+                  AND menu.resource_type = 'MENU' AND menu.service_id = '' AND menu.is_deleted = FALSE
+              ) AS matched_menu
+              ON button.permission_id = matched_menu.permission_id
+              WHEN MATCHED THEN UPDATE SET menu_id = matched_menu.menu_id;

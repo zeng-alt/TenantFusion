@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.query.service;
 
+import com.github.zeng.alt.admin.domain.model.UserInfoDto;
 import com.github.zeng.alt.admin.infrastructure.entity.Role;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
@@ -8,7 +9,7 @@ import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRoleRepository;
 import com.github.zeng.alt.admin.infrastructure.security.UserResourceResolver;
 import com.github.zeng.alt.admin.query.api.UserQueryService;
-import com.github.zeng.alt.admin.query.api.UserDataPermission;
+import com.github.zeng.alt.admin.domain.model.UserDataPermission;
 import com.github.zeng.alt.admin.query.api.UserService;
 import com.github.zeng.alt.admin.query.api.dto.*;
 import com.github.zeng.alt.admin.query.service.transformation.UserDtoTransformation;

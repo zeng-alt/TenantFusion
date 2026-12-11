@@ -4,6 +4,7 @@ import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQuery;
 import com.github.zeng.alt.security.abac.AbacPolicy;
 import com.github.zeng.alt.security.abac.AbacFailure;
+import com.github.zeng.alt.security.abac.method.AbacMethodResolver;
 import com.github.zeng.alt.security.abac.server.spi.AbacPolicyRepository;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Either;
@@ -26,6 +27,7 @@ public class JpaAbacPolicyRepository implements AbacPolicyRepository {
     private final PolicyRuleRepository repository;
     private final AbacPolicyMapper mapper;
     private final SecurityOperationCatalog catalog;
+    private final AbacMethodResolver methods;
 
     @Override
     public Either<AbacFailure, List<AbacPolicy>> list(AbacPolicyQuery query) {
@@ -33,7 +35,7 @@ public class JpaAbacPolicyRepository implements AbacPolicyRepository {
             return Either.left(new AbacFailure("TENANT_MISMATCH", "策略租户与当前数据租户不一致"));
         }
         return Try.of(() -> repository.listByPermission(query.tenant(), catalog.serviceId(), query.permission()).stream()
-                .map(mapper::toPolicy)
+                .map(rule -> mapper.toCanonicalPolicy(rule, methods))
                 .toList()).toEither(new AbacFailure("POLICY_QUERY_FAILED", "策略数据库查询失败"));
     }
 }

@@ -13,7 +13,7 @@ const TAG_TYPE_MAP = {
 }
 
 const fetchDictByCode = dedupeAsync(async (code) => {
-  const res = await request.get('/dict/data/all', { params: { dictCode: code } })
+  const res = await request.get('/admin/v1/dict/data/all', { params: { dictCode: code } })
   return res?.data || []
 }, code => code)
 
@@ -45,6 +45,7 @@ export function useDict(code) {
       label: item.dictLabel,
       value: item.dictValue,
       listClass: item.listClass,
+      disabled: item.enabled === false,
     })),
   )
 

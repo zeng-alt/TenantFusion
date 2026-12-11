@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;

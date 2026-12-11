@@ -9,6 +9,7 @@ import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -27,14 +28,20 @@ public class RbacResourceLoaderImpl implements RbacResourceLoader {
             JPAQueryFactory qf = new JPAQueryFactory(entityManager);
             QHttpResource http = QHttpResource.httpResource;
 
-            String code = qf
-                    .select(http.code)
+            final Tuple permission = qf
+                    .select(http.code, http.enabled)
                     .from(http)
                     .where(http.path.eq(httpResource.getUri()))
                     .where(http.method.eq(httpResource.getMethod()))
-                    .where(http.enabled.isTrue())
                     .fetchOne();
+            if (permission == null) {
+                return null;
+            }
+            if (!Boolean.TRUE.equals(permission.get(http.enabled))) {
+                throw new AccessDeniedException("接口权限已禁用");
+            }
 
+            final String code = permission.get(http.code);
             log.debug("Permission for {}:{} -> {}", httpResource.getMethod(), httpResource.getUri(), code);
             return code;
         }

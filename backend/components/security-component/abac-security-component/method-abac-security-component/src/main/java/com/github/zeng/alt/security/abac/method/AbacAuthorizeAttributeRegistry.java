@@ -73,10 +73,9 @@ public final class AbacAuthorizeAttributeRegistry {
         final Map<String, Integer> indices = new LinkedHashMap<>();
         IntStream.range(0, method.getParameterCount()).forEach(index -> {
             if (names != null && index < names.length) {
-                indices.put(names[index], index);
+                indices.putIfAbsent(names[index], index);
             }
             indices.put("p" + index, index);
-            indices.put("a" + index, index);
         });
         return new AbacMethodDto(method, targetClass, indices,
                 IntStream.range(0, method.getParameterCount())

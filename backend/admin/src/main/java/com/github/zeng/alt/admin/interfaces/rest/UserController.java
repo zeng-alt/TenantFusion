@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
+import com.github.zeng.alt.admin.domain.model.UserInfoDto;
 import com.github.zeng.alt.admin.query.api.UserService;
 import com.github.zeng.alt.admin.query.api.dto.*;
 import com.github.zeng.alt.api.rest.RestResponse;

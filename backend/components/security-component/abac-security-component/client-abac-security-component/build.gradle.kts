@@ -9,6 +9,8 @@ dependencies {
     api(project(":backend:components:feign-component"))
     api(project(":backend:components:security-component:abac-security-component:core-abac-security-component"))
     implementation(project(":backend:components:event-component:api-event-component"))
+    implementation(project(":backend:components:storage-component:api-storage-component"))
+    implementation("tools.jackson.core:jackson-databind")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.boot:spring-boot-http-converter")
     implementation("org.springframework:spring-web")

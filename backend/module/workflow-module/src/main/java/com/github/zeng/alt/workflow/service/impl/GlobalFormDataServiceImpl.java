@@ -19,7 +19,6 @@ import com.querydsl.core.types.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +50,7 @@ public class GlobalFormDataServiceImpl implements GlobalFormDataService {
         Sort sort = Sort.by(Sort.Direction.fromOptionalString(query.getOrder()).orElse(Sort.Direction.DESC),
                 query.getSort());
         Page<GlobalFormDataEntity> pageResult = globalFormDataRepository.findAll(predicate,
-                PageRequest.of(query.getPageNo() - 1, query.getPageSize(), sort));
+                query.toPage(sort));
         List<GlobalFormDataVO> vos = pageResult.getContent().stream()
                 .map(entity -> GlobalFormDataVO.from(entity, objectMapper)).toList();
         return PageRestResponse.of(vos, pageResult.getTotalElements(), query.getPageSize(), query.getPageNo());

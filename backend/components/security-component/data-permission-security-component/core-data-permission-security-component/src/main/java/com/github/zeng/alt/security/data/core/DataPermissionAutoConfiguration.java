@@ -1,10 +1,10 @@
 package com.github.zeng.alt.security.data.core;
 
-import com.github.zeng.alt.security.data.DataPermissionDepartmentResolver;
-import com.github.zeng.alt.security.data.DataPermissionPolicyLoader;
-import com.github.zeng.alt.security.data.DataPermissionSubject;
-import com.github.zeng.alt.security.data.DataPermissionSubjectResolver;
+import com.github.zeng.alt.security.data.spi.DataPermissionDepartmentResolver;
+import com.github.zeng.alt.security.data.spi.DataPermissionPolicyLoader;
+import com.github.zeng.alt.security.data.spi.DataPermissionSubjectResolver;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
+import com.github.zeng.alt.security.data.scope.DataPermissionScope;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -20,16 +20,28 @@ import org.springframework.context.annotation.Bean;
 @AutoConfiguration
 @EnableConfigurationProperties(DataPermissionProperties.class)
 public class DataPermissionAutoConfiguration {
+    private final ObjectProvider<DataPermissionCustomizer> customizers;
+
+    public DataPermissionAutoConfiguration(ObjectProvider<DataPermissionCustomizer> customizers) {
+        this.customizers = customizers;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public DataPermissionScopeRegistry dataPermissionScopeRegistry(ObjectProvider<DataPermissionScope> scopes) {
+        return new DataPermissionScopeRegistry(scopes.orderedStream());
+    }
+
     @Bean
     @ConditionalOnMissingBean(DataPermissionTemplate.class)
     public DataPermissionTemplate dataPermissionTemplate(
             DataPermissionSubjectResolver subjects,
             DataPermissionPolicyLoader policies,
             DataPermissionDepartmentResolver departments,
-            DataPermissionProperties properties,
-            ObjectProvider<DataPermissionCustomizer> customizers
+            DataPermissionScopeRegistry scopes,
+            DataPermissionProperties properties
     ) {
         customizers.orderedStream().forEach(customizer -> customizer.customize(properties));
-        return new DataPermissionTemplateImpl(subjects, policies, departments, properties);
+        return new DataPermissionTemplateImpl(subjects, policies, departments, properties, scopes);
     }
 }

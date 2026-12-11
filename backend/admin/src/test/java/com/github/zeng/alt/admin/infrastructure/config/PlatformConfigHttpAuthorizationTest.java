@@ -1,7 +1,5 @@
 package com.github.zeng.alt.admin.infrastructure.config;
 
-import com.github.zeng.alt.admin.infrastructure.security.AdminAbacAuthorizationConstraint;
-import com.github.zeng.alt.admin.infrastructure.security.AdminAbacService;
 import com.github.zeng.alt.admin.infrastructure.security.AdminSecurityExceptionAdvice;
 import com.github.zeng.alt.config.ConfigSourceTemplate;
 import com.github.zeng.alt.config.model.ConfigItemDTO;
@@ -14,11 +12,9 @@ import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.AuthorizationManagerProvider;
 import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
-import static org.assertj.core.api.Assertions.assertThat;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.core.SecurityAutoConfiguration;
 import com.github.zeng.alt.security.core.web.config.WebSecurityAutoConfiguration;
-import com.github.zeng.alt.security.rbac.serve.router.RouteTemplateManager;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Either;
 import java.util.List;
@@ -81,7 +77,6 @@ class PlatformConfigHttpAuthorizationTest {
             mvc.perform(get("/api/config/fetch/enabled").header("X-Service-Client", "workflow")
                     .header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE").param("appCode", "workflow"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").value("true"));
-            verifyNoInteractions(context.getBean(AdminAbacService.class), context.getBean(RouteTemplateManager.class));
         });
     }
 
@@ -96,7 +91,6 @@ class PlatformConfigHttpAuthorizationTest {
                     .andReturn();
             context.getBean(ConfigLongPollManager.class).notifyClients("workflow", List.of());
             mvc.perform(asyncDispatch(result)).andExpect(status().isOk()).andExpect(content().json("[]"));
-            verifyNoInteractions(context.getBean(AdminAbacService.class), context.getBean(RouteTemplateManager.class));
         });
     }
 
@@ -163,7 +157,6 @@ class PlatformConfigHttpAuthorizationTest {
                             .header("X-Service-User-Ticket", ticket))
                             .andExpect(status().is(expectedStatus));
                     verify(context.getBean(ConfigManageService.class), times(expectedStatus == 200 ? 1 : 0)).listApps();
-                    verify(context.getBean(AdminAbacService.class)).authorizeHttp(any(), anyString(), anyString());
                 });
     }
 
@@ -245,7 +238,7 @@ class PlatformConfigHttpAuthorizationTest {
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @Import({PlatformConfigConfiguration.class, ConfigClientController.class, ConfigLongPollController.class,
-        ConfigManageController.class, AdminAbacAuthorizationConstraint.class, AdminSecurityExceptionAdvice.class})
+        ConfigManageController.class, AdminSecurityExceptionAdvice.class})
     static class Endpoints {
         @Bean
         AuthorizationManagerProvider<RequestAuthorizationContext> authenticatedTestUsers() {
@@ -274,18 +267,5 @@ class PlatformConfigHttpAuthorizationTest {
             return manage;
         }
 
-        @Bean
-        AdminAbacService adminAbacService() {
-            final var service = mock(AdminAbacService.class);
-            when(service.authorizeHttp(any(), anyString(), anyString())).thenReturn(Either.right(true));
-            return service;
-        }
-
-        @Bean
-        RouteTemplateManager routeTemplateManager() {
-            final var routes = mock(RouteTemplateManager.class);
-            when(routes.match(anyString(), anyString())).thenReturn("/api/config/admin/app");
-            return routes;
-        }
     }
 }

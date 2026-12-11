@@ -58,6 +58,7 @@ public class JwtTokenProvider {
                 .build();
     }
 
+    /** 签发携带身份快照的 Access Token，过期时间由 {@code expiration} 决定。 */
     public String createToken(SecurityUser user) {
         Instant now = Instant.now();
 
@@ -84,6 +85,7 @@ public class JwtTokenProvider {
                 .getTokenValue();
     }
 
+    /** 签发携带账号标识的 Refresh Token，角色和账号状态在刷新时重新读取。 */
     public String createRefreshToken(SecurityUser user) {
         Instant now = Instant.now();
 
@@ -130,6 +132,7 @@ public class JwtTokenProvider {
         }
     }
 
+    /** 验证 Access Token 的签名和时间声明，区分已过期与其他校验失败，供过滤器选择后续流程。 */
     public TokenParseResult parseAccessToken(String token) {
 
         try {
@@ -156,6 +159,7 @@ public class JwtTokenProvider {
         }
     }
 
+    /** 使用 Refresh Token 专用解码器验证签名及有效期，失败统一返回 {@code INVALID}。 */
     public TokenParseResult parseRefreshToken(String token) {
         try {
             Jwt jwt = refreshDecoder.decode(token);
@@ -166,6 +170,7 @@ public class JwtTokenProvider {
         }
     }
 
+    /** 验证 Refresh Token 自身的签名和有效期。会话是否已撤销由凭证缓存判断。 */
     public boolean validateRefreshToken(String token) {
         try {
             refreshDecoder.decode(token);
@@ -184,6 +189,7 @@ public class JwtTokenProvider {
         return refreshDecoder.decode(token);
     }
 
+    /** 仅读取旧 Access Token 中的角色声明。该方法不验签，返回值只供刷新时与当前角色列表比对。 */
     public String getCurrentRoleFromExpiredToken(String token) {
         try {
             SignedJWT signedJWT = SignedJWT.parse(token);
@@ -195,6 +201,7 @@ public class JwtTokenProvider {
 
     // ======================================Cache Key============================================
 
+    /** 先验证 Access Token，再生成对应的会话键。验证失败时返回 {@code null}。 */
     public String getAccessCacheKey(String accessToken) {
         try {
             Jwt jwt = accessDecoder.decode(accessToken);
@@ -204,6 +211,7 @@ public class JwtTokenProvider {
         }
     }
 
+    /** 使用已验证的 Access Token 声明生成会话键，供过滤器复用解码结果。 */
     public String getAccessCacheKey(Jwt jwt) {
         try {
             return getCacheKey(CACHE_KEY_PREFIX, jwt);
@@ -220,6 +228,7 @@ public class JwtTokenProvider {
         }
     }
 
+    /** 使用已验证的 Refresh Token 声明生成刷新会话键。 */
     public String getRefreshCacheKey(Jwt jwt) {
         try {
             return getCacheKey(REFRESH_CACHE_KEY_PREFIX, jwt);
@@ -228,6 +237,7 @@ public class JwtTokenProvider {
         }
     }
 
+    /** 先验证 Refresh Token，再生成对应的会话键。验证失败时返回 {@code null}。 */
     public String getRefreshCacheKey(String refreshToken) {
         try {
             Jwt jwt = refreshDecoder.decode(refreshToken);
@@ -237,10 +247,12 @@ public class JwtTokenProvider {
         }
     }
 
+    /** 返回当前租户下该用户的访问会话键前缀，供批量撤销使用。 */
     public String getAccessCachePrefix(String userId) {
         return getCacheKeyPrefix(CACHE_KEY_PREFIX, userId);
     }
 
+    /** 返回当前租户下该用户的刷新会话键前缀，供批量撤销使用。 */
     public String getRefreshCachePrefix(String userId) {
         return getCacheKeyPrefix(REFRESH_CACHE_KEY_PREFIX, userId);
     }
@@ -262,6 +274,7 @@ public class JwtTokenProvider {
         return joiner.toString();
     }
 
+    /** 会话键由凭证类型及声明中的租户、用户 ID、{@code jti} 组成，按登录租户归属。 */
     private String getCacheKey(String prefix, Jwt jwt) {
         String tenant = jwt.getClaimAsString(CLAIM_TENANT);
         String userId = jwt.getClaimAsString(CLAIM_ID);
@@ -280,6 +293,7 @@ public class JwtTokenProvider {
         return joiner.toString();
     }
 
+    /** 仅读取旧 Access Token 的声明来定位待清理的会话键。该方法不校验签名或有效期。 */
     public String getCacheKeyFromExpiredToken(String token) {
         try {
             SignedJWT signedJWT = SignedJWT.parse(token);
@@ -303,6 +317,10 @@ public class JwtTokenProvider {
         }
     }
 
+    /**
+     * 从已验证且会话仍有效的 Access Token 恢复身份。
+     * 当前角色必须属于声明中的角色列表。缺少部门声明按无部门处理，仍标记身份快照已加载。
+     */
     public SecurityUser getUserFromClaims(Jwt jwt) {
         List<String> roles = jwt.getClaimAsStringList(CLAIM_ROLES);
 
@@ -312,11 +330,15 @@ public class JwtTokenProvider {
                         : roles.stream()
                         .map(SimpleGrantedAuthority::new)
                         .collect(Collectors.toSet());
+        final String currentRoleCode = jwt.getClaimAsString(CLAIM_CURRENT_ROLE);
+        final GrantedAuthority currentRole = authorities.stream()
+                .filter(role -> role.getAuthority().equalsIgnoreCase(currentRoleCode))
+                .findFirst().orElse(null);
 
         final var user = new SecurityUser(
                 jwt.getClaimAsString(CLAIM_ID),
                 jwt.getSubject(),
-                "",
+                null,
                 jwt.getClaimAsString(CLAIM_TENANT),
                 null,
                 null,
@@ -325,12 +347,11 @@ public class JwtTokenProvider {
                 true,
                 true,
                 authorities,
-                Optional.ofNullable(jwt.getClaimAsString(CLAIM_CURRENT_ROLE)).map(SimpleGrantedAuthority::new).orElse(null),
+                currentRole,
                 null
         );
-        if (jwt.hasClaim(CLAIM_DEPARTMENT_ID)) {
-            user.setIdentityDepartment(Long.valueOf(jwt.getClaimAsString(CLAIM_DEPARTMENT_ID)));
-        }
+        final String departmentId = jwt.getClaimAsString(CLAIM_DEPARTMENT_ID);
+        user.setIdentityDepartment(departmentId == null ? null : Long.valueOf(departmentId));
         return user;
     }
 }

@@ -2,13 +2,18 @@ export function flattenFields(fields = []) {
   return fields.flatMap(field => [field, ...flattenFields(field.fields)])
 }
 
+export function positionalMethodParameters(parameters = []) {
+  return parameters.filter(({ name, index }) => name === `p${index}`)
+    .sort((left, right) => left.index - right.index)
+}
+
 export function completionOptions(schema, preAuth = true, methodName) {
   if (!schema)
     return []
   const methods = methodName ? schema.methods.filter(method => method.method === methodName) : schema.methods
   const fields = [
     ...schema.globals,
-    ...methods.flatMap(method => method.parameters.map(parameter => parameter.schema)),
+    ...methods.flatMap(method => positionalMethodParameters(method.parameters).map(parameter => parameter.schema)),
     ...(!preAuth ? methods.map(method => method.returned) : []),
   ]
   const unique = new Map(flattenFields(fields).map(field => [field.path, {
@@ -49,7 +54,7 @@ export function sampleContext(schema, preAuth = true, methodName) {
   context.variables = {}
   const method = schema.methods.find(item => item.method === methodName) || schema.methods[0]
   if (method) {
-    for (const parameter of method.parameters.filter(item => !/^[pa]\d+$/.test(item.name)))
+    for (const parameter of positionalMethodParameters(method.parameters))
       context.variables[parameter.name] = sampleValue(parameter.schema, true)
     if (!preAuth)
       context.returnObject = sampleValue(method.returned)
@@ -63,6 +68,11 @@ export function builderContext(schema, preAuth = true, methodName) {
   const sample = sampleContext(schema, preAuth, methodName)
   const globals = Object.fromEntries(Object.entries(sample).filter(([name]) => !['principal', 'authentication', 'variables'].includes(name)))
   const method = schema.methods.find(item => item.method === methodName) || schema.methods[0]
-  const locals = Object.fromEntries((method?.parameters || []).map(parameter => [parameter.name, sampleValue(parameter.schema)]))
+  const locals = Object.fromEntries(positionalMethodParameters(method?.parameters).flatMap((parameter) => {
+    const value = sampleValue(parameter.schema)
+    return parameter.declaredName
+      ? [[parameter.name, value], [parameter.declaredName, value]]
+      : [[parameter.name, value]]
+  }))
   return { authentication: sample.authentication, principal: sample.principal || {}, globals, locals }
 }

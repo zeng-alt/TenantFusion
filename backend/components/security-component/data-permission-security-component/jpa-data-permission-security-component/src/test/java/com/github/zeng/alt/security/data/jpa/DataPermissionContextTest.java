@@ -1,6 +1,6 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.DataPermissionQuery;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;

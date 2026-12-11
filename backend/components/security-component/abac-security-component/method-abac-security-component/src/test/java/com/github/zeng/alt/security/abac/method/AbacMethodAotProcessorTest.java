@@ -1,6 +1,10 @@
 package com.github.zeng.alt.security.abac.method;
 
 import com.github.zeng.alt.security.abac.AbacAuthorize;
+import com.github.zeng.alt.security.abac.AbacMethodContext;
+import com.github.zeng.alt.security.abac.AbacResourceResolver;
+import com.github.zeng.alt.security.abac.AbacResourceType;
+import io.vavr.control.Option;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.generate.ClassNameGenerator;
 import org.springframework.aot.generate.DefaultGenerationContext;
@@ -39,6 +43,9 @@ class AbacMethodAotProcessorTest {
             assertThat(RuntimeHintsPredicates.reflection().onMethod(GuardedService.class, "save").test(hints)).isTrue();
             assertThat(RuntimeHintsPredicates.reflection().onMethod(Input.class, "owner").test(hints)).isTrue();
             assertThat(RuntimeHintsPredicates.reflection().onMethod(Output.class, "accepted").test(hints)).isTrue();
+            assertThat(RuntimeHintsPredicates.reflection().onType(TargetResolver.class).test(hints)).isTrue();
+            assertThat(RuntimeHintsPredicates.reflection().onMethod(Target.class, "owner").test(hints)).isTrue();
+            assertThat(RuntimeHintsPredicates.reflection().onMethod(Owner.class, "department").test(hints)).isTrue();
             assertThat(RuntimeHintsPredicates.resource().forResource(AbacParameterNameResolver.RESOURCE).test(hints)).isTrue();
             final String resource = files.getGeneratedFileContent(GeneratedFiles.Kind.RESOURCE,
                     AbacParameterNameResolver.RESOURCE);
@@ -51,8 +58,11 @@ class AbacMethodAotProcessorTest {
                     throw new AssertionError("Native parameter names must come from AOT resource");
                 }
             });
-            assertThat(resolver.getParameterNames(GuardedService.class.getMethod("save", List.class)))
-                    .containsExactly("requests");
+            final var method = GuardedService.class.getMethod("save", List.class);
+            assertThat(resolver.getParameterNames(method)).containsExactly("requests");
+            final var attribute = new AbacAuthorizeAttributeRegistry(resolver)
+                    .getAttribute(method, GuardedService.class).get();
+            assertThat(attribute.metadata().argumentIndices()).containsEntry("requests", 0).containsEntry("p0", 0);
         }
     }
 
@@ -86,7 +96,7 @@ class AbacMethodAotProcessorTest {
     }
 
     static class GuardedService {
-        @AbacAuthorize(permission = "save")
+        @AbacAuthorize(permission = "save", resources = TargetResolver.class)
         public List<Output> save(List<Input> requests) { return List.of(new Output(true)); }
         public void plain() { }
         public void empty() { }
@@ -94,4 +104,12 @@ class AbacMethodAotProcessorTest {
 
     record Input(String owner) { }
     record Output(boolean accepted) { }
+    record Target(Option<Owner> owner) { }
+    record Owner(String department) { }
+
+    @AbacResourceType(Target.class)
+    static class TargetResolver implements AbacResourceResolver<Target> {
+        @Override
+        public Target resolve(AbacMethodContext context) { return new Target(Option.none()); }
+    }
 }

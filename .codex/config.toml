@@ -1,0 +1,26 @@
+developer_instructions = """
+在此项目需要启动本地开发服务时，使用 IDEA MCP 的现有运行配置。先调用 get_run_configurations 确认配置名称，再调用 execute_run_configuration，传入 projectPath 和 waitForExit=false。
+按任务选择 TenantFusion Admin (Local)、TenantFusion Workflow (Local) 或 TenantFusion Frontend。IDEA MCP 绑定到当前检出目录。若该 worktree 尚未在 IDEA 打开，使用当前 worktree 的 Gradle 或 pnpm 命令。
+同时启动 Admin 和 Workflow 时，先等待 Admin 日志出现 Started AdminApplication 且 8080 能响应，再启动 Workflow。Workflow 初始化时需要从 Admin 读取租户数据。前端可独立启动。
+"""
+
+[mcp_servers.idea]
+# JetBrains 自带的桥接程序通过 SSE 连接 http://127.0.0.1:64342/sse。
+command = "sh"
+args = [
+    "-c",
+    '''
+project_path=$(git rev-parse --show-toplevel) || exit
+IJ_MCP_SERVER_PROJECT_PATH="$project_path" exec "$@"
+''',
+    "idea-mcp",
+    "/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home/bin/java",
+    "-Djava.net.preferIPv4Stack=true",
+    "-classpath",
+    "/Applications/IntelliJ IDEA.app/Contents/lib/*:/Applications/IntelliJ IDEA.app/Contents/plugins/mcpserver/lib/*",
+    "com.intellij.mcpserver.stdio.McpStdioRunnerKt",
+]
+required = false
+
+[mcp_servers.idea.env]
+IJ_MCP_SERVER_PORT = "64342"

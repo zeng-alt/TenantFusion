@@ -2,10 +2,10 @@ package com.github.zeng.alt.admin.query.service;
 
 import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
 import com.github.zeng.alt.admin.query.api.TenantManageService;
-import com.github.zeng.alt.admin.query.api.dto.TenantCreateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantUpdateCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantVO;
-import com.github.zeng.alt.admin.query.api.dto.TenantPageQuery;
+import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
+import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
+import com.github.zeng.alt.admin.domain.model.TenantVO;
+import com.github.zeng.alt.admin.domain.model.TenantPageQuery;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.PlatformTenantHelper;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDatabaseTemplate;

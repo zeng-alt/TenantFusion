@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Set;
+
 /**
  * 在当前租户内按已声明的业务权限保存 ABAC 策略。
  *
@@ -28,6 +30,7 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
     private final PolicyRuleRepository repository;
     private final SecurityOperationCatalog catalog;
     private final AbacPolicyMapper mapper;
+    private final JpaAbacPolicyOrderRepository orders;
 
     @Override
     public Option<AbacPolicy> findById(String tenant, String id) {
@@ -45,9 +48,12 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
         }
         return findPermission(cmd.permission())
                 .map(permission -> {
+                    final Long permissionId = permission.getPermissionId();
+                    orders.lock(cmd.tenant(), Set.of(permissionId));
                     final PolicyRule rule = mapper.toEntity(cmd);
                     rule.setTenantBy(cmd.tenant());
                     rule.setPermission(permission);
+                    rule.setExecutionOrder(orders.nextPosition(cmd.tenant(), permissionId, cmd.preAuth()));
                     return mapper.toPolicy(repository.save(rule));
                 });
     }
@@ -61,11 +67,7 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
         return findRule(policy.tenant(), policy.id())
                 .toEither(() -> new AbacFailure("POLICY_NOT_FOUND", "策略不存在"))
                 .flatMap(rule -> findPermission(policy.permission())
-                        .map(permission -> {
-                            mapper.merge(policy, rule);
-                            rule.setPermission(permission);
-                            return mapper.toPolicy(repository.save(rule));
-                        }));
+                        .map(permission -> updateRule(policy, rule, permission)));
     }
 
     @Override
@@ -77,9 +79,31 @@ public class JpaAbacPolicyStore implements AbacPolicyStore {
         return findRule(tenant, id)
                 .toEither(() -> new AbacFailure("POLICY_NOT_FOUND", "策略不存在"))
                 .map(rule -> {
+                    final Long permissionId = rule.getPermission().getPermissionId();
+                    orders.lock(tenant, Set.of(permissionId));
                     repository.delete(rule);
+                    orders.compact(tenant, permissionId, Boolean.TRUE.equals(rule.getPreAuth()));
                     return true;
                 });
+    }
+
+    private AbacPolicy updateRule(AbacPolicy policy, PolicyRule rule, AbacPermissionResource permission) {
+        final Long previousPermissionId = rule.getPermission().getPermissionId();
+        final Long permissionId = permission.getPermissionId();
+        final boolean previousPhase = Boolean.TRUE.equals(rule.getPreAuth());
+        final boolean samePermission = previousPermissionId.equals(permissionId);
+        final boolean moved = !samePermission || previousPhase != policy.preAuth();
+        orders.lock(policy.tenant(), samePermission ? Set.of(permissionId) : Set.of(previousPermissionId, permissionId));
+        if (moved) {
+            rule.setExecutionOrder(orders.nextPosition(policy.tenant(), permissionId, policy.preAuth()));
+        }
+        mapper.merge(policy, rule);
+        rule.setPermission(permission);
+        final PolicyRule saved = repository.save(rule);
+        if (moved) {
+            orders.compact(policy.tenant(), previousPermissionId, previousPhase);
+        }
+        return mapper.toPolicy(saved);
     }
 
     private Either<AbacFailure, AbacPermissionResource> findPermission(String code) {

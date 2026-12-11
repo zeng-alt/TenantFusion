@@ -1,6 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
+import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Department;
 import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.entity.DictData;
@@ -22,8 +23,10 @@ import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
 import com.github.zeng.alt.security.abac.core.AbacPolicyLoader;
 import com.github.zeng.alt.security.abac.core.AbacProperties;
 import com.github.zeng.alt.security.abac.core.AbacTemplateImpl;
+import com.github.zeng.alt.security.abac.method.AbacMethodResolver;
 import com.github.zeng.alt.security.abac.spel.SpelAbacEvaluator;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
+import io.vavr.control.Either;
 import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -66,7 +70,7 @@ class AbacPolicyStoreIntegrationTest {
                 .applySetting("hibernate.tenant_identifier_resolver", new ContextResolver())
                 .build();
         final var metadata = new MetadataSources(registry);
-        List.of(AbacPermissionResource.class, Department.class, DictData.class, DictType.class, HttpResource.class,
+        List.of(AbacPermissionResource.class, DataPermissionResource.class, Department.class, DictData.class, DictType.class, HttpResource.class,
                 MenuResource.class, Permission.class, PolicyRule.class, Role.class, RolePermission.class,
                 User.class, UserResource.class, UserRole.class).forEach(metadata::addAnnotatedClass);
         factory = metadata.buildMetadata().buildSessionFactory();
@@ -77,7 +81,8 @@ class AbacPolicyStoreIntegrationTest {
                        (102, 'ABAC', 'store:isolation', 'admin', 't001', true, false, false),
                        (103, 'ABAC', 'store:isolation', 'admin', 't002', true, false, false),
                        (104, 'ABAC', 'store:lifecycle', 'admin', 't001', true, false, false),
-                       (105, 'ABAC', 'store:validation', 'admin', 't001', true, false, false)
+                       (105, 'ABAC', 'store:validation', 'admin', 't001', true, false, false),
+                       (106, 'ABAC', 'store:order', 'admin', 't001', true, false, false)
                 """).executeUpdate());
     }
 
@@ -195,6 +200,35 @@ class AbacPolicyStoreIntegrationTest {
         });
     }
 
+    @Test
+    void movesWithinOnePhaseAndUsesTheSavedOrderForShortCircuitAuthorization() {
+        final var request = context("store:order", 10L);
+        withTenant("t001", entityManager -> {
+            final var fixture = fixture(entityManager);
+            final var first = fixture.store().create(new AbacPolicyCreateCmd("t001", "store:order", "true", true)).get();
+            final var second = fixture.store().create(new AbacPolicyCreateCmd("t001", "store:order", "false", true)).get();
+            final Long secondId = Long.valueOf(second.id());
+            assertThat(fixture.orders().move("t001", 106L, false, secondId, 1).getLeft().code())
+                    .isEqualTo("POLICY_NOT_FOUND");
+            assertThat(fixture.orders().move("t001", 106L, true, secondId, 3).getLeft().code())
+                    .isEqualTo("INVALID_POLICY_POSITION");
+            assertThat(fixture.orders().move("t001", 106L, true, secondId, 1).get()).isTrue();
+            assertThat(fixture.loader().list(request)).extracting(AbacPolicy::id).containsExactly(second.id(), first.id());
+            return null;
+        });
+        withTenant("t001", entityManager -> {
+            final var fixture = fixture(entityManager);
+            final List<String> evaluated = new ArrayList<>();
+            final var template = new AbacTemplateImpl(fixture.loader(), (condition, ignored) -> {
+                evaluated.add(condition);
+                return Either.right(Boolean.valueOf(condition));
+            }, new AbacProperties());
+            assertThat(template.authorize(request).get().getLeft().code()).isEqualTo("POLICY_DENIED");
+            assertThat(evaluated).containsExactly("false");
+            return null;
+        });
+    }
+
     private <T> T withTenant(String tenant, Function<EntityManager, T> work) {
         TenantContextHolder.setTenantId(tenant);
         try (final var entityManager = factory.createEntityManager()) {
@@ -212,13 +246,17 @@ class AbacPolicyStoreIntegrationTest {
         final var rules = repositories.getRepository(PolicyRuleRepository.class);
         final var mapper = Mappers.getMapper(AbacPolicyMapper.class);
         final var catalog = new SecurityOperationCatalog(repositories.getRepository(BusinessPermissionRepository.class),
-                new org.springframework.mock.env.MockEnvironment().withProperty("spring.application.name", "admin"));
-        final var repository = new JpaAbacPolicyRepository(rules, mapper, catalog);
+                new org.springframework.mock.env.MockEnvironment().withProperty("spring.application.name", "admin"),
+                org.mockito.Mockito.mock(com.github.zeng.alt.security.data.cache.DataPermissionCache.class));
+        final var methods = org.mockito.Mockito.mock(AbacMethodResolver.class, invocation -> invocation.getArgument(1));
+        final var repository = new JpaAbacPolicyRepository(rules, mapper, catalog, methods);
+        final var orders = new JpaAbacPolicyOrderRepository(rules);
         final AbacPolicyLoader loader = context -> repository.list(
                 new com.github.zeng.alt.security.abac.policy.AbacPolicyQuery(context.tenant(), context.permission()))
                 .getOrElseThrow(failure -> new IllegalStateException(failure.message()));
         return new Fixture(
-                new JpaAbacPolicyStore(rules, catalog, mapper),
+                new JpaAbacPolicyStore(rules, catalog, mapper, orders),
+                orders,
                 loader,
                 new AbacTemplateImpl(loader, new SpelAbacEvaluator(), new AbacProperties()));
     }
@@ -227,7 +265,12 @@ class AbacPolicyStoreIntegrationTest {
         return new AbacContext("t001", permission, Map.of("deptId", subjectDeptId), Map.of("deptId", 10L), Map.of());
     }
 
-    private record Fixture(JpaAbacPolicyStore store, AbacPolicyLoader loader, AbacTemplate template) {
+    private record Fixture(
+            JpaAbacPolicyStore store,
+            JpaAbacPolicyOrderRepository orders,
+            AbacPolicyLoader loader,
+            AbacTemplate template
+    ) {
     }
 
     static class ContextResolver implements CurrentTenantIdentifierResolver<String> {

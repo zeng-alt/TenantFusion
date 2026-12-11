@@ -20,6 +20,35 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class DataPermissionMigrationTest {
     @Test
+    void preservesExistingScopeAndAllowsBusinessCodesAfterUpgrade() throws Exception {
+        try (final var connection = DriverManager.getConnection("jdbc:h2:mem:extensible_data_permission_scope")) {
+            try (final var sql = connection.createStatement()) {
+                sql.execute("""
+                        create table main_data_permission (data_permission_id bigint primary key,
+                          scope_type varchar(16) not null check (scope_type in ('SELF', 'DEPT', 'DEPT_TREE', 'DEPT_SET', 'ALL')))
+                        """);
+                sql.execute("insert into main_data_permission values (1, 'DEPT_SET')");
+            }
+            final var database = DatabaseFactory.getInstance()
+                    .findCorrectDatabaseImplementation(new JdbcConnection(connection));
+            try (final var liquibase = new Liquibase(
+                    "db/changelog/shared/V0029-2026-12-10-extensible-data-permission-scope.sql",
+                    new ClassLoaderResourceAccessor(), database)) {
+                liquibase.update(new Contexts(), new LabelExpression());
+                try (final var sql = connection.createStatement()) {
+                    sql.execute("insert into main_data_permission values (2, 'REGIONAL_WAREHOUSE_ACCESS')");
+                    try (final var rows = sql.executeQuery("select scope_type from main_data_permission order by data_permission_id")) {
+                        assertThat(rows.next()).isTrue();
+                        assertThat(rows.getString(1)).isEqualTo("DEPT_SET");
+                        assertThat(rows.next()).isTrue();
+                        assertThat(rows.getString(1)).isEqualTo("REGIONAL_WAREHOUSE_ACCESS");
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void shouldMigrateAndRollbackH2WithoutChangingExistingPermissionIds() throws Exception {
         try (final var connection = DriverManager.getConnection(
                 "jdbc:h2:mem:data_permission_migration;DB_CLOSE_DELAY=-1")) {

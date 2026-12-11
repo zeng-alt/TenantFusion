@@ -4,7 +4,7 @@ import com.github.zeng.alt.feign.api.ServiceCallHeaders;
 import com.github.zeng.alt.feign.api.UserTicketTemplate;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
-import com.github.zeng.alt.security.data.DataPermissionRemoteApi;
+import com.github.zeng.alt.security.data.remote.DataPermissionRemoteApi;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.sun.net.httpserver.HttpServer;
@@ -42,7 +42,8 @@ class FeignDataPermissionEndToEndTest {
             authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
             final byte[] body = """
                     {"query":{"tenant":"master","resource":"item","permission":"item:list"},
-                     "scope":{"tenant":"master","userId":"7","all":false,"self":false,"departmentIds":[9]}}
+                     "scope":{"tenant":"master","userId":"7","all":false,"self":false,"departmentIds":[9],
+                              "valuesByColumn":{"WAREHOUSE":["60"]}}}
                     """.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
@@ -78,6 +79,7 @@ class FeignDataPermissionEndToEndTest {
                 final var scope = context.getBean(DataPermissionTemplate.class).resource("item")
                         .permission("item:list").get().get();
                 assertThat(scope.departmentIds()).containsExactly(9L);
+                assertThat(scope.valuesByColumn().get("WAREHOUSE")).containsExactly("60");
             } finally {
                 UserContextHolder.clear();
                 TenantContextHolder.clear();

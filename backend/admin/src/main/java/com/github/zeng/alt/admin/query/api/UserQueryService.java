@@ -1,9 +1,9 @@
 package com.github.zeng.alt.admin.query.api;
 
 import app.tozzi.model.input.JPASearchInput;
-import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.infrastructure.projection.UserDto;
-import com.github.zeng.alt.admin.query.api.dto.UserInfoDto;
+import com.github.zeng.alt.admin.domain.model.UserDetailDto;
+import com.github.zeng.alt.admin.domain.model.UserDto;
+import com.github.zeng.alt.admin.domain.model.UserInfoDto;
 import com.github.zeng.alt.admin.query.api.dto.UserPageQuery;
 import io.vavr.control.Either;
 import io.vavr.control.Option;
@@ -17,7 +17,7 @@ import org.springframework.data.domain.Page;
  */
 public interface UserQueryService {
     Either<String, Page<UserDto>> page(UserPageQuery query);
-    Either<String, Option<User>> getDetail(Long id);
+    Either<String, Option<UserDetailDto>> getDetail(Long id);
     Either<String, Option<UserInfoDto>> getInfo(Long id, String username);
     Either<String, Page<UserDto>> search(JPASearchInput input);
 }

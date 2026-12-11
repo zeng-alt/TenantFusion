@@ -1,5 +1,6 @@
 package com.github.zeng.alt.camunda.engine.remote.task;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.task.CommentInfo;
 import com.github.zeng.alt.camunda.engine.api.task.TaskApi;
@@ -99,7 +100,7 @@ public class RemoteTaskApi implements TaskApi {
         dto.setSorting(List.of(sorting));
 
         long total = taskApiClient.queryTasksCount(dto).getBody().getCount();
-        int firstResult = (query.getPageNo() - 1) * query.getPageSize();
+        int firstResult = (int) PageQuery.offset(query.getPageNo(), query.getPageSize());
         List<TaskWithAttachmentAndCommentDto> list = taskApiClient
                 .queryTasks(firstResult, query.getPageSize(), dto).getBody();
         List<TaskInfo> vos = list.stream().map(this::toInfo).toList();

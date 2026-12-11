@@ -1,6 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.github.zeng.alt.admin.infrastructure.listener.RolePermissionListener;
 import com.github.zeng.alt.tenant.row.TenantBaseEntity;
 import com.github.zeng.alt.domain.key.SnowflakeId;
 import jakarta.persistence.*;
@@ -13,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "main_role_permission")
+@EntityListeners(RolePermissionListener.class)
 @Getter @Setter
 @SQLDelete(sql = """
     update main_role_permission

@@ -33,7 +33,7 @@ public class JwtProperties {
     @NestedConfigurationProperty
     private LogoutProperties logout = LogoutProperties.of("/logout/jwt", HttpMethod.POST);
 
-    /** 开启 JWT 签发与刷新，并通过本地 UserDetailsService 校验当前账户状态。 */
+    /** 开启 JWT 签发与刷新，刷新时通过本地 UserDetailsService 校验账户状态。 */
     private Boolean authentication = false;
 
     /** 开启 JWT 校验；未开启 authentication 时仅验签及查询共享凭证缓存，不在本地刷新。 */

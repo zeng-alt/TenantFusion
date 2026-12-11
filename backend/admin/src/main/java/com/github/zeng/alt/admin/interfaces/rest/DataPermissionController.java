@@ -1,14 +1,16 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
-import com.github.zeng.alt.admin.infrastructure.security.SecurityOperationVO;
-import com.github.zeng.alt.admin.query.api.dto.DataPermissionPageQuery;
+import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
+import com.github.zeng.alt.admin.domain.model.DataPermissionCatalogQuery;
+import com.github.zeng.alt.admin.domain.model.DataPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.model.DataPermissionPageQuery;
+import com.github.zeng.alt.admin.domain.model.DataPermissionRoleOptionsVO;
 import com.github.zeng.alt.admin.query.api.dto.DataPermissionRuleCmd;
 import com.github.zeng.alt.admin.query.api.dto.DataPermissionRuleVO;
-import com.github.zeng.alt.admin.query.service.DataPermissionManagementService;
+import com.github.zeng.alt.admin.query.api.DataPermissionService;
 import com.github.zeng.alt.api.rest.PageEntity;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
-import com.github.zeng.alt.security.data.DataPermissionScope;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -35,13 +37,31 @@ import java.util.List;
 @Tag(name = "数据权限管理")
 @RequiredArgsConstructor
 @RegisterReflectionForBinding({DataPermissionPageQuery.class, DataPermissionRuleCmd.class, DataPermissionRuleVO.class,
-        SecurityOperationVO.class, DataPermissionScope.class, PageEntity.class, PageRestResponse.class})
+        DataPermissionCatalogQuery.class, DataPermissionCatalogVO.class, SecurityOperationVO.class,
+        DataPermissionRoleOptionsVO.class, DataPermissionRoleOptionsVO.RoleVO.class,
+        PageEntity.class, PageRestResponse.class})
 public class DataPermissionController {
-    private final DataPermissionManagementService service;
+    private final DataPermissionService service;
 
     @GetMapping("/permissions")
     public RestResponse<List<SecurityOperationVO>> listPermissions() {
         return RestResponse.success(service.listPermissions());
+    }
+
+    @GetMapping("/permissions/services")
+    public RestResponse<List<String>> listPermissionServices() {
+        return RestResponse.success(service.listPermissionServices());
+    }
+
+    @PostMapping("/permissions/search")
+    public PageRestResponse<DataPermissionCatalogVO> pagePermissions(@Valid @RequestBody DataPermissionCatalogQuery query) {
+        final var page = service.pagePermissions(query);
+        return PageRestResponse.of(page.getContent(), page.getTotalElements(), page.getSize(), page.getNumber() + 1);
+    }
+
+    @GetMapping("/roles")
+    public RestResponse<DataPermissionRoleOptionsVO> roleOptions() {
+        return RestResponse.success(service.roleOptions());
     }
 
     @PostMapping("/search")

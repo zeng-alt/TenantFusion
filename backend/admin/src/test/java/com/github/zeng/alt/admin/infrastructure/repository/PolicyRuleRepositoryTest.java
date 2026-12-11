@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PolicyRuleRepositoryTest {
 
     @Test
-    void shouldFilterByTenantAndOperationCodeAndOrderByPolicyId() throws NoSuchMethodException {
+    void shouldFilterByTenantAndOperationCodeAndUseExecutionOrder() throws NoSuchMethodException {
         final Method method = PolicyRuleRepository.class.getMethod("listByPermission", String.class, String.class, String.class);
         final Query query = method.getAnnotation(Query.class);
 
@@ -35,7 +35,7 @@ class PolicyRuleRepositoryTest {
                 join fetch p.permission permission
                 where p.tenantBy = :tenant and permission.tenantBy = :tenant
                   and permission.serviceId = :service and permission.code = :code and permission.enabled = true
-                order by p.policyRuleId
+                order by coalesce(p.executionOrder, 2147483647), p.policyRuleId
                 """);
         assertThat(method.getParameters()[0].getAnnotation(Param.class)).isNotNull();
         assertThat(method.getParameters()[0].getAnnotation(Param.class).value()).isEqualTo("tenant");

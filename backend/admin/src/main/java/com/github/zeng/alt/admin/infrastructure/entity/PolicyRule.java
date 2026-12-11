@@ -37,6 +37,8 @@ public class PolicyRule extends TenantBaseEntity<Long> {
     @Column(name = "is_pre_auth")
     private Boolean preAuth = true;
 
+    private Integer executionOrder;
+
     @Column(name = "is_deleted")
     private Boolean deleted = false;
 

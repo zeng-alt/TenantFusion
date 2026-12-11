@@ -1,8 +1,8 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.DataColumn;
-import com.github.zeng.alt.security.data.DataColumnType;
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataColumn;
+import com.github.zeng.alt.security.data.column.DataColumnType;
+import com.github.zeng.alt.security.data.annotation.DataResource;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;

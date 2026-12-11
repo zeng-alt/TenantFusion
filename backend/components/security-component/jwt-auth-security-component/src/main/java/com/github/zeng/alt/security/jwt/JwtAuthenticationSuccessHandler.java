@@ -29,6 +29,10 @@ public class JwtAuthenticationSuccessHandler implements AuthenticationSuccessHan
     private final JwtProperties jwtProperties;
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * 登录成功后登记凭证并发布登录审计事件。
+     * 响应体返回 Access Token，勾选记住我时通过 HttpOnly Cookie 下发 Refresh Token。
+     */
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException {

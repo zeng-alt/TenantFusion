@@ -13,21 +13,18 @@ import com.github.zeng.alt.admin.infrastructure.entity.RolePermission;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserResource;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
+import com.github.zeng.alt.admin.infrastructure.repository.JpaUserQueryRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
-import com.github.zeng.alt.admin.query.service.UserQueryRoleResolver;
+import com.github.zeng.alt.admin.infrastructure.repository.UserQueryRoleResolver;
 import com.github.zeng.alt.admin.query.service.UserQueryServiceImpl;
 import com.github.zeng.alt.admin.query.api.dto.UserPageQuery;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
-import com.github.zeng.alt.admin.query.service.transformation.UserQueryMapper;
-import com.github.zeng.alt.security.data.DataPermissionQuery;
-import com.github.zeng.alt.security.data.DataPermissionTemplate;
-import com.github.zeng.alt.security.data.core.DataPermissionProperties;
-import com.github.zeng.alt.security.data.jpa.DataPermissionJpaTemplate;
-import io.vavr.control.Either;
+import com.github.zeng.alt.admin.infrastructure.repository.UserQueryMapper;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,8 +32,9 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -103,21 +101,27 @@ class UserNativeQueryIntegrationTest {
 
     @Test
     void shouldMapPaginatedPeerRolesWithoutRuntimeProxies() {
-        try (final var session = factory.withOptions().tenantIdentifier("master").openSession()) {
-            final var properties = new DataPermissionProperties().resource("user", User.class,
-                    fields -> fields.setTenant("tenantBy").setOwner("userId").setDepartment("deptId"));
-            final DataPermissionTemplate permissions = r -> p -> () -> Either.right(
-                    new DataPermissionQuery("master", "901", true, false, Set.of()));
-            final var template = new DataPermissionJpaTemplate(session, permissions, properties);
+        final List<String> statements = new ArrayList<>();
+        final StatementInspector inspector = sql -> {
+            statements.add(sql);
+            return sql;
+        };
+        try (final var session = factory.withOptions().tenantIdentifier("master").statementInspector(inspector).openSession()) {
             TenantContextHolder.setTenantId("master");
             final var repository = new JpaRepositoryFactory(session).getRepository(UserRepository.class);
-            final var service = new UserQueryServiceImpl(template, repository, Mappers.getMapper(UserQueryMapper.class),
-                    session, new UserQueryRoleResolver(session));
-            final var page = service.page(new UserPageQuery().setPageSize(1)).get();
+            final var mapper = Mappers.getMapper(UserQueryMapper.class);
+            final var queries = new JpaUserQueryRepository(repository, mapper,
+                    session, new UserQueryRoleResolver(session, mapper));
+            final var service = new UserQueryServiceImpl(queries);
+            final var query = new UserPageQuery();
+            query.setPageSize(2);
+            final var page = service.page(query).get();
             assertThat(page.getTotalElements()).isEqualTo(2);
-            assertThat(page.getContent()).hasSize(1);
-            assertThat(page.getContent().getFirst().getUserRoles().getFirst().getRole().getCode())
-                    .isEqualTo("native-role");
+            assertThat(page.getContent()).hasSize(2).allSatisfy(user ->
+                    assertThat(user.getUserRoles()).extracting(relation -> relation.getRole().getCode())
+                            .containsExactly("native-role"));
+            assertThat(statements.stream().filter(sql -> sql.contains("main_user_role")).toList())
+                    .singleElement().satisfies(sql -> assertThat(sql).contains(" in ("));
         } finally {
             TenantContextHolder.clear();
         }

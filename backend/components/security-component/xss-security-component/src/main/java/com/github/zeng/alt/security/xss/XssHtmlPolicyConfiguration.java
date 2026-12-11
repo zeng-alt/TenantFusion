@@ -2,6 +2,8 @@ package com.github.zeng.alt.security.xss;
 
 import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.PolicyFactory;
+import org.springframework.aot.hint.MemberCategory;
+import org.springframework.aot.hint.annotation.RegisterReflection;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +17,10 @@ import java.util.regex.Pattern;
  * @since 0.0.1-SNAPSHOT
  */
 @Configuration(proxyBeanMethods = false)
+@RegisterReflection(
+        classNames = {"org.owasp.shim.ForJava10AndLater", "org.owasp.shim.ForJava8"},
+        memberCategories = MemberCategory.INVOKE_DECLARED_CONSTRUCTORS
+)
 public class XssHtmlPolicyConfiguration {
     private static final Pattern HTTPS = Pattern.compile("https://[^\\s]+", Pattern.CASE_INSENSITIVE);
 

@@ -8,6 +8,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
@@ -16,6 +17,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */
+@NamedInterface("tenantstore")
 public final class TenantJdbcHelper {
     private TenantJdbcHelper() {
     }

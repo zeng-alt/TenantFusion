@@ -1,8 +1,10 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionEntity;
+import com.github.zeng.alt.admin.domain.model.DataPermissionPageQuery;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import io.vavr.control.Option;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -17,11 +19,15 @@ public interface DataPermissionRepository extends BaseRepository<DataPermissionE
     @Query("""
             select rule from DataPermissionEntity rule join fetch rule.permission operation
             where rule.tenantBy = :tenant and operation.tenantBy = :tenant
-              and (:service = '' or operation.serviceId = :service)
-              and (:permission = '' or operation.code = :permission)
-              and (:roleCode = '' or rule.roleCode = :roleCode)
+              and (coalesce(:#{#query.serviceId()}, '') = '' or operation.serviceId = :#{#query.serviceId()})
+              and (coalesce(:#{#query.permission()}, '') = '' or operation.code = :#{#query.permission()})
+              and (coalesce(:#{#query.roleCode()}, '') = '' or rule.roleCode = :#{#query.roleCode()})
+              and (:roleKeyword = '' or locate(:roleKeyword, lower(rule.roleCode)) > 0 or exists (
+                  select role.roleId from Role role where role.tenantBy = :tenant and role.code = rule.roleCode
+                    and locate(:roleKeyword, lower(role.name)) > 0
+              ))
             """)
-    Page<DataPermissionEntity> page(String tenant, String service, String permission, String roleCode, Pageable pageable);
+    Page<DataPermissionEntity> page(String tenant, DataPermissionPageQuery query, String roleKeyword, Pageable pageable);
 
     @Query("""
             select rule from DataPermissionEntity rule join fetch rule.permission operation
@@ -29,4 +35,12 @@ public interface DataPermissionRepository extends BaseRepository<DataPermissionE
               and operation.tenantBy = :tenant
             """)
     Option<DataPermissionEntity> findBusinessRule(Long id, String tenant);
+
+    /** 判断同一查询权限和角色是否已有其他规则，编辑时排除当前规则。 */
+    @Query("""
+            select count(rule) > 0 from DataPermissionEntity rule
+            where rule.tenantBy = :tenant and rule.permission.permissionId = :permissionId
+              and rule.roleCode = :roleCode and (:editingId is null or rule.dataPermissionId <> :editingId)
+            """)
+    boolean existsOtherRule(String tenant, Long permissionId, String roleCode, @Nullable Long editingId);
 }

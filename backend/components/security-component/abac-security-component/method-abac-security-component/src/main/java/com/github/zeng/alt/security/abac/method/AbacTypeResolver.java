@@ -6,6 +6,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.core.ResolvableType;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +23,14 @@ final class AbacTypeResolver {
         return field(path, type, source, new HashSet<>());
     }
 
+    List<AbacFieldDto> resourceFields(Class<? extends Record> type) {
+        return Arrays.stream(type.getRecordComponents())
+                .filter(component -> !AbacValueResolver.isHidden(component.getName()))
+                .map(component -> field("resource." + component.getName(),
+                        ResolvableType.forType(component.getGenericType()), "服务端快照", new HashSet<>(Set.of(type))))
+                .toList();
+    }
+
     private AbacFieldDto field(String path, ResolvableType type, String source, Set<Class<?>> parents) {
         final Class<?> resolved = type.resolve(Object.class);
         if (resolved == Either.class) { return field(path, type.getGeneric(1), source, parents); }
@@ -33,7 +42,7 @@ final class AbacTypeResolver {
             fields.add(field(path + "[0]", type.getComponentType(), source, parents));
         } else if (!resolved.getPackageName().startsWith("java.") && parents.add(resolved)) {
             for (var property : BeanUtils.getPropertyDescriptors(resolved)) {
-                if (property.getReadMethod() != null && !hidden(property.getName())) {
+                if (property.getReadMethod() != null && !AbacValueResolver.isHidden(property.getName())) {
                     fields.add(field(path + "." + property.getName(),
                             ResolvableType.forMethodReturnType(property.getReadMethod(), resolved), source,
                             new HashSet<>(parents)));
@@ -41,7 +50,8 @@ final class AbacTypeResolver {
             }
             if (resolved.isRecord()) {
                 for (var component : resolved.getRecordComponents()) {
-                    if (!hidden(component.getName()) && fields.stream().noneMatch(f -> f.path().equals(path + "." + component.getName()))) {
+                    if (!AbacValueResolver.isHidden(component.getName())
+                            && fields.stream().noneMatch(f -> f.path().equals(path + "." + component.getName()))) {
                         fields.add(field(path + "." + component.getName(),
                                 ResolvableType.forType(component.getGenericType()), source, new HashSet<>(parents)));
                     }
@@ -51,7 +61,4 @@ final class AbacTypeResolver {
         return new AbacFieldDto(path, type.toString(), !resolved.isPrimitive(), source, fields);
     }
 
-    private boolean hidden(String name) {
-        return Set.of("class", "password", "credentials", "secret", "token", "accessToken", "refreshToken").contains(name);
-    }
 }

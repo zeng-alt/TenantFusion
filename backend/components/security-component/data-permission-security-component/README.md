@@ -176,11 +176,64 @@ H2、PostgreSQL 均新增 `V0022-2026-11-12-data-permission.sql`：创建 `main_
 
 ## 扩展和验证
 
-API 模块提供注解、范围模型和宿主 SPI；Core 解析主体与合并范围；JPA 模块注册 Hibernate 映射、管理方法作用域并执行过滤。下列配置及链式写法为保留的兼容入口。宿主通过 `DataPermissionCustomizer` 有序贡献配置，也可以使用 `security.data-permission.resources` 声明实体、tenant、owner 和 department 字段。配置错误在启动时被拒绝。
+API 模块以 `com.github.zeng.alt.security.data` 为根。查询入口 `DataPermissionTemplate` 位于根包，`annotation` 放实体和方法注解，`column` 定义字段语义，`scope` 定义范围策略，`model` 放规则、主体和查询快照，`spi` 放宿主加载接口，`remote` 和 `remote.dto` 放内部服务契约。
+
+业务可以定义列编码，并注册实现 `DataPermissionScope` 的 Spring Bean。以仓库范围为例，在受保护实体声明字段：
 
 ```java
-return properties -> properties.resource("user", User.class,
-        fields -> fields.setTenant("tenantBy").setOwner("userId").setDepartment("deptId"));
+@DataColumn(WarehouseColumn.CODE)
+private Long warehouseId;
+```
+
+```java
+enum WarehouseColumn implements DataColumnType {
+    WAREHOUSE;
+
+    static final String CODE = "WAREHOUSE";
+
+    @Override
+    public String code() {
+        return CODE;
+    }
+}
+```
+
+策略利用可信主体查询业务授权，返回该列允许值。下面的 `warehouseAccess` 是业务提供的查询服务：
+
+```java
+@Bean
+DataPermissionScope warehouseScope(WarehouseAccessService warehouseAccess) {
+    return new DataPermissionScope() {
+        @Override
+        public String code() {
+            return "WAREHOUSE_ACCESS";
+        }
+
+        @Override
+        public Either<String, DataPermissionGrant> resolve(
+                DataPermissionSubject subject,
+                DataPermissionRule rule,
+                DataPermissionDepartmentResolver departments
+        ) {
+            return warehouseAccess.listIds(subject.tenant(), subject.userId())
+                    .map(ids -> ids.stream().map(String::valueOf).collect(Collectors.toUnmodifiableSet()))
+                    .map(ids -> DataPermissionGrant.matching(WarehouseColumn.WAREHOUSE, ids));
+        }
+    };
+}
+```
+
+- 范围编码使用大写字母开头，最多 64 个大写字母、数字或下划线。范围解析端拒绝重复注册编码，新增和编辑规则时校验是否已注册。原有五种编码继续可用。
+- 自定义列支持单表中的 `String` 或 `Long` 字段，使用参数化 `IN` 匹配。多个范围或列条件取并集，最终仍与租户和业务查询条件取交集。工作流实例使用独立的查询执行器，已有映射支持本人和部门范围。
+- 本地模式在业务应用注册策略；远程模式将业务提供的策略配置加入 Admin 的范围解析器所在应用，查询服务声明实际字段映射。跨服务传输解析后的允许值。
+- 要在界面选择新范围，在 `data_permission_scope` 字典加上策略编码及显示名称。需要额外提交部门 ID 的自定义策略可通过接口维护，界面的指定部门控件对应内置 `DEPT_SET`。
+
+Core 解析主体与合并范围，JPA 模块注册 Hibernate 映射、管理方法作用域并执行过滤。链式查询入口通过 `DataPermissionCustomizer` 或 `security.data-permission.resources` 声明实体字段。使用自定义列时，在 `columns` 中配置编码到实体属性的映射。
+
+```java
+return properties -> properties.resource("stock", Stock.class,
+        fields -> fields.setTenant("tenantBy").setOwner("ownerId").setDepartment("deptId")
+                .setColumns(Map.of(WarehouseColumn.CODE, "warehouseId")));
 ```
 
 单次构建器使用一种查询后端，终结操作重新授权；分页内容与 count 共用一次授权范围快照：

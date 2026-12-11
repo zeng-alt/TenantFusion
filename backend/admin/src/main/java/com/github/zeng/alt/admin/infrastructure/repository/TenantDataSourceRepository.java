@@ -2,7 +2,7 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionQuery;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDataSourceDto;
-import com.github.zeng.alt.admin.query.api.dto.TenantDataSourceCmd;
+import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
 import io.vavr.control.Option;
 import java.util.List;
 import java.util.UUID;

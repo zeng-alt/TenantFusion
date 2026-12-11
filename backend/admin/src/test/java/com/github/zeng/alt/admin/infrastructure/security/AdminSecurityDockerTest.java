@@ -2,6 +2,9 @@ package com.github.zeng.alt.admin.infrastructure.security;
 
 import tools.jackson.databind.ObjectMapper;
 import com.github.zeng.alt.admin.AdminApplication;
+import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
+import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
+import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
 import com.github.zeng.alt.security.api.LoginHelper;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.cookie.CookieAuthenticationFilter;
@@ -10,9 +13,12 @@ import com.github.zeng.alt.security.cookie.CookieLoginHelper;
 import com.github.zeng.alt.security.cookie.SessionManager;
 import com.github.zeng.alt.security.jwt.JwtStorage;
 import com.github.zeng.alt.security.jwt.JwtTokenProvider;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import com.github.zeng.alt.storage.StorageTemplate;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
+import com.github.zeng.alt.admin.query.service.UserSecurityService;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -22,8 +28,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -36,6 +47,8 @@ import org.springframework.web.servlet.view.xslt.XsltView;
 import org.springframework.web.servlet.view.xslt.XsltViewResolver;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.util.ClassUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.net.URI;
@@ -50,6 +63,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +80,7 @@ class AdminSecurityDockerTest {
     private static ServletWebServerApplicationContext context;
     private static final HttpClient CLIENT = HttpClient.newHttpClient();
     private static final String PASSWORD = "security-review-test-only";
+    private static final ConcurrentLinkedQueue<String> STATEMENTS = new ConcurrentLinkedQueue<>();
     private static JdbcTemplate jdbc;
     private static String address;
 
@@ -90,10 +105,11 @@ class AdminSecurityDockerTest {
                 Map.entry("security.jwt-auth.base64-secret", secret(192)),
                 Map.entry("security.jwt-auth.base64-secret-refresh", secret(384)),
                 Map.entry("security.captcha-auth.validation", "false"),
-                Map.entry("security.rbac.client.enabled", "false"),
+                Map.entry("security.rbac.client.enabled", "true"),
                 Map.entry("oss.s3.endpoint", Path.of(System.getProperty("java.io.tmpdir"),
                         "tenantfusion-security-review-oss").toUri().toString()));
-        context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(AdminApplication.class)
+        context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(AdminApplication.class,
+                SqlRecordingConfiguration.class)
                 .run(properties.entrySet().stream().map(e -> "--" + e.getKey() + "=" + e.getValue())
                         .toArray(String[]::new));
         address = "http://127.0.0.1:" + context.getWebServer().getPort();
@@ -107,7 +123,8 @@ class AdminSecurityDockerTest {
         jdbc.update("""
                 insert into main_user (user_id, username, password, nick_name, tenant_by, is_enabled, is_deleted)
                 values (900001, 'security-review', ?, 'original', 'master', true, false)
-                on conflict (user_id) do update set password = excluded.password, is_enabled = true, nick_name = 'original'
+                on conflict (user_id) do update set password = excluded.password, is_enabled = true,
+                    is_deleted = false, nick_name = 'original'
                 """, password);
         final var user = SecurityUser.withUsername("security-review").id("900001")
                 .tenant("master").password("unused").build();
@@ -115,7 +132,6 @@ class AdminSecurityDockerTest {
                 UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
         context.getBean(LoginHelper.class).logout("900001");
         jdbc.update("delete from main_user_role where user_role_id = 900011");
-        jdbc.update("delete from main_policy_rule where policy_rule_id = 900013");
         context.getBean(RbacResourceService.class).removeUserRole(List.of("900001"));
         context.getBean(RbacResourceService.class).removeRolePermission(List.of("security-review-role"));
     }
@@ -135,14 +151,10 @@ class AdminSecurityDockerTest {
 
     @Test
     void shouldLoginThroughHttpPersistRedisCredentialsAndRevokeBothTokens() throws Exception {
-        grantAuthAdminPermission();
         final var login = login();
         final String access = context.getBean(ObjectMapper.class).readTree(login.body()).path("data")
                 .path("accessToken").asText();
-        final String refresh = login.headers().allValues("set-cookie").stream()
-                .filter(cookie -> cookie.startsWith("refresh_token="))
-                .map(cookie -> cookie.substring("refresh_token=".length(), cookie.indexOf(';')))
-                .findFirst().orElseThrow();
+        final String refresh = refreshCookie(login);
         final var tokens = context.getBean(JwtTokenProvider.class);
         final var cache = context.getBean(JwtStorage.class);
         assertThat(cache.hasToken(tokens.getAccessCacheKey(access))).isTrue();
@@ -155,26 +167,89 @@ class AdminSecurityDockerTest {
     }
 
     @Test
-    void shouldRejectCustomAuthenticatedRouteWithoutPermission() throws Exception {
+    void shouldAllowAuthenticatedMetadataAndDenyProtectedRoutesWithoutPermission() throws Exception {
         final String access = context.getBean(ObjectMapper.class).readTree(login().body()).path("data")
                 .path("accessToken").asText();
-        assertThat(send("GET", "/v1/auth/admin", access, "").statusCode()).isEqualTo(403);
+        assertThat(send("GET", "/v1/auth/admin", access, "").statusCode()).isEqualTo(200);
+        assertThat(send("PATCH", "/v1/user/900001", access, "{}").statusCode()).isEqualTo(403);
     }
 
     @Test
-    void shouldApplyAbacPolicyToCustomAuthenticatedRoute() throws Exception {
-        grantAuthAdminPermission();
+    void shouldPermitOnlyAuthenticatedRequestsToUnregisteredRoutes() throws Exception {
+        final String path = "/v1/log/oper/list";
         final String access = context.getBean(ObjectMapper.class).readTree(login().body()).path("data")
                 .path("accessToken").asText();
-        assertThat(send("GET", "/v1/auth/admin", access, "").statusCode()).isEqualTo(200);
+        assertThat(send("GET", path, "", "").statusCode()).isEqualTo(401);
+        final var response = send("GET", path, access, "");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+
         jdbc.update("""
-                insert into main_policy_rule
-                    (policy_rule_id, permission_id, condition, is_pre_auth, tenant_by, is_deleted)
-                values (900013, 10054, 'false', true, 'master', false)
+                insert into main_permission
+                    (permission_id, resource_type, code, path, method, tenant_by, is_enabled, is_deleted)
+                values (900005, 'HTTP', 'review:disabled-route', ?, 'GET', 'master', false, false)
+                """, path);
+        try {
+            assertThat(send("GET", path, access, "").statusCode()).isEqualTo(403);
+        } finally {
+            jdbc.update("delete from main_permission where permission_id = ?", 900005L);
+        }
+    }
+
+    @Test
+    void shouldApplySavedAbacPolicyToTheUserUpdateMethod() throws Exception {
+        grantPolicyManagementAndUserUpdate();
+        final ObjectMapper json = context.getBean(ObjectMapper.class);
+        final String access = json.readTree(login().body()).path("data").path("accessToken").asText();
+        final var saved = send("POST", "/v1/abac/policies?serviceId=admin-application", access, """
+                {"permission":"user:update","condition":"#dto.username == 'security-review'","preAuth":true}
                 """);
-        assertThat(send("GET", "/v1/auth/admin", access, "").statusCode()).isEqualTo(403);
-        jdbc.update("delete from main_policy_rule where policy_rule_id = 900013");
-        assertThat(send("GET", "/v1/auth/admin", access, "").statusCode()).isEqualTo(200);
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        final String policyId = json.readTree(saved.body()).path("data").path("id").asText();
+        try {
+            assertThat(send("PATCH", "/v1/user/900001", access, """
+                    {"username":"blocked-change"}
+                    """).statusCode()).isEqualTo(403);
+            final var allowed = send("PATCH", "/v1/user/900001", access, """
+                    {"username":"security-review"}
+                    """);
+            assertThat(allowed.statusCode()).as(allowed.body()).isEqualTo(200);
+            assertThat(json.readTree(allowed.body()).path("data").asLong()).isEqualTo(900001L);
+            assertThat(jdbc.queryForObject("select username from main_user where user_id = 900001", String.class))
+                    .isEqualTo("security-review");
+        } finally {
+            assertThat(send("DELETE", "/v1/abac/policies/" + policyId, access, "").statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void shouldReuseAbacAuthorizationAndDenyAfterDisablingTheDefinition() throws Exception {
+        grantPolicyManagementAndUserUpdate();
+        final var json = context.getBean(ObjectMapper.class);
+        final String access = json.readTree(login().body()).path("data").path("accessToken").asText();
+        final var definitions = context.getBean(BusinessPermissionRepository.class);
+        final Long permissionId = definitions.findEnabledAbacPermissionId("master", "admin-application", "user:update").get();
+        final String path = "/v1/user/900001";
+
+        STATEMENTS.clear();
+        assertThat(send("PATCH", path, access, "{}").statusCode()).isEqualTo(200);
+        assertThat(STATEMENTS).anySatisfy(sql -> assertThat(sql.replace(" ", ""))
+                .contains("main_permission", "resource_type='ABAC'"));
+
+        STATEMENTS.clear();
+        final var warm = send("PATCH", path, access, "{}");
+        assertThat(warm.statusCode()).as(warm.body()).isEqualTo(200);
+        assertThat(STATEMENTS).noneMatch(sql -> sql.contains("main_permission"));
+
+        try {
+            setAbacEnabled(permissionId, false);
+            final var denied = send("PATCH", path, access, "{\"nickName\":\"blocked-change\"}");
+            assertThat(denied.statusCode()).as(denied.body()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("select nick_name from main_user where user_id = 900001", String.class))
+                    .isEqualTo("original");
+        } finally {
+            setAbacEnabled(permissionId, true);
+        }
+        assertThat(send("PATCH", path, access, "{}").statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -219,15 +294,33 @@ class AdminSecurityDockerTest {
     }
 
     @Test
-    void shouldRejectDisabledDatabaseAccountWithoutProfileMutation() throws Exception {
+    void shouldRejectRevokedDisabledAccountWithoutProfileMutation() throws Exception {
         final String access = context.getBean(ObjectMapper.class).readTree(login().body()).path("data")
                 .path("accessToken").asText();
         jdbc.update("update main_user set is_enabled = false where user_id = 900001");
+        final var user = context.getBean(UserRepository.class).findById(900001L).get();
+        context.getBean(UserSecurityService.class).update(user);
         assertThat(send("PATCH", "/v1/user/profile/900001", access, """
                 {"nickName":"must-not-save"}
                 """).statusCode()).isEqualTo(401);
         assertThat(jdbc.queryForObject("select nick_name from main_user where user_id = 900001", String.class))
                 .isEqualTo("original");
+    }
+
+    @Test
+    void shouldRevokeBothTokensWhenDeletingAnAccount() throws Exception {
+        final var login = login();
+        final String access = context.getBean(ObjectMapper.class).readTree(login.body()).path("data")
+                .path("accessToken").asText();
+        final String refresh = refreshCookie(login);
+        final var tokens = context.getBean(JwtTokenProvider.class);
+        final var cache = context.getBean(JwtStorage.class);
+
+        context.getBean(UserRepository.class).deleteById(900001L);
+
+        assertThat(cache.hasToken(tokens.getAccessCacheKey(access))).isFalse();
+        assertThat(cache.hasToken(tokens.getRefreshCacheKey(refresh))).isFalse();
+        assertThat(send("GET", "/v1/auth/admin", access, "").statusCode()).isEqualTo(401);
     }
 
     @Test
@@ -287,7 +380,14 @@ class AdminSecurityDockerTest {
         return response;
     }
 
-    private void grantAuthAdminPermission() {
+    private String refreshCookie(HttpResponse<String> response) {
+        return response.headers().allValues("set-cookie").stream()
+                .filter(cookie -> cookie.startsWith("refresh_token="))
+                .map(cookie -> cookie.substring("refresh_token=".length(), cookie.indexOf(';')))
+                .findFirst().orElseThrow();
+    }
+
+    private void grantPolicyManagementAndUserUpdate() {
         jdbc.update("""
                 insert into main_role (role_id, code, tenant_by, is_enabled, is_deleted)
                 values (900010, 'security-review-role', 'master', true, false) on conflict do nothing
@@ -298,8 +398,47 @@ class AdminSecurityDockerTest {
                 """);
         jdbc.update("""
                 insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                values (900012, 900010, 10054, 'master', false) on conflict do nothing
+                select 901010 + row_number() over (order by permission_id), 900010, permission_id, 'master', false
+                from main_permission where tenant_by = 'master' and is_enabled = true and is_deleted = false and (
+                    (resource_type = 'HTTP' and code in ('abac:policies:create', 'abac:policies:delete')) or
+                    (resource_type = 'HTTP' and method = 'PATCH' and path = '/v1/user/{id}') or
+                    (resource_type = 'ABAC' and service_id = 'admin-application' and code = 'user:update')
+                )
+                on conflict (role_permission_id) do update set is_deleted = false
                 """);
+        context.getBean(AbacAuthorizationCache.class).invalidateRole("master", "security-review-role");
+    }
+
+    private void setAbacEnabled(Long permissionId, boolean enabled) {
+        final var factory = context.getBean(EntityManagerFactory.class);
+        final var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        transactions.executeWithoutResult(status -> {
+            final var entities = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+            entities.find(AbacPermissionResource.class, permissionId).setEnabled(enabled);
+        });
+    }
+
+    /**
+     * 记录测试实例实际执行的 Hibernate SQL。
+     *
+     * @author zeng-alt
+     * @since 0.0.1-SNAPSHOT
+     */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class SqlRecordingConfiguration {
+        @Bean
+        @Order(0)
+        HibernatePropertiesCustomizer recordSql() {
+            return properties -> {
+                final String key = "hibernate.session_factory.statement_inspector";
+                final var delegate = (StatementInspector) properties.get(key);
+                properties.put(key, (StatementInspector) sql -> {
+                    final String inspected = delegate == null ? null : delegate.inspect(sql);
+                    STATEMENTS.add(inspected == null ? sql : inspected);
+                    return inspected;
+                });
+            };
+        }
     }
 
     private HttpResponse<String> send(String method, String path, String token, String body) throws Exception {

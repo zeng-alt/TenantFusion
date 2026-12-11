@@ -1,41 +1,25 @@
-import { computed, reactive, toRefs } from 'vue'
+import { computed, reactive, toRefs, watch } from 'vue'
 import api from './api.js'
-import { completionOptions, sampleContext } from './model.js'
+import { sampleContext } from './model.js'
 
-export function useAbacWorkbench() {
+export function useAbacWorkbench(target) {
   const state = reactive({
-    permissions: [],
-    policies: [],
-    permission: '',
-    preAuth: true,
     id: null,
+    preAuth: true,
     condition: '',
     schema: null,
     method: '',
     context: '{}',
     result: null,
     loading: false,
-    error: '',
+    saving: false,
+    simulating: false,
+    loadError: '',
+    actionError: '',
   })
-  const permissionOptions = computed(() => state.permissions.map(item => ({ label: `${item.name} · ${item.code}`, value: item.code })))
-  const methodOptions = computed(() => state.schema?.methods.map(item => ({ label: item.method, value: item.method })) || [])
-  const postSupported = computed(() => state.schema?.methods.length,
-  )
-  const suggestions = computed(() => completionOptions(state.schema, state.preAuth, state.method))
-
-  async function execute(action) {
-    state.loading = true
-    state.error = ''
-    try {
-      await action()
-    }
-    catch (error) {
-      state.error = error.detail || error.message || '请求失败'
-    }
-    finally {
-      state.loading = false
-    }
-  }
+  const methodOptions = computed(() => state.schema?.methods.map(item => ({ label: item.method, value: item.method })) ?? [])
+  const busy = computed(() => state.loading || state.saving || state.simulating)
+  const canRun = computed(() => !!state.method && !!state.condition.trim() && !busy.value)
 
   function resetSample() {
     if (state.schema)
@@ -43,89 +27,126 @@ export function useAbacWorkbench() {
     state.result = null
   }
 
-  async function metadata() {
-    const { data } = await api.metadata({ permission: state.permission })
-    state.schema = data
-    state.method = data.methods[0]?.method || ''
-    resetSample()
-  }
-
-  async function selectPermission(permission) {
-    await execute(async () => {
-      state.permission = permission
-      const { data } = await api.policies(permission)
-      state.policies = data
-      const first = data[0]
-      state.id = first?.id || null
-      state.preAuth = first?.preAuth ?? true
-      state.condition = first?.condition || ''
-      await metadata()
-    })
-  }
-
-  async function init() {
-    await execute(async () => {
-      state.permissions = (await api.permissions()).data
-    })
-    if (state.permissions.length)
-      await selectPermission(state.permissions.find(item => item.code === 'user:update')?.code || state.permissions[0].code)
+  async function load() {
+    const scope = target.value
+    Object.assign(state, { loadError: '', actionError: '', schema: null, id: scope.id || null, result: null })
+    if (!scope.permission || !scope.serviceId || !scope.tenant || (scope.id && !/^\d+$/.test(scope.id))) {
+      state.loadError = '策略编辑地址缺少有效的租户、服务或权限信息'
+      state.loading = false
+      return
+    }
+    state.loading = true
+    const params = { serviceId: scope.serviceId, permission: scope.permission }
+    try {
+      const [{ data: schema }, policy] = await Promise.all([
+        api.metadata(params, scope.tenant),
+        scope.id ? api.policy({ ...params, id: scope.id }, scope.tenant) : null,
+      ])
+      if (scope !== target.value)
+        return
+      state.schema = schema
+      state.condition = policy?.data.condition ?? ''
+      state.preAuth = policy?.data.preAuth ?? true
+      state.method = schema.methods[0]?.method ?? ''
+      resetSample()
+    }
+    catch (error) {
+      if (scope === target.value)
+        state.loadError = error.detail || error.message || '策略工作区加载失败'
+    }
+    finally {
+      if (scope === target.value)
+        state.loading = false
+    }
   }
 
   function changePhase(preAuth) {
     state.preAuth = preAuth
-    state.result = null
     resetSample()
   }
 
-  async function edit(policy) {
-    state.id = policy.id
-    state.condition = policy.condition
-    state.preAuth = policy.preAuth
-    await execute(metadata)
+  function changeMethod(method) {
+    state.method = method
+    resetSample()
   }
 
-  function create() {
-    state.id = null
-    state.condition = ''
-    state.result = null
-  }
-
-  function command() {
-    return { permission: state.permission, preAuth: state.preAuth, condition: state.condition }
+  function command(scope) {
+    return { permission: scope.permission, preAuth: state.preAuth, condition: state.condition }
   }
 
   async function simulate() {
-    await execute(async () => {
-      const context = JSON.parse(state.context)
-      state.result = (await api.simulate({ ...command(), method: state.method, context })).data
-    })
+    if (!canRun.value)
+      return
+    state.actionError = ''
+    state.result = null
+    let context
+    try {
+      context = JSON.parse(state.context)
+      if (!context || typeof context !== 'object' || Array.isArray(context))
+        throw new Error('模拟上下文须为 JSON 对象')
+    }
+    catch {
+      state.result = { allowed: false, code: 'INVALID_CONTEXT', message: '请输入有效的 JSON 对象作为模拟上下文' }
+      return
+    }
+
+    const scope = target.value
+    state.simulating = true
+    try {
+      const { data } = await api.simulate({ ...command(scope), method: state.method, context }, { serviceId: scope.serviceId }, scope.tenant)
+      if (scope === target.value)
+        state.result = data
+    }
+    catch (error) {
+      if (scope === target.value)
+        state.actionError = error.detail || error.message || '后端试算失败'
+    }
+    finally {
+      state.simulating = false
+    }
   }
 
   async function save() {
-    await execute(async () => {
-      const { data } = state.id ? await api.update(state.id, command()) : await api.create(command())
-      state.id = data.id
-      state.policies = (await api.policies(state.permission)).data
-      $message.success('策略已保存，缓存刷新通知已提交')
-    })
+    if (!canRun.value)
+      return null
+    const scope = target.value
+    const params = { serviceId: scope.serviceId }
+    state.saving = true
+    state.actionError = ''
+    try {
+      const response = state.id
+        ? await api.update(state.id, command(scope), params, scope.tenant)
+        : await api.create(command(scope), params, scope.tenant)
+      if (scope !== target.value)
+        return null
+      state.id = response.data.id
+      window.$message.success('策略已保存，缓存刷新通知已提交')
+      return state.id
+    }
+    catch (error) {
+      if (scope === target.value)
+        state.actionError = error.detail || error.message || '策略保存失败'
+      return null
+    }
+    finally {
+      state.saving = false
+    }
   }
 
-  async function remove(policy) {
-    await execute(async () => {
-      await api.delete(policy.id)
-      state.policies = (await api.policies(state.permission)).data
-      if (state.id === policy.id)
-        create()
-      $message.success('策略已删除')
-    })
+  watch(target, load, { immediate: true })
+  watch(() => [state.condition, state.context], () => {
+    state.result = null
+  })
+  return {
+    ...toRefs(state),
+    methodOptions,
+    busy,
+    canRun,
+    load,
+    resetSample,
+    changeMethod,
+    changePhase,
+    simulate,
+    save,
   }
-
-  async function refresh() {
-    await execute(async () => {
-      await api.refresh(state.permission)
-      $message.success('当前实例缓存已刷新')
-    })
-  }
-
-  return { ...toRefs(state), permissionOptions, methodOptions, postSupported, suggestions, init, selectPermission, changePhase, edit, create, simulate, save, remove, refresh, resetSample }
 }

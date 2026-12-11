@@ -1,9 +1,9 @@
 package com.github.zeng.alt.security.data.client;
 
-import com.github.zeng.alt.security.data.DataPermission;
-import com.github.zeng.alt.security.data.DataPermissionDefinitionDto;
-import com.github.zeng.alt.security.data.DataPermissionDefinitionsCmd;
-import com.github.zeng.alt.security.data.DataResource;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionDto;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionsCmd;
+import com.github.zeng.alt.security.data.annotation.DataResource;
 import com.github.zeng.alt.security.data.core.DataPermissionProperties;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.aot.BeanFactoryInitializationAotProcessor;

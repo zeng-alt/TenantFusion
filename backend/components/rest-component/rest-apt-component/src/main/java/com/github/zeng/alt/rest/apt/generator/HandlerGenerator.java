@@ -1,5 +1,6 @@
 package com.github.zeng.alt.rest.apt.generator;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.rest.apt.meta.MethodMeta;
@@ -203,13 +204,16 @@ public final class HandlerGenerator {
                 .addStatement("int size = Integer.parseInt(request.param($S).orElse($S))", "pageSize", "10");
 
         boolean hasQueryFields = meta.isHasQueryFields();
+        if (hasQueryFields) {
+            builder.addStatement("var predicate = buildPredicate(request)");
+        }
+        builder.addStatement("var pageable = $T.of($T.pageIndex(page), size, buildSort(request))",
+                PageRequest.class, PageQuery.class);
 
         if (hasQueryFields) {
-            builder.addStatement("$T pageResult = repository.findAll(buildPredicate(request), $T.of(page - 1, size, buildSort(request)))",
-                    pageType, PageRequest.class);
+            builder.addStatement("$T pageResult = repository.findAll(predicate, pageable)", pageType);
         } else {
-            builder.addStatement("$T pageResult = repository.findAll($T.of(page - 1, size, buildSort(request)))",
-                    pageType, PageRequest.class);
+            builder.addStatement("$T pageResult = repository.findAll(pageable)", pageType);
         }
 
         if (listType != null) {

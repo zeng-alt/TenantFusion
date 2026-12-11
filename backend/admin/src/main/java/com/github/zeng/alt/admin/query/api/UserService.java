@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.query.api;
 
+import com.github.zeng.alt.admin.domain.model.UserInfoDto;
 import com.github.zeng.alt.admin.query.api.dto.*;
 import io.vavr.control.Either;
 import jakarta.validation.Valid;

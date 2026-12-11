@@ -12,18 +12,22 @@ import java.util.Map;
  * @since 0.0.1-SNAPSHOT
  */
 public final class AbacSchemaBuilder {
-    private final Map<String, Map<String, Class<?>>> roots = new LinkedHashMap<>();
+    private final Map<String, Map<String, AbacFieldDto>> roots = new LinkedHashMap<>();
 
     public AbacSchemaBuilder field(String root, String name, Class<?> type) {
-        roots.computeIfAbsent(root, ignored -> new LinkedHashMap<>()).putIfAbsent(name, type);
+        return field(root, new AbacFieldDto(root + "." + name, type.getSimpleName(), !type.isPrimitive(),
+                "服务端快照", List.of()));
+    }
+
+    AbacSchemaBuilder field(String root, AbacFieldDto field) {
+        roots.computeIfAbsent(root, ignored -> new LinkedHashMap<>()).putIfAbsent(field.path(), field);
         return this;
     }
 
     public List<AbacFieldDto> build() {
         final List<AbacFieldDto> fields = new ArrayList<>();
         roots.forEach((name, children) -> fields.add(new AbacFieldDto(name, "Object", false, "服务端快照",
-                children.entrySet().stream().map(entry -> new AbacFieldDto(name + "." + entry.getKey(),
-                        entry.getValue().getSimpleName(), !entry.getValue().isPrimitive(), "服务端快照", List.of())).toList())));
+                List.copyOf(children.values()))));
         return List.copyOf(fields);
     }
 }

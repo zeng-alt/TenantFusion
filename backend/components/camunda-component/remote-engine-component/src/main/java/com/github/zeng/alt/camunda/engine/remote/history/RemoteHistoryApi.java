@@ -1,5 +1,6 @@
 package com.github.zeng.alt.camunda.engine.remote.history;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricActivityInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceInfo;
@@ -70,7 +71,7 @@ public class RemoteHistoryApi implements HistoryApi {
         dto.setSorting(List.of(sorting));
 
         long total = historyApiClient.queryHistoricProcessInstancesCount(dto).getBody().getCount();
-        int firstResult = (query.getPageNo() - 1) * query.getPageSize();
+        int firstResult = (int) PageQuery.offset(query.getPageNo(), query.getPageSize());
         List<HistoricProcessInstanceDto> list = historyApiClient
                 .queryHistoricProcessInstances(firstResult, query.getPageSize(), dto).getBody();
         List<HistoricProcessInstanceInfo> vos = list.stream().map(this::toProcessInstanceInfo).toList();
@@ -103,7 +104,7 @@ public class RemoteHistoryApi implements HistoryApi {
         dto.setSorting(List.of(sorting));
 
         long total = historyApiClient.queryHistoricTaskInstancesCount(dto).getBody().getCount();
-        int firstResult = (pageNo - 1) * pageSize;
+        int firstResult = (int) PageQuery.offset(pageNo, pageSize);
         List<HistoricTaskInstanceDto> list = historyApiClient
                 .queryHistoricTaskInstances(firstResult, pageSize, dto).getBody();
         List<HistoricTaskInfo> vos = list.stream().map(this::toTaskInfo).toList();
@@ -129,7 +130,7 @@ public class RemoteHistoryApi implements HistoryApi {
         dto.setProcessInstanceId(processInstanceId);
         dto.setVariableName(variableName);
         long total = historyApiClient.queryHistoricVariableInstancesCount(dto).getBody().getCount();
-        int firstResult = (pageNo - 1) * pageSize;
+        int firstResult = (int) PageQuery.offset(pageNo, pageSize);
         List<HistoricVariableInstanceDto> list = historyApiClient
                 .queryHistoricVariableInstances(firstResult, pageSize, false, dto).getBody();
         List<HistoricVariableInfo> vos = list.stream().map(this::toVariableInfo).toList();

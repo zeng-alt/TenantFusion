@@ -1,8 +1,8 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
 import com.github.zeng.alt.admin.query.api.TenantDataSourceService;
-import com.github.zeng.alt.admin.query.api.dto.TenantDataSourceCmd;
-import com.github.zeng.alt.admin.query.api.dto.TenantDataSourceVO;
+import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
+import com.github.zeng.alt.admin.domain.model.TenantDataSourceVO;
 import com.github.zeng.alt.api.rest.RestResponse;
 import jakarta.validation.Valid;
 import java.util.List;

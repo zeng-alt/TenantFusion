@@ -1,7 +1,9 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.DataPermissionQuery;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
+import com.github.zeng.alt.security.data.jpa.fixture.PermissionJoinFixtures;
+import com.github.zeng.alt.security.data.jpa.fixture.PermissionJoinFixtures.JoinQueries;
 import com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures.ClassQueries;
 import com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures.Documents;
 import com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures.InterfaceQueries;
@@ -16,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -23,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static com.github.zeng.alt.security.data.jpa.DataPermissionJpaTestSupport.runner;
 import static com.github.zeng.alt.security.data.jpa.DataPermissionJpaTestSupport.scope;
 import static com.github.zeng.alt.security.data.jpa.DataPermissionJpaTestSupport.seed;
+import static com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures.WAREHOUSE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -33,6 +37,31 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @since 0.0.1-SNAPSHOT
  */
 class DataPermissionAnnotationTest {
+    @Test
+    void appliesCustomColumnsToPagesJoinsAndCachedLoads() {
+        final var current = new AtomicReference<>(new DataPermissionQuery(
+                "t1", "7", false, true, Set.of(), Map.of(WAREHOUSE, Set.of("60"))));
+        runner().withUserConfiguration(PermissionJoinFixtures.class).withBean(DataPermissionTemplate.class,
+                () -> resource -> permission -> () -> Either.right(current.get())).run(context -> {
+            final JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
+            seed(jdbc);
+            jdbc.update("update permission_document set warehouse_key = 60 where id in (3, 4)");
+            jdbc.update("insert into permission_folder(id) values (1)");
+            jdbc.update("update permission_document set folder_id = 1");
+            final Queries queries = context.getBean(Queries.class);
+            final var page = queries.page(PageRequest.of(0, 1, Sort.by("id")));
+            assertThat(page.getContent()).extracting(document -> document.id).containsExactly(1L);
+            assertThat(page.getTotalElements()).isEqualTo(2);
+            assertThat(queries.list()).extracting(document -> document.id).containsExactly(1L, 3L);
+            final var joined = context.getBean(JoinQueries.class).page(PageRequest.of(0, 1));
+            assertThat(joined.getTotalElements()).isEqualTo(2);
+            assertThat(queries.cachedDetail(3L).id).isEqualTo(3L);
+            assertThat(queries.detail(4L)).isEmpty();
+            current.set(new DataPermissionQuery("t1", "7", false, true, Set.of(), Map.of("UNMAPPED", Set.of("60"))));
+            assertThatThrownBy(queries::count).hasStackTraceContaining("unmapped column");
+        });
+    }
+
     @Test
     void filtersOrdinaryRepositoryListsAndJpqlAndQuerydsl() {
         runner().run(context -> {

@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.domain.base.BasePage;
@@ -92,7 +93,7 @@ public class TestController {
 				.filter(d -> query.getBirthday() == null || query.getBirthday().equals(d.getBirthday()))
 				.sorted(Comparator.comparing(TestData::getId).reversed())
 				.toList();
-		int start = (query.getPageNo() - 1) * query.getPageSize();
+		int start = (int) PageQuery.offset(query.getPageNo(), query.getPageSize());
 		start = Math.min(start, all.size());
 		int end = Math.min(start + query.getPageSize(), all.size());
 		return PageRestResponse.of(all.subList(start, end), all.size(), query.getPageSize(), query.getPageNo());

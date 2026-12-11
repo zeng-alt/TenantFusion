@@ -2,6 +2,7 @@ package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
 import com.github.zeng.alt.security.abac.AbacPolicy;
+import com.github.zeng.alt.security.abac.method.AbacMethodResolver;
 import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
@@ -35,6 +36,16 @@ public interface AbacPolicyMapper {
     )
     AbacPolicy toPolicy(PolicyRule rule);
 
+    /** 将当前服务已有策略中的历史参数引用转成位置变量。 */
+    default AbacPolicy toCanonicalPolicy(PolicyRule rule, AbacMethodResolver methods) {
+        final var policy = toPolicy(rule);
+        if (policy.condition() == null) {
+            return policy;
+        }
+        return new AbacPolicy(policy.id(), policy.tenant(), policy.permission(),
+                methods.canonicalCondition(policy.permission(), policy.condition()), policy.preAuth());
+    }
+
     /**
      * 主键由存储生成，租户由调用方按认证上下文设置。
      */
@@ -51,6 +62,7 @@ public interface AbacPolicyMapper {
             target = "permission",
             ignore = true
     )
+    @Mapping(target = "executionOrder", ignore = true)
     PolicyRule toEntity(AbacPolicyCreateCmd cmd);
 
     /**
@@ -69,5 +81,6 @@ public interface AbacPolicyMapper {
             target = "permission",
             ignore = true
     )
+    @Mapping(target = "executionOrder", ignore = true)
     void merge(AbacPolicy policy, @MappingTarget PolicyRule rule);
 }
