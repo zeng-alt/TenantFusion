@@ -1,10 +1,10 @@
 package com.github.zeng.alt.admin.query.service;
 
-import com.github.zeng.alt.admin.domain.model.AbacRoleGrant;
-import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
-import com.github.zeng.alt.admin.domain.port.AbacManagementAccess;
-import com.github.zeng.alt.admin.domain.port.AbacRoleGrantRepository;
-import com.github.zeng.alt.admin.domain.port.AbacWorkbenchRepository;
+import com.github.zeng.alt.admin.domain.model.entity.AbacRoleGrant;
+import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
+import com.github.zeng.alt.admin.domain.port.security.AbacManagementAccess;
+import com.github.zeng.alt.admin.domain.port.repository.AbacRoleGrantRepository;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchRepository;
 import com.github.zeng.alt.admin.query.api.dto.AbacPolicyPageQuery;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -41,8 +41,14 @@ class AbacWorkbenchQueryServiceTest {
 
     @Test
     void resolvesPolicyPageUsingTheSelectedServiceAndCode() {
-        final var query = new AbacPolicyPageQuery("workflow", "user:update", false, " #91 ", 2, 10, null, null);
-        when(access.requireTenant("abac:policies:read")).thenReturn("t001");
+        final var query = new AbacPolicyPageQuery();
+        query.setServiceId("workflow");
+        query.setPermission("user:update");
+        query.setPreAuth(false);
+        query.setKeyword(" #91 ");
+        query.setPageNo(2);
+        query.setPageSize(10);
+        when(access.requireTenant("abac:policies:page")).thenReturn("t001");
         when(access.requirePermissionId("workflow", "user:update")).thenReturn(54L);
         final var pageable = PageRequest.of(1, 10, Sort.by(Sort.Direction.DESC, "id"));
         when(repository.pagePolicies("t001", 54L, false, "91", pageable)).thenReturn(Page.empty());

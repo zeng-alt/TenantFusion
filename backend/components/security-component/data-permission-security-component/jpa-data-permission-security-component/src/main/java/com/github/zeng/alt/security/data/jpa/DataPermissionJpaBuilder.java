@@ -1,8 +1,7 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.model.DataPermissionQuery;
-import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.PathBuilder;
@@ -11,6 +10,7 @@ import com.querydsl.jpa.impl.JPAQueryFactory;
 import io.vavr.control.Either;
 import io.vavr.control.Option;
 import jakarta.persistence.EntityManager;
+import org.springframework.core.convert.support.DefaultConversionService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -30,36 +30,28 @@ import java.util.List;
  */
 public final class DataPermissionJpaBuilder<T> {
     private final EntityManager entityManager;
-    private final DataPermissionTemplate permissions;
-    private final DataPermissionMapping mapping;
+    private final DataPermissionJpaTemplate permissions;
+    private final DataPermissionEntityMapping mapping;
     private final PathBuilder<T> root;
-    private final DataPermissionPredicateFactory<T> predicates;
     private final SimpleJpaRepository<T, Object> repository;
     private final Querydsl querydsl;
     private Predicate business = Expressions.TRUE;
     private Specification<T> specification = (r, q, cb) -> cb.conjunction();
     private boolean criteriaMode;
     private boolean querydslMode;
-    private String permission;
 
     DataPermissionJpaBuilder(
             EntityManager entityManager,
             Class<T> entity,
-            DataPermissionTemplate permissions,
-            DataPermissionMapping mapping
+            DataPermissionJpaTemplate permissions,
+            DataPermissionEntityMapping mapping
     ) {
         this.entityManager = entityManager;
         this.permissions = permissions;
         this.mapping = mapping;
         root = new PathBuilder<>(entity, Introspector.decapitalize(entity.getSimpleName()));
-        predicates = new DataPermissionPredicateFactory<>(entityManager, mapping, root);
         repository = new SimpleJpaRepository<>(entity, entityManager);
         querydsl = new Querydsl(entityManager, root);
-    }
-
-    public DataPermissionJpaBuilder<T> permission(String permission) {
-        this.permission = permission;
-        return this;
     }
 
     public DataPermissionJpaBuilder<T> where(Predicate condition) {
@@ -81,53 +73,54 @@ public final class DataPermissionJpaBuilder<T> {
     }
 
     public Either<String, Page<T>> page(Pageable pageable) {
-        return scope().map(scope -> {
+        return permissions.execute(mapping, () -> {
             if (criteriaMode) {
-                return repository.findAll(specification.and(predicates.specification(scope)), pageable);
+                return repository.findAll(specification, pageable);
             }
-            final List<T> content = querydsl.applyPagination(pageable, select(scope)).fetch();
-            return new PageImpl<>(content, pageable, count(scope));
+            final List<T> content = querydsl.applyPagination(pageable, select()).fetch();
+            return new PageImpl<>(content, pageable, countRows());
         });
     }
 
     public Either<String, List<T>> list(Sort sort) {
-        return scope().map(scope -> criteriaMode
-                ? repository.findAll(specification.and(predicates.specification(scope)), sort)
-                : querydsl.applySorting(sort, select(scope)).fetch());
+        return permissions.execute(mapping, () -> criteriaMode
+                ? repository.findAll(specification, sort)
+                : querydsl.applySorting(sort, select()).fetch());
     }
 
     public Either<String, Option<T>> getDetail(Object id) {
-        return scope().map(scope -> criteriaMode
-                ? Option.ofOptional(repository.findOne(specification.and(predicates.specification(scope))
-                        .and(predicates.idSpecification(id))))
-                : Option.of(select(scope).where(predicates.idPredicate(id)).fetchFirst()));
+        return permissions.execute(mapping, () -> {
+            final var entity = entityManager.getMetamodel().entity(root.getType());
+            final var idType = entity.getIdType().getJavaType();
+            final String property = entity.getId(idType).getName();
+            final Object value = DefaultConversionService.getSharedInstance().convert(id, idType);
+            if (criteriaMode) {
+                final Specification<T> byId = (r, q, cb) -> cb.equal(r.get(property), value);
+                return Option.ofOptional(repository.findOne(specification.and(byId)));
+            }
+            final var byId = Expressions.booleanOperation(Ops.EQ, root.get(property, idType), Expressions.constant(value));
+            return Option.of(select().where(byId).fetchFirst());
+        });
     }
 
     public Either<String, Long> count() {
-        return scope().map(this::count);
+        return permissions.execute(mapping, this::countRows);
     }
 
     public Either<String, Boolean> exists() {
-        return scope().map(scope -> criteriaMode
-                ? repository.exists(specification.and(predicates.specification(scope)))
-                : select(scope).select(Expressions.ONE).fetchFirst() != null);
+        return permissions.execute(mapping, () -> criteriaMode
+                ? repository.exists(specification)
+                : select().select(Expressions.ONE).fetchFirst() != null);
     }
 
-    private Either<String, DataPermissionQuery> scope() {
-        if (permission == null || permission.isBlank()) {
-            return Either.left("查询权限不能为空");
-        }
-        return permissions.resource(mapping.resource()).permission(permission).get();
+    private JPAQuery<T> select() {
+        return new JPAQueryFactory(entityManager).selectFrom(root).where(business);
     }
 
-    private JPAQuery<T> select(DataPermissionQuery scope) {
-        return new JPAQueryFactory(entityManager).selectFrom(root).where(business, predicates.querydsl(scope));
-    }
-
-    private long count(DataPermissionQuery scope) {
+    private long countRows() {
         if (criteriaMode) {
-            return repository.count(specification.and(predicates.specification(scope)));
+            return repository.count(specification);
         }
-        return Option.of(select(scope).select(root.count()).fetchOne()).getOrElse(0L);
+        return Option.of(select().select(root.count()).fetchOne()).getOrElse(0L);
     }
 }

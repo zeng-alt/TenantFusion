@@ -2,6 +2,7 @@ package com.github.zeng.alt.domain.base;
 
 import com.github.zeng.alt.api.rest.PageQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.springframework.data.domain.PageRequest;
@@ -30,6 +31,12 @@ public class BasePage extends PageQuery {
 
     public BasePage() {
         setPageSize(20);
+    }
+
+    @Override
+    @Max(100)
+    public int getPageSize() {
+        return super.getPageSize();
     }
 
     public Pageable toPage() {

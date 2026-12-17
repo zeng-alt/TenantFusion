@@ -98,8 +98,12 @@ USER 恢复真实用户身份，继续执行宿主的 RBAC、ABAC 和数据权�
 | `GET /v1/tenants`、`GET /v1/tenants/{tenantId}` | SERVICE | 读取租户路由元数据 |
 | `GET /v1/tenants/connections/{key}` | SERVICE | 读取运行连接；普通用户不能读取连接口令 |
 | `GET /internal/abac/policies` | SERVICE | 按查询租户建立上下文，权威存储继续校验数据租户 |
+| `GET /internal/data-permissions/scope` | USER | 按用户票据解析数据范围，响应禁止缓存 |
+| `PUT /internal/data-permissions/definitions` | SERVICE | 登记调用方的数据权限资源 |
 | 配置 fetch 与 listener | SERVICE | 读取或监听应用配置 |
 | `/api/config/admin/**` | USER | 真实用户仍须为平台管理员 |
+
+单租户、租户连接、ABAC 策略和两个数据权限接口都使用 `RestResponse<T>`。客户端校验业务码后从 `data` 读取结果。租户列表 `GET /v1/tenants` 仍返回数组，单租户和连接缺失时仍返回 HTTP 404。升级这些内部接口时，Admin 和调用方需要同步更新。
 
 配置客户端目标名默认 `admin-application`，用 `config.client.service-id` 调整，contextId 为 `businessConfig`。
 租户客户端目标名也默认 `admin-application`，用 `alt.tenant.remote.service-id` 调整，contextId 为 `tenant-admin-api`。

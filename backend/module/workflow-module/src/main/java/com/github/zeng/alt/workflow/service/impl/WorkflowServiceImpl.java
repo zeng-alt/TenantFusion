@@ -54,9 +54,8 @@ public class WorkflowServiceImpl implements WorkflowService {
     @Transactional(readOnly = true)
     public PageRestResponse<WorkflowVO> page(WorkflowQuery query) {
         Predicate predicate = buildPredicate(query);
-        Page<WorkflowEntity> pageResult = workflowRepository.findAll(predicate, query.toPage());
-        List<WorkflowVO> vos = pageResult.getContent().stream().map(workflowMapper::toVO).toList();
-        return PageRestResponse.of(vos, pageResult.getTotalElements(), query.getPageSize(), query.getPageNo());
+        final Page<WorkflowEntity> page = workflowRepository.findAll(predicate, query.toPage());
+        return PageRestResponse.of(page.map(workflowMapper::toVO));
     }
 
     @Override

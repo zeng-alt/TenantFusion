@@ -38,9 +38,6 @@ springdoc:
       url: https://example.com
 
 security:
-  data-permission:
-    client:
-      base-url: ${DATA_PERMISSION_ADMIN_URL:http://127.0.0.1:8080}
   jwt-auth:
     # 仅供本地开发的默认密钥；生产必须通过 JWT_SECRET / JWT_SECRET_REFRESH 环境变量注入
     # admin 与 workflow 两个应用必须使用同一对密钥，否则 workflow 无法校验 admin 签发的 token
@@ -79,7 +76,6 @@ alt:
     # 元数据始终使用公共 SERVICE 身份，不转发用户 JWT。
     remote:
       enabled: true
-      base-url: http://127.0.0.1:8080
     # 远端源中断时跳过启动校验（admin 未启动也能跑完校验阶段）。
     # 注意：这只是 validator 层面的逃生舱——Hibernate 首个路由连接（引擎初始化）
     # 仍需解析元数据，冷启动时 admin 必须可达；运行期已解析租户走注册表永久缓存，
@@ -87,13 +83,3 @@ alt:
     # admin 侧保持默认严格（fail-on-unavailable=true），本地库中断必须 fail-fast。
     hybrid:
       fail-on-unavailable: false
-  camunda:
-    identity:
-      admin:
-        enabled: true
-        base-url: http://127.0.0.1:8080
-
-# 同一信任域的内部服务注入相同共享凭据，服务名自动使用 spring.application.name。
-feign:
-  service:
-    shared-credential: ${INTERNAL_SERVICE_CREDENTIAL:}

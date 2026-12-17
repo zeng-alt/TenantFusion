@@ -14,13 +14,27 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class DataPermissionRuntimeHintsTest {
     @Test
+    void registersTheConstructorsUsedByHibernatePersisterFactory() {
+        final RuntimeHints hints = new RuntimeHints();
+        new DataPermissionRuntimeHints().registerHints(hints, getClass().getClassLoader());
+        for (Class<?> type : new Class<?>[] {
+                DataPermissionPersisterResolver.ScopedEntityPersister.class,
+                DataPermissionPersisterResolver.ScopedOneToManyPersister.class,
+                DataPermissionPersisterResolver.ScopedManyToManyPersister.class
+        }) {
+            assertThat(type.getConstructors()).singleElement().satisfies(constructor ->
+                    assertThat(hints).matches(RuntimeHintsPredicates.reflection().onConstructorInvocation(constructor)));
+        }
+    }
+
+    @Test
     void registersHibernateServiceConstructorsAndDescriptors() throws Exception {
         final RuntimeHints hints = new RuntimeHints();
         new DataPermissionRuntimeHints().registerHints(hints, getClass().getClassLoader());
         for (Class<?> service : new Class<?>[] {DataPermissionMappingContributor.class,
                 DataPermissionLoadListener.class, DataPermissionServiceContributor.class}) {
-            assertThat(RuntimeHintsPredicates.reflection().onConstructor(service.getDeclaredConstructor())
-                    .test(hints)).isTrue();
+            assertThat(hints).matches(RuntimeHintsPredicates.reflection()
+                    .onConstructorInvocation(service.getDeclaredConstructor()));
         }
         assertThat(RuntimeHintsPredicates.resource().forResource(
                 "META-INF/services/org.hibernate.boot.spi.AdditionalMappingContributor").test(hints)).isTrue();

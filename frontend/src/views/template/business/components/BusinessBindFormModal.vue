@@ -1,11 +1,11 @@
 <template>
-  <MeModal ref="modalRef">
+  <MeModal ref="modalRef" width="min(520px, calc(100vw - 32px))">
     <n-form
       ref="modalFormRef"
-      label-placement="left"
-      require-mark-placement="left"
-      :label-width="100"
+      label-placement="top"
+      require-mark-placement="right"
       :model="modalForm"
+      :disabled="okLoading"
     >
       <n-form-item path="name" :rule="required" label="表单名称">
         <NInput v-model:value="modalForm.name" placeholder="请输入表单名称" />
@@ -13,10 +13,7 @@
       <n-form-item path="code" :rule="required" label="表单编码">
         <NInputGroup>
           <NInput v-model:value="modalForm.code" placeholder="如：leave-form" />
-          <NButton type="primary" ghost @click="generateCode">
-            <template #icon>
-              <i class="i-carbon:renew text-14" />
-            </template>
+          <NButton secondary @click="generateCode">
             生成
           </NButton>
         </NInputGroup>

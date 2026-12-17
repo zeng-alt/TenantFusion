@@ -6,6 +6,7 @@
  * Copyright © 2023 Ronnie Zhang(大脸怪) | https://isme.top
  **********************************/
 
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import Vue from '@vitejs/plugin-vue'
 import VueJsx from '@vitejs/plugin-vue-jsx'
@@ -26,6 +27,22 @@ function ProNaiveUiResolver() {
   }
 }
 
+// 1.0.9 只有根入口。安装支持分包的版本后，直接使用 npm 包声明的 exports。
+function camundaAliases() {
+  const pkg = '@zeng-alt/camunda7-ui'
+  const installed = path.resolve('node_modules', pkg, 'dist')
+  if (existsSync(path.join(installed, 'viewer.es.js')))
+    return {}
+
+  const local = path.resolve('../../camunda7-ui/dist')
+  const entries = ['modeler', 'viewer', 'form-preview']
+  const ready = entries.every(name => existsSync(path.join(local, `${name}.es.js`)) && existsSync(path.join(local, `${name}.css`)))
+  return Object.fromEntries(entries.flatMap(name => [
+    [`${pkg}/${name}`, ready ? path.join(local, `${name}.es.js`) : pkg],
+    [`${pkg}/${name}.css`, ready ? path.join(local, `${name}.css`) : `${pkg}/style.css`],
+  ]))
+}
+
 export default defineConfig(({ mode }) => {
   const viteEnv = loadEnv(mode, process.cwd())
   const { VITE_PUBLIC_PATH, VITE_PROXY_TARGET, VITE_PROXY_CAMUNDA_TARGET } = viteEnv
@@ -38,6 +55,7 @@ export default defineConfig(({ mode }) => {
       VueDevTools(),
       Unocss(),
       AutoImport({
+        exclude: [/[\\/](?:node_modules|\.git|dist)[\\/]/],
         imports: [
           'vue',
           'vue-router',
@@ -68,10 +86,18 @@ export default defineConfig(({ mode }) => {
       alias: {
         '@': path.resolve(process.cwd(), 'src'),
         '~': path.resolve(process.cwd()),
+        ...camundaAliases(),
       },
-      // 本地 linked 的 @zeng-alt/camunda7-ui 带有自己的依赖副本（vue/naive-ui 等），
-      // 通过 dedupe 强制其共享依赖解析到本项目单份实例，避免多份 Vue/Naive 实例导致的异常
-      // dedupe: ['vue', 'naive-ui', '@vueuse/core', '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-javascript', '@codemirror/language', '@codemirror/lint', '@codemirror/state', '@codemirror/theme-one-dark', '@codemirror/view'],
+      // 同级组件库与应用共享 Vue、Naive UI 和编辑器实例。
+      dedupe: [
+        'vue',
+        'naive-ui',
+        '@codemirror/autocomplete',
+        '@codemirror/commands',
+        '@codemirror/language',
+        '@codemirror/state',
+        '@codemirror/view',
+      ],
     },
     server: {
       host: '0.0.0.0',
@@ -111,6 +137,23 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 1024, // chunk 大小警告的限制（单位kb）
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (/\/node_modules\/(?:vue|vue-router|pinia|@vue\/[^/]+)\//.test(id))
+              return 'vue-runtime'
+            if (/\/node_modules\/(?:@codemirror|@lezer)\//.test(id))
+              return 'codemirror'
+
+            if (id.includes('/camunda7-ui/dist/chunks/')) {
+              // 查看器和设计器共用引擎与运行时，不能让 Rollup 将它们并入属性面板。
+              if (id.includes('~viewer-') || id.includes('/rolldown-runtime-'))
+                return 'bpmn-viewer'
+              return id.match(/\/(bpmn-\w+)~/)?.[1]
+            }
+          },
+        },
+      },
     },
   }
 })

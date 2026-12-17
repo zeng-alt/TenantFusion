@@ -31,40 +31,24 @@
           </NDescriptions>
         </AppCard>
 
-        <NCard title="版本列表" size="small" :bordered="true" class="mt-16">
-          <template #header-extra>
-            <NButton size="small" type="primary" text @click="load">
-              <template #icon>
-                <i class="i-material-symbols:refresh text-14" />
-              </template>
-            </NButton>
-          </template>
-          <NDataTable
-            :columns="versionColumns"
-            :data="versions"
-            :row-key="row => row.versionId"
-            :loading="loading"
-            :scroll-x="1000"
-            size="small"
-          />
-        </NCard>
+        <TemplateVersionList :columns="versionColumns" :versions="versions" @refresh="load" />
       </template>
 
       <NEmpty v-else-if="!loading" class="py-40" description="流程不存在或已被删除" />
     </NSpin>
 
-    <BpmnPreviewModal ref="previewModalRef" title="流程预览" :theme="isDark ? 'dark' : 'light'" />
+    <component :is="previewModal" v-if="previewModal" ref="previewModalRef" title="流程预览" :theme="isDark ? 'dark' : 'light'" />
   </CommonPage>
 </template>
 
 <script setup>
 import { useDark } from '@vueuse/core'
-import { BpmnPreviewModal } from '@zeng-alt/camunda7-ui'
-import { NButton, NCard, NDataTable, NDescriptions, NDescriptionsItem, NEmpty, NSpin, NTag } from 'naive-ui'
-import { h, onMounted, ref } from 'vue'
+import { NButton, NDescriptions, NDescriptionsItem, NEmpty, NSpin, NTag } from 'naive-ui'
+import { h, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AppCard, CommonPage } from '@/components'
 import { formatDateTime } from '@/utils'
+import TemplateVersionList from '../components/TemplateVersionList.vue'
 import api from './api'
 
 defineOptions({ name: 'ProcessTemplateDetail' })
@@ -76,6 +60,7 @@ const isDark = useDark()
 const loading = ref(true)
 const workflow = ref(null)
 const versions = ref([])
+const previewModal = shallowRef(null)
 const previewModalRef = ref(null)
 
 const VERSION_STATUS_MAP = {
@@ -124,18 +109,23 @@ async function handlePublish(row) {
 async function handleOffline(row) {
   try {
     await api.offline(row.versionId)
-    $message.success('挂成成功')
+    $message.success('挂起成功')
     load()
   }
   catch (error) {
     console.error(error)
-    $message.error(error?.message || '挂成失败')
+    $message.error(error?.message || '挂起失败')
   }
 }
 
 async function handlePreview(row) {
   try {
-    const { data } = await api.versionDetail(row.versionId)
+    const [{ data }, { BpmnPreviewModal }] = await Promise.all([
+      api.versionDetail(row.versionId),
+      import('@/components/workflow/camunda/viewer'),
+    ])
+    previewModal.value = BpmnPreviewModal
+    await nextTick()
     previewModalRef.value?.open(data?.bpmnXml || '')
   }
   catch (error) {

@@ -5,6 +5,7 @@ import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.jdk.NumberSerializer;
 
 /**
  * 输出业务注解转换后的标量值。
@@ -27,7 +28,7 @@ final class ConvertedValueSerializer extends ValueSerializer<Object> {
             return;
         }
         if (converted instanceof Number number) {
-            generator.writeNumber(number.toString());
+            NumberSerializer.instance.serialize(number, generator, context);
             return;
         }
         context.writeValue(generator, converted);

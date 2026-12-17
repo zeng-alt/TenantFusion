@@ -18,7 +18,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 角色在特定查询权限下的数据范围配置。
+ * 角色在特定资源下的数据范围配置。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT

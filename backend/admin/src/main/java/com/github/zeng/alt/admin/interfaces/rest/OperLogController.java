@@ -69,8 +69,7 @@ public class OperLogController {
         Page<LogEntity> page = predicate == null
                 ? logRepository.findAll(pageable)
                 : logRepository.findAll(predicate, pageable);
-        return PageRestResponse.of(page.getContent(), page.getTotalElements(),
-                pagination.getPageSize(), pagination.getPageNo());
+        return PageRestResponse.of(page);
     }
 
     @Operation(summary = "获取操作日志详情")

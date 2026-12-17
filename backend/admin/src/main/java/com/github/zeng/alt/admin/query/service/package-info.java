@@ -1,6 +1,7 @@
 @ApplicationModule(
         allowedDependencies = {
-                "domain :: command", "domain :: model", "domain :: port", "infrastructure :: entity",
+                "domain :: command", "domain :: handler", "domain :: entity", "domain :: repository",
+                "domain :: query", "domain :: security", "infrastructure :: entity",
                 "infrastructure :: repository", "infrastructure :: security", "infrastructure :: tenantstore",
                 "query :: api", "query :: dto"
         }

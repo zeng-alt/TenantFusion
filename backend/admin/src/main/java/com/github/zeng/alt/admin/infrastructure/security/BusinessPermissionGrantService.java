@@ -1,13 +1,17 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.model.value.DataPermissionRuleTarget;
+import com.github.zeng.alt.admin.domain.port.security.DataPermissionRuleGrantService;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.BusinessPermission;
+import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Role;
 import com.github.zeng.alt.admin.infrastructure.entity.RolePermission;
 import com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.RoleRepository;
 import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
 import io.vavr.control.Option;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
 import org.springframework.modulith.NamedInterface;
@@ -24,13 +28,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @NamedInterface("security")
 @RequiredArgsConstructor
-public class BusinessPermissionGrantService {
+public class BusinessPermissionGrantService implements DataPermissionRuleGrantService {
     private final RolePermissionRepository grants;
     private final RoleRepository roles;
     private final AbacAuthorizationCache abacCache;
+    private final EntityManager entities;
 
-    public Option<Role> findEnabledRole(String tenant, String roleCode) {
-        return roles.findByTenantByAndCodeAndEnabledTrue(tenant, roleCode);
+    @Override
+    public Option<Long> findEnabledRoleId(String tenant, String roleCode) {
+        return roles.findByTenantByAndCodeAndEnabledTrue(tenant, roleCode).map(Role::getRoleId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void grant(String tenant, DataPermissionRuleTarget target, Long roleId) {
+        grant(tenant, entities.getReference(Role.class, roleId),
+                entities.getReference(DataPermissionResource.class, target.permissionId()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

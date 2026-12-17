@@ -3,6 +3,8 @@ package com.github.zeng.alt.workflow.controller;
 import tools.jackson.databind.JsonNode;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.workflow.model.FormTemplateCreateCmd;
 import com.github.zeng.alt.workflow.model.FormTemplatePublishedVO;
 import com.github.zeng.alt.workflow.model.FormTemplateQuery;
@@ -18,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -46,7 +49,7 @@ public class FormTemplateController {
 
     @Operation(summary = "分页查询表单模板")
     @GetMapping
-    public PageRestResponse<FormTemplateVO> page(FormTemplateQuery query) {
+    public PageRestResponse<FormTemplateVO> page(@ModelAttribute FormTemplateQuery query) {
         return formTemplateService.page(query);
     }
 
@@ -76,18 +79,21 @@ public class FormTemplateController {
 
     @Operation(summary = "创建表单模板")
     @PostMapping
+    @Log(title = "新增表单模板", businessType = BusinessType.INSERT)
     public RestResponse<FormTemplateVO> create(@Valid @RequestBody FormTemplateCreateCmd cmd) {
         return RestResponse.success(formTemplateService.create(cmd));
     }
 
     @Operation(summary = "更新表单模板主数据")
     @PutMapping("/{id}")
+    @Log(title = "修改表单模板", businessType = BusinessType.UPDATE)
     public RestResponse<FormTemplateVO> update(@PathVariable Long id, @Valid @RequestBody FormTemplateUpdateCmd cmd) {
         return RestResponse.success(formTemplateService.update(id, cmd));
     }
 
     @Operation(summary = "删除表单模板")
     @DeleteMapping("/{id}")
+    @Log(title = "删除表单模板", businessType = BusinessType.DELETE)
     public RestResponse<Void> delete(@PathVariable Long id) {
         formTemplateService.delete(id);
         return RestResponse.success();
@@ -113,24 +119,28 @@ public class FormTemplateController {
 
     @Operation(summary = "保存表单模板草稿")
     @PostMapping("/{id}/draft")
+    @Log(title = "保存表单模板草稿", businessType = BusinessType.UPDATE, excludeParamNames = "definition")
     public RestResponse<FormTemplateVersionVO> saveDraft(@PathVariable Long id, @Valid @RequestBody FormTemplateSaveDraftCmd cmd) {
         return RestResponse.success(formTemplateService.saveDraft(id, cmd));
     }
 
     @Operation(summary = "保存并发布表单模板草稿")
     @PostMapping("/{id}/publish-draft")
+    @Log(title = "保存并发布表单模板", businessType = BusinessType.UPDATE, excludeParamNames = "definition")
     public RestResponse<FormTemplateVersionVO> publishDraft(@PathVariable Long id, @Valid @RequestBody FormTemplateSaveDraftCmd cmd) {
         return RestResponse.success(formTemplateService.saveAndPublish(id, cmd));
     }
 
     @Operation(summary = "上线表单模板版本（草稿或已下线 → 已发布，成为当前生效版本）")
     @PostMapping("/versions/{versionId}/publish")
+    @Log(title = "发布表单模板版本", businessType = BusinessType.UPDATE, excludeParamNames = "definition")
     public RestResponse<FormTemplateVersionVO> publish(@PathVariable Long versionId) {
         return RestResponse.success(formTemplateService.publish(versionId));
     }
 
     @Operation(summary = "下线表单模板版本（已发布 → 已下线）")
     @PostMapping("/versions/{versionId}/offline")
+    @Log(title = "下线表单模板版本", businessType = BusinessType.UPDATE, excludeParamNames = "definition")
     public RestResponse<FormTemplateVersionVO> offline(@PathVariable Long versionId) {
         return RestResponse.success(formTemplateService.offline(versionId));
     }

@@ -23,6 +23,8 @@ import java.util.List;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import org.operaton.bpm.engine.ProcessEngine;
+import org.operaton.bpm.spring.boot.starter.configuration.impl.DefaultMetricsConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.operaton.bpm.engine.variable.Variables;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -63,6 +65,13 @@ class OperatonEngineTest {
         this.engine = engine;
         this.jdbc = jdbc;
         this.context = context;
+    }
+
+    @Test
+    void aotCanDiscoverTheMetricsInitializationCallback() {
+        final var factory = ((ConfigurableApplicationContext) context).getBeanFactory();
+        final var definition = factory.getMergedBeanDefinition("operatonMetricsConfiguration");
+        assertThat(definition.getResolvableType().resolve()).isEqualTo(DefaultMetricsConfiguration.class);
     }
 
     @Test

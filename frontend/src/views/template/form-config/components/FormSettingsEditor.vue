@@ -4,11 +4,7 @@
     <div
       class="h-48 flex shrink-0 items-center gap-10 border-b border-light_border px-12 transition-colors dark:border-dark_border"
     >
-      <span
-        class="h-30 w-30 flex shrink-0 items-center justify-center rounded-8 auto-bg-highlight"
-      >
-        <i class="i-material-symbols:tune text-16 text-primary" />
-      </span>
+      <i class="i-fe:settings shrink-0 text-16 text-primary" aria-hidden="true" />
       <span class="text-13 font-600">表单设置</span>
     </div>
 
@@ -20,7 +16,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">基本信息</span>
@@ -50,7 +46,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">标签布局</span>
@@ -107,7 +103,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">表单尺寸</span>

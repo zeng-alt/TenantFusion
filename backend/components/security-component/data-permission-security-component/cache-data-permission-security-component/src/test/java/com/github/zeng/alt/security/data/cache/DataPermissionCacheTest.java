@@ -31,16 +31,17 @@ class DataPermissionCacheTest {
         runner.run(context -> {
             final var cache = context.getBean(DataPermissionCache.class);
             final var definition = new DataPermissionCache.Definition(17L, "user");
-            final var admin = cache.permission("master", "admin", "user:list");
+            final var admin = cache.resource("master", "admin", "user");
             assertThat(admin.definition(() -> Option.of(definition)).get()).isEqualTo(definition);
             assertThat(admin.definition(Option::none).get()).isEqualTo(definition);
-            assertThat(cache.permission("master", "workflow", "user:list").definition(Option::none)).isEmpty();
+            assertThat(cache.resource("master", "workflow", "user").definition(Option::none)).isEmpty();
+            assertThat(cache.resource("master", "admin", "order").definition(Option::none)).isEmpty();
             assertThat(admin.rules(ROLES, roles -> Map.of())).isEmpty();
             assertThat(admin.rules(ROLES, roles -> Map.of("USER", SELF))).isEmpty();
             assertThat(admin.rules(Set.of("EDITOR"), roles -> Map.of("EDITOR", SELF))).isEqualTo(SELF);
-            assertThat(cache.permission("master", "workflow", "user:list")
+            assertThat(cache.resource("master", "workflow", "user")
                     .rules(ROLES, roles -> Map.of("USER", SELF))).isEqualTo(SELF);
-            assertThat(cache.permission("tenant", "admin", "user:list")
+            assertThat(cache.resource("tenant", "admin", "user")
                     .rules(ROLES, roles -> Map.of("USER", SELF))).isEqualTo(SELF);
         });
     }
@@ -50,13 +51,13 @@ class DataPermissionCacheTest {
         runner.run(context -> {
             final var cache = context.getBean(DataPermissionCache.class);
             final var loads = new AtomicInteger();
-            final var first = cache.permission("master", "admin", "user:list");
+            final var first = cache.resource("master", "admin", "user");
             assertThat(first.rules(ROLES, roles -> {
-                cache.invalidateRule("master", "admin", "user:list", "USER");
+                cache.invalidateRule("master", "admin", "user", "USER");
                 return Map.of("USER", SELF);
             })).isEqualTo(SELF);
 
-            final var current = cache.permission("master", "admin", "user:list");
+            final var current = cache.resource("master", "admin", "user");
             assertThat(current.rules(ROLES, roles -> {
                 loads.incrementAndGet();
                 return Map.of();

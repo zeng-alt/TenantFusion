@@ -7,6 +7,7 @@ version = "0.0.1-SNAPSHOT"
 
 
 dependencies {
+    implementation(project(":backend:components:log-component:api-log-component"))
     api(project(":backend:components:oss-component:api-oss-component"))
     // AWS SDK for Java 2.x - S3
     api(platform(rootProject.libs.aws.bom))

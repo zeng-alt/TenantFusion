@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.port.security.AbacUserDto;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import io.vavr.control.Option;
 import org.mapstruct.Mapper;

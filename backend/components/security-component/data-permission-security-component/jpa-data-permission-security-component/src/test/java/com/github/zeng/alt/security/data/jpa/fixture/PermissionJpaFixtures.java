@@ -137,25 +137,25 @@ public class PermissionJpaFixtures {
             this.entityManager = entityManager;
         }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public List<Document> list() { return documents.findByEnabledTrueOrderByIdAsc(); }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public Page<Document> page(Pageable pageable) { return documents.findByEnabledTrue(pageable); }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public long count() { return documents.countByEnabledTrue(); }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public List<Document> jpql() { return documents.jpql(); }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public Page<Document> specification(Pageable pageable) {
             return documents.findAll((root, query, cb) -> cb.or(
                     cb.equal(root.get("title"), "own"), cb.equal(root.get("title"), "foreign")), pageable);
         }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public List<Document> querydsl() {
             final var document = new PathBuilder<>(Document.class, "d");
             return new JPAQueryFactory(entityManager).selectFrom(document)
@@ -163,35 +163,35 @@ public class PermissionJpaFixtures {
                     .fetch();
         }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public long nativeCount() {
             return ((Number) entityManager.createNativeQuery("select count(*) from permission_document", Long.class)
                     .getSingleResult()).longValue();
         }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public int associationCount() {
             return entityManager.find(Folder.class, 1L).documents.size();
         }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public int bulkDelete() {
             return entityManager.createQuery("delete from ScopedDocument").executeUpdate();
         }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public java.util.Optional<Document> detail(Long id) { return documents.findById(id); }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public Document cachedDetail(Long id) {
             documents.findById(id).orElseThrow();
             return documents.findById(id).orElseThrow();
         }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public boolean exists(Long id) { return documents.existsById(id); }
 
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         public void fail() {
             documents.findAll();
             throw new IllegalArgumentException("business failure");
@@ -204,7 +204,7 @@ public class PermissionJpaFixtures {
      * @since 0.0.1-SNAPSHOT
      */
     public interface InterfaceQueries {
-        @DataPermission(resource = Document.class, permission = "read")
+        @DataPermission(resource = Document.class)
         long count();
     }
 
@@ -224,7 +224,7 @@ public class PermissionJpaFixtures {
      * @author zeng-alt
      * @since 0.0.1-SNAPSHOT
      */
-    @DataPermission(resource = Document.class, permission = "read")
+    @DataPermission(resource = Document.class)
     public static class ClassQueries {
         private final Documents documents;
         public ClassQueries(Documents documents) { this.documents = documents; }

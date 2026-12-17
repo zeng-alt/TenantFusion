@@ -21,6 +21,8 @@ import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -92,6 +94,18 @@ class Jackson3CompatibilityTest {
             assertThat(mapper.readValue("null", new TypeReference<Option<String>>() {})).isEqualTo(Option.none());
             assertThat(mapper.readValue("[1,2]", new TypeReference<io.vavr.collection.List<Integer>>() {}))
                     .isEqualTo(io.vavr.collection.List.of(1, 2));
+        });
+    }
+
+    @Test
+    void preservesRoleIdPrecisionWhenBuildingTheOperationLogTree() {
+        runner().run(context -> {
+            final JsonMapper mapper = context.getBean(JsonMapper.class);
+            final var arguments = Map.of("dto", Map.of("roleIds", List.of(2L, 9007199254740993L)));
+            final var tree = mapper.valueToTree(arguments);
+
+            assertThat(mapper.writeValueAsString(tree))
+                    .isEqualTo("{\"dto\":{\"roleIds\":[2,\"9007199254740993\"]}}");
         });
     }
 

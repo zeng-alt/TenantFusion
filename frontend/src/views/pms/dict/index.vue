@@ -76,6 +76,7 @@ import { renderProCopyableText } from 'pro-naive-ui'
 import { h, onMounted, ref } from 'vue'
 import { CommonPage, EnableSwitch, MeCrud, MeModal, MeQueryItem } from '@/components'
 import { useCrud } from '@/composables'
+import { useDictStore } from '@/store'
 import { hasMenu, isAdmin } from '@/utils'
 import api from './api'
 import DictData from './dict-data.vue'
@@ -83,6 +84,7 @@ import DictData from './dict-data.vue'
 defineOptions({ name: 'DictMgt' })
 
 const $table = ref(null)
+const dictStore = useDictStore()
 const showDrawer = ref(false)
 const currentDictType = ref(null)
 
@@ -116,7 +118,10 @@ const {
   doCreate: api.create,
   doUpdate: api.update,
   doDelete: api.delete,
-  refresh: () => $table.value?.handleSearch(),
+  refresh() {
+    dictStore.clearDicts()
+    $table.value?.handleSearch()
+  },
 })
 
 const columns = [

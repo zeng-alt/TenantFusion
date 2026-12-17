@@ -2,12 +2,14 @@ import { computed, reactive, ref } from 'vue'
 import api from './api.js'
 import { categoryParentOptions, categoryTree, createParameterForm, validateParameter } from './model.js'
 
-export function useParameterWorkbench() {
+export function useParameterWorkbench(parameterList) {
   const appCode = 'admin'
   const categories = ref([])
-  const query = reactive({ group: null, keyword: '', page: 1, size: 20, categoryId: null })
-  const workspace = ref({ records: [], total: 0, categoryCounts: {} })
-  const loading = ref(false)
+  const categoryCounts = ref({})
+  const query = reactive({ group: null, keyword: '', categoryId: null })
+  const acting = ref(false)
+  const querying = ref(false)
+  const loading = computed(() => acting.value || querying.value)
   const error = ref('')
   const editorOpen = ref(false)
   const form = ref(createParameterForm(null))
@@ -17,9 +19,10 @@ export function useParameterWorkbench() {
   const selectedKey = computed(() => query.categoryId ? String(query.categoryId) : query.group ? 'uncategorized' : 'all')
   const categoryOptions = computed(() => categoryTree(categories.value))
   const parentOptions = computed(() => categoryParentOptions(categoryOptions.value, categoryForm.value.categoryId))
+  let latestPageRequest = 0
 
   async function execute(action) {
-    loading.value = true
+    acting.value = true
     error.value = ''
     try {
       return await action()
@@ -28,27 +31,46 @@ export function useParameterWorkbench() {
       error.value = failure.detail || failure.message || '请求失败，请稍后重试'
     }
     finally {
-      loading.value = false
+      acting.value = false
     }
   }
 
-  async function load() {
-    const [page, tree] = await Promise.all([api.page({ appCode, ...query }), api.categories(appCode)])
-    workspace.value = page.data
-    categories.value = tree.data
+  async function getData({ pageNo, pageSize }) {
+    const requestId = ++latestPageRequest
+    querying.value = true
+    error.value = ''
+    try {
+      const { data } = await api.page({ appCode, ...query, page: pageNo, size: pageSize })
+      if (requestId === latestPageRequest)
+        categoryCounts.value = data.categoryCounts
+      const pageData = data.records.map(row => ({ ...row, configId: row.config.configId }))
+      return { data: { pageData, total: data.total } }
+    }
+    catch (failure) {
+      if (requestId === latestPageRequest)
+        error.value = failure.detail || failure.message || '参数列表加载失败'
+      throw failure
+    }
+    finally {
+      if (requestId === latestPageRequest)
+        querying.value = false
+    }
+  }
+
+  async function loadCategories() {
+    categories.value = (await api.categories(appCode)).data
   }
 
   function init() {
-    return execute(load)
+    return execute(() => Promise.all([loadCategories(), search()]))
   }
 
   function search() {
-    query.page = 1
-    return execute(load)
+    return parameterList.value?.handleSearch()
   }
 
   function selectCategory(key) {
-    query.categoryId = key && !['all', 'uncategorized'].includes(key) ? Number(key) : null
+    query.categoryId = categories.value.find(category => String(category.categoryId) === key)?.categoryId ?? null
     query.group = key === 'uncategorized' ? 'DEFAULT_GROUP' : null
     return search()
   }
@@ -71,8 +93,7 @@ export function useParameterWorkbench() {
       categoryOpen.value = false
       query.categoryId = response.data.categoryId
       query.group = null
-      query.page = 1
-      await load()
+      await Promise.all([loadCategories(), search()])
       $message.success('分类已保存')
     })
   }
@@ -87,16 +108,10 @@ export function useParameterWorkbench() {
         await api.deleteCategory(category.categoryId)
         query.categoryId = null
         query.group = null
-        query.page = 1
-        await load()
+        await Promise.all([loadCategories(), search()])
         $message.success('分类已删除')
       }),
     })
-  }
-
-  function changePage(value) {
-    query.page = value
-    return execute(load)
   }
 
   function edit(row) {
@@ -127,7 +142,7 @@ export function useParameterWorkbench() {
       else
         await api.create(command)
       editorOpen.value = false
-      await load()
+      await parameterList.value?.handleSearch(true)
       $message.success('参数已保存并生效')
     })
   }
@@ -135,15 +150,16 @@ export function useParameterWorkbench() {
   function remove(row) {
     return execute(async () => {
       await api.delete(row.config.configId)
-      await load()
+      await parameterList.value?.handleSearch(true)
       $message.success('参数已删除')
     })
   }
 
   return {
     categories,
+    categoryCounts,
     query,
-    workspace,
+    acting,
     loading,
     error,
     editorOpen,
@@ -155,12 +171,12 @@ export function useParameterWorkbench() {
     categoryOptions,
     parentOptions,
     init,
+    getData,
     search,
     selectCategory,
     editCategory,
     saveCategory,
     removeCategory,
-    changePage,
     edit,
     save,
     remove,

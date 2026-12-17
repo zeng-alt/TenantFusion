@@ -4,19 +4,19 @@
 
 /** 字段类型元数据 */
 export const FIELD_TYPE_META = {
-  STRING: { label: '单行文本', icon: 'i-material-symbols:short-text', group: '基础', composite: false },
-  TEXTAREA: { label: '多行文本', icon: 'i-material-symbols:notes', group: '基础', composite: false },
-  NUMBER: { label: '数字', icon: 'i-material-symbols:pin', group: '基础', composite: false },
-  BOOLEAN: { label: '开关', icon: 'i-material-symbols:toggle-on', group: '基础', composite: false },
-  DATE: { label: '日期', icon: 'i-material-symbols:calendar-month', group: '选择', composite: false },
-  DATETIME: { label: '日期时间', icon: 'i-material-symbols:schedule', group: '选择', composite: false },
-  SELECT: { label: '下拉单选', icon: 'i-material-symbols:arrow-drop-down-circle', group: '选择', composite: false },
-  MULTI_SELECT: { label: '下拉多选', icon: 'i-material-symbols:checklist', group: '选择', composite: false },
-  FILE: { label: '文件上传', icon: 'i-material-symbols:attach-file', group: '高级', composite: false },
-  IMAGE: { label: '图片上传', icon: 'i-material-symbols:image', group: '高级', composite: false },
-  RICH_TEXT: { label: '富文本', icon: 'i-material-symbols:format-color-text', group: '高级', composite: false },
-  LIST: { label: '列表', icon: 'i-material-symbols:view-list', group: '复合', composite: true },
-  OBJECT: { label: '对象分组', icon: 'i-material-symbols:category', group: '复合', composite: true },
+  STRING: { label: '单行文本', icon: 'i-fe:minus', group: '基础', composite: false },
+  TEXTAREA: { label: '多行文本', icon: 'i-fe:align-left', group: '基础', composite: false },
+  NUMBER: { label: '数字', icon: 'i-fe:hash', group: '基础', composite: false },
+  BOOLEAN: { label: '开关', icon: 'i-fe:toggle-left', group: '基础', composite: false },
+  DATE: { label: '日期', icon: 'i-fe:calendar', group: '选择', composite: false },
+  DATETIME: { label: '日期时间', icon: 'i-fe:clock', group: '选择', composite: false },
+  SELECT: { label: '下拉单选', icon: 'i-fe:chevron-down', group: '选择', composite: false },
+  MULTI_SELECT: { label: '下拉多选', icon: 'i-fe:check-square', group: '选择', composite: false },
+  FILE: { label: '文件上传', icon: 'i-fe:paperclip', group: '高级', composite: false },
+  IMAGE: { label: '图片上传', icon: 'i-fe:image', group: '高级', composite: false },
+  RICH_TEXT: { label: '富文本', icon: 'i-fe:type', group: '高级', composite: false },
+  LIST: { label: '列表', icon: 'i-fe:list', group: '复合', composite: true },
+  OBJECT: { label: '对象分组', icon: 'i-fe:box', group: '复合', composite: true },
 }
 
 /** 基础字段类型（不含复合类型） */

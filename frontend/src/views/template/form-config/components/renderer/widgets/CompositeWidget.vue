@@ -1,11 +1,12 @@
 <template>
   <div
-    class="group relative min-h-0 rounded-6 transition-all duration-150"
-    :class="[
+    class="min-w-0 rounded-8"
+    :data-selected-field="mode === 'design' && selectedField === field ? '' : undefined"
+    :class="mode === 'design' && [
+      'card-border transition-colors',
       selectedField === field
-        ? 'ring-2 ring-primary/70 shadow-md shadow-primary/15'
-        : mode === 'design' ? 'hover:ring-1 hover:ring-primary/30' : '',
-      isInvalid ? 'bg-red-50/60 ring-2 ring-red-500/60 dark:bg-red-500/10' : '',
+        ? 'ring-1 ring-primary'
+        : isInvalid ? 'ring-1 ring-red-500/40' : 'hover:ring-1 hover:ring-primary/30',
     ]"
     @click.stop="handleSelect"
   >
@@ -156,21 +157,21 @@
       </template>
     </div>
 
-    <!-- 设计态悬浮操作条 -->
     <div
-      v-if="mode === 'design'"
+      v-if="mode === 'design' && selectedField === field"
+      class="flex justify-end px-10 pb-6"
     >
       <NButtonGroup size="small" class="gap-2">
         <NTooltip>
           <template #trigger>
             <NButton
               text
-              ghost
+              aria-label="上移字段"
               :disabled="index === 0"
               @click.stop="emit('move', field, -1)"
             >
               <template #icon>
-                <i class="i-material-symbols:arrow-upward text-14" />
+                <i class="i-fe:arrow-up text-14" aria-hidden="true" />
               </template>
             </NButton>
           </template>
@@ -180,12 +181,12 @@
           <template #trigger>
             <NButton
               text
-              ghost
+              aria-label="下移字段"
               :disabled="index === total - 1"
               @click.stop="emit('move', field, 1)"
             >
               <template #icon>
-                <i class="i-material-symbols:arrow-downward text-14" />
+                <i class="i-fe:arrow-down text-14" aria-hidden="true" />
               </template>
             </NButton>
           </template>
@@ -195,12 +196,12 @@
           <template #trigger>
             <NButton
               text
-              ghost
               type="error"
+              aria-label="删除字段"
               @click.stop="emit('delete', field)"
             >
               <template #icon>
-                <i class="i-material-symbols:delete-outline text-14" />
+                <i class="i-fe:trash-2 text-14" aria-hidden="true" />
               </template>
             </NButton>
           </template>

@@ -1,189 +1,106 @@
 <template>
-  <div class="business-form-panel h-full min-h-0 p-12">
-    <NCard
-      class="h-full min-h-0 flex flex-col"
-      content-class="min-h-0 flex-1"
-      content-style="display: flex; flex-direction: column; min-height: 0;"
-      :bordered="true"
-      size="small"
-    >
-      <!-- 卡片标题：业务名称 -->
-      <template #header>
-        <div class="min-w-0 flex items-center gap-8">
-          <i class="i-material-symbols:account-tree text-16 text-primary" />
-          <span class="truncate text-14 font-600">{{ business?.name || '配置表单' }}</span>
-          <NTag
-            v-if="business?.code"
-            size="small"
-            :bordered="false"
-            type="info"
-            class="font-mono"
-          >
-            {{ business.code }}
-          </NTag>
-        </div>
-      </template>
+  <section v-if="business" class="min-w-0" aria-labelledby="business-title">
+    <header class="mb-20 flex flex-wrap items-start justify-between gap-12">
+      <div class="min-w-0">
+        <h2 id="business-title" class="m-0 break-words text-22 font-semibold leading-snug">
+          {{ business.name }}
+        </h2>
+        <code v-if="business.code" class="mt-6 inline-block break-all text-12 opacity-75">
+          {{ business.code }}
+        </code>
+        <p v-if="business.description" class="mb-0 mt-8 whitespace-pre-wrap break-words text-13 opacity-75">
+          {{ business.description }}
+        </p>
+      </div>
+      <NButton size="small" type="info" secondary @click="emit('edit')">
+        <template #icon>
+          <i class="i-lucide:pencil" aria-hidden="true" />
+        </template>
+        编辑业务
+      </NButton>
+    </header>
 
-      <!-- 卡片头部右侧：版本下拉 + 设计按钮 -->
-      <template #header-extra>
-        <template v-if="business">
-          <template v-if="formConfigId">
-            <NSelect
-              v-model:value="selectedVersionId"
-              size="small"
-              class="w-200"
-              placeholder="选择版本"
-              :options="versionOptions"
-              :loading="loading"
-              @update:value="handleVersionChange"
-            />
-            <NButton
-              size="small"
-              type="primary"
-              class="ml-8"
-              :disabled="!selectedVersionId"
-              @click="openDesigner"
-            >
-              <template #icon>
-                <i class="i-carbon:draw text-14" />
-              </template>
-              设计
-            </NButton>
+    <section class="min-w-0 overflow-hidden card-border rounded-10" aria-label="关联配置表单">
+      <header class="flex flex-wrap items-center justify-between gap-12 border-b border-light_border px-16 py-14 dark:border-dark_border">
+        <div class="min-w-0 flex items-center gap-10">
+          <i class="i-lucide:file-text shrink-0 text-20 opacity-75" aria-hidden="true" />
+          <div class="min-w-0">
+            <div v-if="business.formConfigName" class="text-12 opacity-60">
+              配置表单
+            </div>
+            <h3 class="m-0 break-words text-15 font-semibold">
+              {{ business.formConfigName || '配置表单' }}
+            </h3>
+          </div>
+        </div>
+
+        <div v-if="versions.length" class="w-full flex items-center gap-8 sm:w-auto">
+          <NSelect
+            :value="selectedVersionId" size="small" class="min-w-0 flex-1 sm:w-160 sm:flex-none"
+            aria-label="表单版本" :options="versionOptions" :loading="loading"
+            @update:value="selectVersion"
+          />
+          <NButton size="small" type="primary" secondary :disabled="!selectedVersionId" @click="openDesigner">
+            <template #icon>
+              <i class="i-lucide:external-link" aria-hidden="true" />
+            </template>
+            打开设计器
+          </NButton>
+        </div>
+      </header>
+
+      <div class="p-16 sm:p-20">
+        <NAlert v-if="previewError" type="error">
+          {{ previewError }}
+          <NButton text type="primary" class="ml-8" @click="retryPreview">
+            重试
+          </NButton>
+        </NAlert>
+
+        <div v-else-if="loading" class="min-h-180 f-c-c">
+          <NSpin size="small" />
+        </div>
+
+        <NEmpty v-else-if="!formConfigId" description="尚未关联配置表单" class="py-40">
+          <template #icon>
+            <i class="i-lucide:link-2-off" aria-hidden="true" />
           </template>
-          <NTag
-            v-else
-            size="small"
-            type="warning"
-            :bordered="false"
-          >
-            未关联配置表单
-          </NTag>
-        </template>
-      </template>
-
-      <!-- 卡片内容：表单渲染 -->
-      <NSpin
-        :show="loading"
-        class="h-full"
-        content-style="height: 100%; display: flex; flex-direction: column;"
-      >
-        <!-- 未选择业务 -->
-        <div
-          v-if="!business"
-          class="flex flex-col flex-1 items-center justify-center gap-10 text-center"
-        >
-          <div
-            class="h-72 w-72 flex items-center justify-center rounded-full auto-bg-highlight"
-          >
-            <i class="i-material-symbols:view-agenda text-32 text-gray-400 dark:text-gray-500" />
-          </div>
-          <div class="text-14 text-gray-500 font-500 dark:text-gray-400">
-            请选择左侧业务节点
-          </div>
-          <div class="max-w-240 text-12 text-gray-400 leading-5 dark:text-gray-500">
-            选中业务后，将在此渲染其关联配置表单的最新版本
-          </div>
-        </div>
-
-        <!-- 已选业务 + 已关联表单 -->
-        <template v-else-if="business && formConfigId">
-          <div
-            v-if="selectedVersion"
-            class="min-h-full flex flex-col"
-          >
-            <div class="mb-12 flex items-center gap-6">
-              <i class="i-material-symbols:description text-16 text-primary" />
-              <span class="text-14 font-600">{{ formName || business.name }}</span>
-              <div class="flex-1" />
-              <NTag
-                size="small"
-                :bordered="false"
-                :type="versionStatusCfg(selectedVersion.status).type"
-              >
-                v{{ selectedVersion.version }} · {{ versionStatusCfg(selectedVersion.status).text }}
-              </NTag>
+          <template #extra>
+            <div class="flex flex-wrap justify-center gap-8">
+              <NButton size="small" secondary @click="emit('edit')">
+                关联已有表单
+              </NButton>
+              <NButton size="small" type="primary" @click="openBindModal">
+                新建并关联
+              </NButton>
             </div>
+          </template>
+        </NEmpty>
 
-            <div class="min-h-0 flex flex-col flex-1">
-              <FormRenderer
-                class="min-h-0 flex-1"
-                :fields="fields"
-                mode="preview"
-                :values="values"
-                :disabled="true"
-                :label-placement="labelPlacement"
-                :label-width="labelWidth"
-                :label-align="labelAlign"
-                :size="formSize"
-                empty-centered
-                @update:field-value="handleFieldValue"
-              />
-            </div>
-          </div>
+        <FormRenderer
+          v-else-if="selectedVersion" class="min-h-180"
+          :fields="fields" mode="preview" :values="values" disabled empty-centered
+          :empty-description="fields.length ? '字段已隐藏或不满足显示条件' : '当前版本还没有字段，请在设计器中添加并保存'"
+          :label-placement="selectedVersion.labelPlacement || 'left'"
+          :label-width="selectedVersion.labelWidth ?? 90"
+          :label-align="selectedVersion.labelAlign || 'right'"
+          :size="selectedVersion.formSize || 'medium'"
+        />
 
-          <!-- 已关联但无可用版本 -->
-          <div
-            v-else-if="!loading"
-            class="flex flex-col flex-1 items-center justify-center gap-10 text-center"
-          >
-            <div
-              class="h-64 w-64 flex items-center justify-center rounded-full auto-bg-highlight"
-            >
-              <i class="i-material-symbols:layers-outline text-28 text-gray-400 dark:text-gray-500" />
-            </div>
-            <div class="text-14 text-gray-500 font-500 dark:text-gray-400">
-              暂无可用版本
-            </div>
-            <div class="max-w-220 text-12 text-gray-400 leading-5 dark:text-gray-500">
-              该配置表单还没有已保存的版本，点击上方「设计」按钮创建版本
-            </div>
-            <NButton size="small" type="primary" @click="openDesigner">
-              <template #icon>
-                <i class="i-carbon:draw text-14" />
-              </template>
-              去设计
-            </NButton>
-          </div>
-        </template>
+        <NEmpty v-else description="该表单暂无可预览的版本" class="py-40">
+          <template #icon>
+            <i class="i-lucide:layers" aria-hidden="true" />
+          </template>
+        </NEmpty>
+      </div>
+    </section>
 
-        <!-- 已选业务但未关联表单 -->
-        <div
-          v-else-if="!loading"
-          class="flex flex-col flex-1 items-center justify-center gap-10 text-center"
-        >
-          <div
-            class="h-64 w-64 flex items-center justify-center rounded-full auto-bg-highlight"
-          >
-            <i class="i-material-symbols:link-off text-28 text-gray-400 dark:text-gray-500" />
-          </div>
-          <div class="text-14 text-gray-500 font-500 dark:text-gray-400">
-            未关联配置表单
-          </div>
-          <div class="max-w-240 text-12 text-gray-400 leading-5 dark:text-gray-500">
-            该业务尚未关联配置表单，可新建一个配置表单并自动关联
-          </div>
-          <div class="flex items-center gap-8">
-            <NButton
-              size="small"
-              type="primary"
-              @click="openBindModal"
-            >
-              <template #icon>
-                <i class="i-material-symbols:add text-14" />
-              </template>
-              新增并关联
-            </NButton>
-          </div>
-        </div>
-      </NSpin>
-    </NCard>
-
-    <BusinessBindFormModal ref="bindModalRef" @success="handleBindSuccess" />
-  </div>
+    <BusinessBindFormModal ref="bindModalRef" @success="emit('refresh')" />
+  </section>
 </template>
 
 <script setup>
-import { NButton, NCard, NSelect, NSpin, NTag } from 'naive-ui'
+import { NAlert, NButton, NEmpty, NSelect, NSpin } from 'naive-ui'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import formConfigApi from '../../form-config/api'
@@ -194,120 +111,97 @@ import BusinessBindFormModal from './BusinessBindFormModal.vue'
 defineOptions({ name: 'BusinessFormPanel' })
 
 const props = defineProps({
-  business: {
-    type: Object,
-    default: null,
-  },
+  business: { type: Object, default: null },
 })
-
-const emit = defineEmits(['refresh'])
+const emit = defineEmits(['edit', 'refresh'])
 
 const router = useRouter()
-
 const loading = ref(false)
+const previewError = ref('')
 const versions = ref([])
 const selectedVersionId = ref(null)
 const selectedVersion = ref(null)
-const fields = ref([])
 const values = reactive({})
-const formName = ref('')
 const bindModalRef = ref(null)
+const formConfigId = computed(() => props.business?.formConfigId)
+const fields = computed(() => selectedVersion.value?.fields ?? [])
+let latestRequest = 0
 
-const formConfigId = computed(() => props.business?.formConfigId || null)
+const versionLabels = { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下线' }
+const versionOptions = computed(() => versions.value.map((version, index) => ({
+  label: `v${version.version} · ${versionLabels[version.status] || version.status || '未知'}${index === 0 ? '（最新）' : ''}`,
+  value: version.versionId,
+})))
 
-const VERSION_STATUS_MAP = {
-  DRAFT: { text: '草稿', type: 'warning' },
-  PUBLISHED: { text: '已发布', type: 'success' },
-  OFFLINE: { text: '已下线', type: 'default' },
+watch(formConfigId, () => load(), { immediate: true })
+
+defineExpose({
+  refresh: () => load(selectedVersionId.value),
+})
+
+function clearPreview() {
+  selectedVersion.value = null
+  for (const key of Object.keys(values))
+    delete values[key]
 }
 
-function versionStatusCfg(status) {
-  return VERSION_STATUS_MAP[status] || { text: status || '—', type: 'default' }
-}
-
-/** 版本下拉选项：最新版本带 last 标签 */
-const versionOptions = computed(() =>
-  (versions.value || []).map((v, index) => ({
-    label: `v${v.version} · ${versionStatusCfg(v.status).text}${index === 0 ? ' (last)' : ''}`,
-    value: v.versionId,
-  })),
-)
-
-const labelPlacement = computed(() => selectedVersion.value?.labelPlacement || 'left')
-const labelWidth = computed(() => selectedVersion.value?.labelWidth ?? 90)
-const labelAlign = computed(() => selectedVersion.value?.labelAlign || 'right')
-const formSize = computed(() => selectedVersion.value?.formSize || 'medium')
-
-watch(
-  () => props.business,
-  (node) => {
-    if (!node || !node.businessId) {
-      reset()
-      return
-    }
-    load()
-  },
-  { immediate: true },
-)
-
-function reset() {
+async function load(preferredVersionId) {
+  const requestId = ++latestRequest
+  const configId = formConfigId.value
   versions.value = []
   selectedVersionId.value = null
-  selectedVersion.value = null
-  fields.value = []
-  formName.value = ''
-  Object.keys(values).forEach((key) => {
-    delete values[key]
-  })
-}
-
-async function load() {
-  reset()
-  const configId = formConfigId.value
-  if (!configId) {
-    loading.value = false
+  previewError.value = ''
+  clearPreview()
+  loading.value = Boolean(configId)
+  if (!configId)
     return
-  }
-  loading.value = true
+
   try {
-    const { data: list } = await formConfigApi.versions(configId)
-    versions.value = list || []
-    if (versions.value.length) {
-      selectedVersionId.value = versions.value[0].versionId
-      await loadVersionDetail(selectedVersionId.value)
-    }
+    const { data } = await formConfigApi.versions(configId)
+    if (requestId !== latestRequest)
+      return
+    versions.value = data ?? []
+    const selected = versions.value.find(version => version.versionId === preferredVersionId) ?? versions.value[0]
+    if (selected)
+      await selectVersion(selected.versionId)
   }
-  catch (error) {
-    console.error(error)
-    $message.error('加载版本列表失败')
+  catch {
+    if (requestId === latestRequest)
+      previewError.value = '表单版本加载失败。'
   }
   finally {
-    loading.value = false
+    if (requestId === latestRequest)
+      loading.value = false
   }
 }
 
-async function handleVersionChange(versionId) {
-  if (!versionId)
-    return
-  await loadVersionDetail(versionId)
-}
-
-async function loadVersionDetail(versionId) {
+async function selectVersion(versionId) {
+  const requestId = ++latestRequest
+  selectedVersionId.value = versionId
   loading.value = true
+  previewError.value = ''
+  clearPreview()
   try {
     const { data } = await formConfigApi.versionDetail(versionId)
+    if (requestId !== latestRequest)
+      return
     selectedVersion.value = data
-    formName.value = props.business?.name || ''
-    fields.value = data?.fields || []
     initValues(fields.value, values)
   }
-  catch (error) {
-    console.error(error)
-    $message.error('加载表单定义失败')
+  catch {
+    if (requestId === latestRequest)
+      previewError.value = '表单预览加载失败。'
   }
   finally {
-    loading.value = false
+    if (requestId === latestRequest)
+      loading.value = false
   }
+}
+
+function retryPreview() {
+  if (selectedVersionId.value)
+    return selectVersion(selectedVersionId.value)
+  return load()
 }
 
 /** 依据字段默认值填充预览值（LIST 创建行数组，OBJECT 子字段平铺） */
@@ -346,13 +240,6 @@ function buildRow(listField) {
   return row
 }
 
-/** 写入只读预览值（disabled 下控件不会触发，但保留兼容） */
-function handleFieldValue({ field, value }) {
-  const key = fieldValueKey(field)
-  if (key)
-    values[key] = value
-}
-
 function openDesigner() {
   if (!selectedVersionId.value)
     return
@@ -361,8 +248,8 @@ function openDesigner() {
     query: {
       id: selectedVersionId.value,
       formConfigId: formConfigId.value,
-      code: props.business?.code || '',
-      name: props.business?.name || '',
+      code: props.business.code,
+      name: props.business.formConfigName || props.business.name,
     },
   })
   window.open(href, '_blank')
@@ -370,16 +257,8 @@ function openDesigner() {
 
 function openBindModal() {
   bindModalRef.value?.handleOpen({
-    id: props.business?.businessId,
-    title: `新增并关联配置表单 - ${props.business?.name || ''}`,
+    id: props.business.businessId,
+    title: '新建并关联配置表单',
   })
 }
-
-function handleBindSuccess() {
-  emit('refresh', props.business)
-}
-
-defineExpose({
-  load,
-})
 </script>

@@ -75,7 +75,7 @@ spring:
 调用方与接收方注入同一个 `INTERNAL_SERVICE_CREDENTIAL`，无需登记调用方或配置逐服务租户授权。
 启用服务端仍设置 `security.abac.server.enabled=true`。
 
-服务端查询端点为 `GET /internal/abac/policies?tenant=...&permission=...`，返回策略快照本身，未加入公开白名单。服务身份只获得此 GET 端点的读取能力，不冒充管理员或用户，不获得策略写入与其他业务接口权限。无效共享凭据返回 401；接口模式不允许返回 403。校验后建立独立租户上下文，清除旧数据库/schema/路由，让已有租户组件按该租户选择真实数据源；JPA 仓库继续检查数据租户。请求结束还原全部上下文，其他全局约束继续执行。
+服务端查询端点为 `GET /internal/abac/policies?tenant=...&permission=...`，返回 `RestResponse<AbacPolicySnapshotDto>`，客户端校验业务码后从 `data` 读取策略快照。该端点未加入公开白名单。服务身份只获得此 GET 端点的读取能力，不冒充管理员或用户，不获得策略写入与其他业务接口权限。无效共享凭据返回 401；接口模式不允许返回 403。校验后建立独立租户上下文，清除旧数据库/schema/路由，让已有租户组件按该租户选择真实数据源；JPA 仓库继续检查数据租户。请求结束还原全部上下文，其他全局约束继续执行。
 
 方法授权仍需贡献 `AbacSubjectProvider`、`AbacEnvironmentProvider` 及所需资源解析器。仅使用 `AbacTemplate` 时设置 `security.abac.method.enabled=false`。
 

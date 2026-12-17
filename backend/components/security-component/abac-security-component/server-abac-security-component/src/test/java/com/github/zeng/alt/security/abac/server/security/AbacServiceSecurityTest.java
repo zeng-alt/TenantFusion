@@ -66,7 +66,7 @@ class AbacServiceSecurityTest {
             mvc(context).perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "update")
                             .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE")
                             .header("X-Tenant-Id", "t001"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.tenant").value("t001"));
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.tenant").value("t001"));
         });
     }
 

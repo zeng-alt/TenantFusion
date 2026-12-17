@@ -4,8 +4,8 @@ databaseChangeLog:
       author: zeng-alt
       changes:
         - sqlFile:
-            path: tables.sql
-            relativeToChangelogFile: true
+            path: db/event/tables.sql
+            relativeToChangelogFile: false
   - changeSet:
       id: move-legacy-publications
       author: zeng-alt

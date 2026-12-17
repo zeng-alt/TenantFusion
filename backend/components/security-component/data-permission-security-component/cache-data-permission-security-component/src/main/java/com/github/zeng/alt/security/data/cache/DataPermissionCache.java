@@ -38,16 +38,16 @@ public class DataPermissionCache {
     private final Duration ttl;
 
     /** 为同一次查询选定服务版本，供权限定义和角色规则共同使用。 */
-    public PermissionScope permission(String tenant, String serviceId, String permission) {
+    public ResourceScope resource(String tenant, String serviceId, String resource) {
         final String serviceKey = serviceKey(tenant, serviceId);
-        final String permissionKey = serviceKey + ":permission:" + segment(permission);
-        return new PermissionScope(tenantKey(tenant), permissionKey, revision(serviceKey));
+        final String resourceKey = serviceKey + ":resource:" + segment(resource);
+        return new ResourceScope(tenantKey(tenant), resourceKey, revision(serviceKey));
     }
 
-    /** 精确失效指定权限的单个角色规则，事务成功后生效。 */
-    public void invalidateRule(String tenant, String serviceId, String permission, String roleCode) {
-        final String permissionKey = serviceKey(tenant, serviceId) + ":permission:" + segment(permission);
-        invalidateAfterCommit(ruleKey(permissionKey, roleCode));
+    /** 精确失效指定资源的单个角色规则，事务成功后生效。 */
+    public void invalidateRule(String tenant, String serviceId, String resource, String roleCode) {
+        final String resourceKey = serviceKey(tenant, serviceId) + ":resource:" + segment(resource);
+        invalidateAfterCommit(ruleKey(resourceKey, roleCode));
     }
 
     /** 失效租户内该角色在各服务下的规则，事务成功后生效。 */
@@ -107,8 +107,8 @@ public class DataPermissionCache {
         return "data-permission:v1:" + segment(tenant);
     }
 
-    private static String ruleKey(String permissionKey, String roleCode) {
-        return permissionKey + ":role:" + segment(roleCode);
+    private static String ruleKey(String resourceKey, String roleCode) {
+        return resourceKey + ":role:" + segment(roleCode);
     }
 
     private static String segment(String value) {
@@ -139,14 +139,14 @@ public class DataPermissionCache {
      * @since 0.0.1-SNAPSHOT
      */
     @RequiredArgsConstructor
-    public final class PermissionScope {
+    public final class ResourceScope {
         private final String tenantKey;
-        private final String permissionKey;
+        private final String resourceKey;
         private final String serviceRevision;
 
         /** 读取或加载权限定义，缺失时交给调用方处理。 */
         public Option<Definition> definition(Supplier<Option<Definition>> load) {
-            final String key = permissionKey + ":definition:" + serviceRevision;
+            final String key = resourceKey + ":definition:" + serviceRevision;
             return read(key, StoredDefinition.class)
                     .filter(stored -> stored.expiresAt() > System.currentTimeMillis())
                     .map(StoredDefinition::definition)
@@ -159,7 +159,7 @@ public class DataPermissionCache {
             final List<DataPermissionRule> rules = new ArrayList<>();
             final Map<String, String> missingKeyByRole = new LinkedHashMap<>();
             for (String role : roles) {
-                final String roleKey = ruleKey(permissionKey, role);
+                final String roleKey = ruleKey(resourceKey, role);
                 final String key = roleKey + ":rules:" + serviceRevision + ":"
                         + revision(tenantKey + ":role:" + segment(role)) + ":" + revision(roleKey);
                 final var cached = read(key, StoredRules.class)

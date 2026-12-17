@@ -1,10 +1,12 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
+import com.github.zeng.alt.admin.domain.command.handler.UserCommandHandler;
 import com.github.zeng.alt.admin.query.api.RoleService;
-import com.github.zeng.alt.admin.query.api.UserService;
 import com.github.zeng.alt.admin.query.api.dto.PasswordDto;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.captcha.core.CaptchaTemplate;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.security.api.LoginHelper;
 import com.github.zeng.alt.security.api.LoginResponse;
 import com.github.zeng.alt.security.api.SecurityUser;
@@ -34,7 +36,7 @@ public class AuthController {
     private final CaptchaAuthProperties captchaAuthProperties;
     private final SecurityProperties securityProperties;
     private final LoginHelper loginHelper;
-    private final UserService userService;
+    private final UserCommandHandler userCommands;
     private final RoleService roleService;
 
     @GetMapping("/captcha")
@@ -48,6 +50,7 @@ public class AuthController {
 
     @Operation(summary = "切换角色")
     @PostMapping("/current-role/switch/{code}/{rememberMe}")
+    @Log(title = "切换当前角色", businessType = BusinessType.UPDATE, isSaveResponseData = false)
     public RestResponse<Map<String, Object>> switchRole(@PathVariable String code, @PathVariable boolean rememberMe, HttpServletRequest request, HttpServletResponse response) {
         SecurityUser securityUser = UserContextHolder.getSecurityUser();
         if (securityUser == null) {
@@ -74,12 +77,14 @@ public class AuthController {
 
     @Operation(summary = "修改自己的密码")
     @PostMapping("/password")
+    @Log(title = "修改个人密码", businessType = BusinessType.UPDATE, isSaveRequestData = false)
     public RestResponse<Void> password(@Valid @RequestBody PasswordDto dto) {
-        userService.changePassword(dto);
+        userCommands.changePassword(dto.getOldPassword(), dto.getNewPassword());
         return RestResponse.success();
     }
 
     @GetMapping("/logoff/{id}")
+    @Log(title = "强制用户下线", businessType = BusinessType.FORCE)
     public RestResponse<Void> logoff(@PathVariable Long id) {
         loginHelper.logout(id);
         return RestResponse.success();

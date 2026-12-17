@@ -1,7 +1,11 @@
 package com.github.zeng.alt.security.data.server;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.feign.security.ServiceCallAuthentication;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
+import com.github.zeng.alt.log.OperatorType;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionsCmd;
@@ -9,11 +13,10 @@ import com.github.zeng.alt.security.data.remote.dto.DataPermissionQueryDto;
 import com.github.zeng.alt.security.data.remote.DataPermissionRemoteApi;
 import com.github.zeng.alt.security.data.remote.dto.DataPermissionScopeDto;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -38,24 +41,32 @@ public class DataPermissionInternalController {
     }
 
     @GetMapping(DataPermissionRemoteApi.RESOLVE_PATH)
-    public ResponseEntity<?> resolve(@Valid @ModelAttribute DataPermissionQueryDto query) {
+    public RestResponse<DataPermissionScopeDto> resolve(
+            @Valid @ModelAttribute DataPermissionQueryDto query,
+            HttpServletResponse response
+    ) {
         final var caller = caller(ServiceCallMode.USER);
         if (!query.tenant().equals(TenantContextHolder.getTenantId()) || !(caller.getPrincipal() instanceof SecurityUser)) {
             throw new AccessDeniedException("数据查询租户与用户票据不匹配");
         }
-        return authority.resolve(caller.getClientId(), query).fold(
-                message -> ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, message)),
-                scope -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new DataPermissionScopeDto(query, scope)));
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return authority.resolve(caller.getClientId(), query).fold(message -> {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return RestResponse.<DataPermissionScopeDto>fail(message).code(HttpServletResponse.SC_FORBIDDEN);
+        }, scope -> RestResponse.success(new DataPermissionScopeDto(query, scope)));
     }
 
     @PutMapping(DataPermissionRemoteApi.DEFINITIONS_PATH)
-    public ResponseEntity<?> replace(@Valid @RequestBody DataPermissionDefinitionsCmd command) {
+    @Log(title = "同步数据权限定义", businessType = BusinessType.UPDATE, operatorType = OperatorType.OTHER)
+    public RestResponse<Boolean> replace(
+            @Valid @RequestBody DataPermissionDefinitionsCmd command,
+            HttpServletResponse response
+    ) {
         final var caller = caller(ServiceCallMode.SERVICE);
-        return definitions.replace(caller.getClientId(), command.definitions()).fold(
-                message -> ResponseEntity.badRequest()
-                        .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, message)),
-                ResponseEntity::ok);
+        return definitions.replace(caller.getClientId(), command.definitions()).fold(message -> {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return RestResponse.<Boolean>fail(message).code(HttpServletResponse.SC_BAD_REQUEST);
+        }, RestResponse::success);
     }
 
     private ServiceCallAuthentication caller(ServiceCallMode mode) {

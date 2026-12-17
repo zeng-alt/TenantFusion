@@ -2,9 +2,16 @@ package com.github.zeng.alt.admin.infrastructure.security;
 
 import tools.jackson.databind.ObjectMapper;
 import com.github.zeng.alt.admin.AdminApplication;
+import com.github.zeng.alt.admin.domain.command.handler.AbacPolicyCommandHandler;
+import com.github.zeng.alt.admin.domain.command.AbacPolicyOrderCmd;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
 import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
+import com.github.zeng.alt.security.abac.client.cache.CachedAbacPolicyLoader;
+import com.github.zeng.alt.security.abac.policy.AbacPolicyDto;
+import com.github.zeng.alt.security.abac.policy.AbacPolicyQuery;
+import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
+import com.github.zeng.alt.security.abac.server.AbacPolicyService;
 import com.github.zeng.alt.security.api.LoginHelper;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.cookie.CookieAuthenticationFilter;
@@ -18,7 +25,6 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import com.github.zeng.alt.storage.StorageTemplate;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
-import com.github.zeng.alt.admin.query.service.UserSecurityService;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -175,6 +181,29 @@ class AdminSecurityDockerTest {
     }
 
     @Test
+    void shouldAuthorizeAbacPolicyPaginationOnItsOwnRoute() throws Exception {
+        grantPolicyManagementAndUserUpdate();
+        final ObjectMapper json = context.getBean(ObjectMapper.class);
+        final String access = json.readTree(login().body()).path("data").path("accessToken").asText();
+        final String path = "/v1/abac/policies/page?serviceId=admin-application&permission=user%3Aupdate"
+                + "&pageNo=1&pageSize=10";
+        assertThat(send("GET", path, access, "").statusCode()).isEqualTo(403);
+        assertThat(jdbc.update("""
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
+                select 901020, 900010, permission_id, tenant_by, false from main_permission
+                where tenant_by = 'master' and resource_type = 'HTTP' and code = 'abac:policies:page'
+                """)).isOne();
+        try {
+            context.getBean(RbacResourceService.class).removeRolePermission(List.of("security-review-role"));
+            final var response = send("GET", path, access, "");
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            assertThat(json.readTree(response.body()).path("data").path("pageData").isArray()).isTrue();
+        } finally {
+            jdbc.update("delete from main_role_permission where role_permission_id = 901020");
+        }
+    }
+
+    @Test
     void shouldPermitOnlyAuthenticatedRequestsToUnregisteredRoutes() throws Exception {
         final String path = "/v1/log/oper/list";
         final String access = context.getBean(ObjectMapper.class).readTree(login().body()).path("data")
@@ -218,6 +247,39 @@ class AdminSecurityDockerTest {
                     .isEqualTo("security-review");
         } finally {
             assertThat(send("DELETE", "/v1/abac/policies/" + policyId, access, "").statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void shouldRefreshReorderedPoliciesOnlyAfterCommit() {
+        final var admin = SecurityUser.withUsername("test-admin").id("1").tenant("master").password("unused").build();
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(admin, null, admin.getAuthorities()));
+        final var policies = context.getBean(AbacPolicyService.class);
+        final var commands = context.getBean(AbacPolicyCommandHandler.class);
+        final var cache = context.getBean(CachedAbacPolicyLoader.class);
+        final var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        final var key = new AbacPolicyQuery("master", "user:update");
+        final var first = policies.create(new AbacPolicyCreateCmd(key.tenant(), key.permission(), "true", true)).get();
+        final var second = policies.create(new AbacPolicyCreateCmd(key.tenant(), key.permission(), "false", true)).get();
+        try {
+            final var command = new AbacPolicyOrderCmd("admin-application", key.permission(), true, 1);
+            final Long secondId = Long.valueOf(second.id());
+            transactions.executeWithoutResult(status -> {
+                assertThat(commands.move(secondId, command).get()).isTrue();
+                assertThat(cache.get(key).get().policies()).extracting(AbacPolicyDto::id)
+                        .containsSubsequence(first.id(), second.id());
+                status.setRollbackOnly();
+            });
+            assertThat(cache.get(key).get().policies()).extracting(AbacPolicyDto::id)
+                    .containsSubsequence(first.id(), second.id());
+
+            assertThat(commands.move(secondId, command).get()).isTrue();
+            assertThat(cache.get(key).get().policies()).extracting(AbacPolicyDto::id)
+                    .containsSubsequence(second.id(), first.id());
+        } finally {
+            policies.delete(key.tenant(), first.id()).get();
+            policies.delete(key.tenant(), second.id()).get();
         }
     }
 
@@ -299,7 +361,7 @@ class AdminSecurityDockerTest {
                 .path("accessToken").asText();
         jdbc.update("update main_user set is_enabled = false where user_id = 900001");
         final var user = context.getBean(UserRepository.class).findById(900001L).get();
-        context.getBean(UserSecurityService.class).update(user);
+        context.getBean(UserSecurityService.class).update(user.getId(), Boolean.FALSE.equals(user.getEnabled()));
         assertThat(send("PATCH", "/v1/user/profile/900001", access, """
                 {"nickName":"must-not-save"}
                 """).statusCode()).isEqualTo(401);

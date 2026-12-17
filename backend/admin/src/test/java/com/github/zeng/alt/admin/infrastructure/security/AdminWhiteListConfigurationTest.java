@@ -8,7 +8,7 @@ import com.github.zeng.alt.security.core.WhiteListTemplate;
 import io.vavr.control.Try;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.FieldSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,26 +28,30 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @since 0.0.1-SNAPSHOT
  */
 class AdminWhiteListConfigurationTest {
+    private static final List<WhiteListRule> AUTHENTICATED_REQUESTS = List.of(
+            new WhiteListRule("POST", "/v1/auth/current-role/switch/operator/false"),
+            new WhiteListRule("GET", "/v1/auth/admin"),
+            new WhiteListRule("GET", "/v1/auth/tenant"),
+            new WhiteListRule("GET", "/v1/auth/tenants"),
+            new WhiteListRule("PATCH", "/v1/user/profile/7"),
+            new WhiteListRule("POST", "/v1/auth/password"),
+            new WhiteListRule("GET", "/v1/user/detail"),
+            new WhiteListRule("GET", "/v1/menu/resource/tree"),
+            new WhiteListRule("GET", "/v1/menu/resource/validate"),
+            new WhiteListRule("GET", "/v1/role/all"),
+            new WhiteListRule("GET", "/v1/dict/data/all")
+    );
+
     @ParameterizedTest
-    @CsvSource({
-            "POST,/v1/auth/current-role/switch/operator/false",
-            "GET,/v1/auth/admin",
-            "GET,/v1/auth/tenant",
-            "GET,/v1/auth/tenants",
-            "PATCH,/v1/user/profile/7",
-            "POST,/v1/auth/password",
-            "GET,/v1/user/detail",
-            "GET,/v1/menu/resource/tree",
-            "GET,/v1/menu/resource/validate",
-            "GET,/v1/role/all"
-    })
-    void keepsAuthenticatedRulesInBothProfiles(String method, String path) {
+    @FieldSource("AUTHENTICATED_REQUESTS")
+    void keepsAuthenticatedRulesInBothProfiles(WhiteListRule request) {
         Stream.of("dev", "prod").forEach(profile -> runner(profile).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(WhiteListService.class).getAuthenticated()).hasSize(10);
-            assertThat(context.getBean(WhiteListTemplate.class).resolve(new MockHttpServletRequest(method, path)))
+            assertThat(context.getBean(WhiteListService.class).getAuthenticated()).hasSameSizeAs(AUTHENTICATED_REQUESTS);
+            final var template = context.getBean(WhiteListTemplate.class);
+            assertThat(template.resolve(new MockHttpServletRequest(request.method(), request.path())))
                     .isEqualTo(WhiteListAccess.AUTHENTICATED);
-            assertThat(context.getBean(WhiteListTemplate.class).resolve(new MockHttpServletRequest("DELETE", path)))
+            assertThat(template.resolve(new MockHttpServletRequest("DELETE", request.path())))
                     .isEqualTo(WhiteListAccess.PROTECTED);
         }));
     }

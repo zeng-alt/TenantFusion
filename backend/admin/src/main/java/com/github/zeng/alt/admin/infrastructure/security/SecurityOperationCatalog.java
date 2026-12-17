@@ -1,22 +1,22 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.domain.base.BasePage;
-import com.github.zeng.alt.admin.domain.model.AbacPermissionCatalogVO;
-import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.BusinessPermission;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
-import com.github.zeng.alt.admin.domain.model.DataPermissionCatalogQuery;
-import com.github.zeng.alt.admin.domain.model.DataPermissionCatalogVO;
-import com.github.zeng.alt.security.data.core.DataPermissionProperties;
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogQuery;
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO;
 import com.github.zeng.alt.security.data.cache.DataPermissionCache;
 import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionDto;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Option;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +24,6 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -69,10 +68,10 @@ public class SecurityOperationCatalog {
     }
 
     public Page<DataPermissionCatalogVO> pageDataOperations(DataPermissionCatalogQuery query) {
-        final String keyword = Option.of(query.keyword()).map(String::strip)
+        final String keyword = Option.of(query.getKeyword()).map(String::strip)
                 .map(value -> value.toLowerCase(Locale.ROOT)).getOrElse("");
         return permissions.pageDataOperations(TenantContextHolder.getTenantId(),
-                Option.of(query.serviceId()).getOrElse(""), keyword, BasePage.toPage(query.pageNo(), query.pageSize()));
+                Option.of(query.getServiceId()).getOrElse(""), keyword, query.toPage(Sort.unsorted()));
     }
 
     public List<String> listDataOperationServices() {
@@ -108,13 +107,9 @@ public class SecurityOperationCatalog {
     }
 
     /** 在规则维护事务中读取并锁定启用的数据权限定义。 */
-    public Option<DataPermissionResource> findDataPermissionForUpdate(String serviceId, String operation) {
-        return permissions.findDataPermissionForUpdate(TenantContextHolder.getTenantId(), serviceId, operation);
-    }
-
-    /** 规则变更提交后清理对应权限和角色的运行时缓存。 */
-    public void invalidateDataRule(String tenant, DataPermissionResource permission, String roleCode) {
-        dataCache.invalidateRule(tenant, permission.getServiceId(), permission.getCode(), roleCode);
+    public Option<DataPermissionResource> lockDataPermission(String tenant, @Nullable String serviceId, String operation) {
+        final String selectedService = StringUtils.hasText(serviceId) ? serviceId : service;
+        return permissions.findDataPermissionForUpdate(tenant, selectedService, operation);
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
@@ -134,7 +129,7 @@ public class SecurityOperationCatalog {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void synchronize(List<SecurityOperationDeclarations.Definition> definitions, DataPermissionProperties properties) {
+    public void synchronize(List<SecurityOperationDeclarations.Definition> definitions) {
         final String tenant = TenantContextHolder.getTenantId();
         final var registered = permissions.findByTenantByAndServiceId(tenant, service).stream().collect(
                 Collectors.toMap(permission -> permission.getResourceType() + ":" + permission.getCode(), permission -> permission));
@@ -142,7 +137,7 @@ public class SecurityOperationCatalog {
                 SecurityOperationDeclarations.Definition::kind,
                 Collectors.groupingBy(SecurityOperationDeclarations.Definition::code, TreeMap::new, Collectors.toList())));
         byKind.forEach((kind, group) -> group.forEach((code, methods) -> {
-            final var operation = operation(methods, properties);
+            final var operation = operation(methods);
             save(tenant, kind, operation, registered.remove(kind.name() + ":" + code));
         }));
         registered.values().forEach(permission -> permission.setEnabled(false));
@@ -175,27 +170,15 @@ public class SecurityOperationCatalog {
                 permission.getMethodSignatures().lines().toList(), permission.isRequiresPolicy(), permission.getServiceId());
     }
 
-    private SecurityOperationVO operation(
-            List<SecurityOperationDeclarations.Definition> methods, DataPermissionProperties properties
-    ) {
+    private SecurityOperationVO operation(List<SecurityOperationDeclarations.Definition> methods) {
         final var first = methods.getFirst();
         if (methods.stream().anyMatch(method -> !method.name().equals(first.name())
                 || !method.resourceType().equals(first.resourceType())
                 || !method.resource().equals(first.resource()) || method.requiresPolicy() != first.requiresPolicy())) {
             throw new IllegalArgumentException("Conflicting declarations for security operation " + first.code());
         }
-        return new SecurityOperationVO(first.code(), first.name(), resource(first, properties),
+        return new SecurityOperationVO(first.code(), first.name(), first.resource(),
                 methods.stream().map(SecurityOperationDeclarations.Definition::method).distinct().toList(),
                 first.requiresPolicy(), service);
-    }
-
-    private String resource(SecurityOperationDeclarations.Definition definition, DataPermissionProperties properties) {
-        if (definition.kind() == SecurityOperationKind.ABAC || StringUtils.hasText(definition.resource())) {
-            return definition.resource();
-        }
-        return properties.getResources().entrySet().stream()
-                .filter(entry -> entry.getValue().getEntity().getName().equals(definition.resourceType()))
-                .map(Map.Entry::getKey).findFirst().orElseThrow(() ->
-                        new IllegalArgumentException("Unregistered data resource for " + definition.method()));
     }
 }

@@ -2,15 +2,15 @@ package com.github.zeng.alt.admin.infrastructure.security;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import com.github.zeng.alt.admin.domain.command.handler.UserCommandHandler;
+import com.github.zeng.alt.admin.domain.command.handler.UserRoleCommandHandler;
+import com.github.zeng.alt.admin.domain.port.security.UserAccountSecurity;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.query.api.UserQueryService;
-import com.github.zeng.alt.admin.infrastructure.repository.RoleRepository;
+import com.github.zeng.alt.admin.infrastructure.repository.JpaUserAccountRepository;
+import com.github.zeng.alt.admin.infrastructure.repository.UserAccountMapper;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRoleRepository;
+import com.github.zeng.alt.admin.interfaces.mapper.UserCommandMapper;
 import com.github.zeng.alt.admin.query.api.dto.PatchProfileDto;
-import com.github.zeng.alt.admin.query.service.UserSecurityService;
-import com.github.zeng.alt.admin.query.service.UserServiceImpl;
-import com.github.zeng.alt.admin.query.service.transformation.UserDtoTransformation;
 import com.github.zeng.alt.security.api.AuthHelper;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.core.WhiteListAutoConfiguration;
@@ -23,6 +23,7 @@ import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.tenant.api.TenantSingleDataSourceProvider;
 import io.vavr.control.Option;
 import io.vavr.control.Try;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,10 +77,13 @@ class JwtAccountStatusTest {
         user.setTenantBy("t001");
         user.setEnabled(true);
         when(users.findById(7L)).thenReturn(Option.of(user));
-        final var service = new UserServiceImpl(
-                users, mock(RoleRepository.class), mock(UserRoleRepository.class), mock(UserQueryService.class),
-                new SecurityProperties(), mock(PasswordEncoder.class), Mappers.getMapper(UserDtoTransformation.class),
-                mock(AuthHelper.class), mock(UserSecurityService.class));
+        final var entities = mock(EntityManager.class);
+        when(entities.getReference(User.class, 7L)).thenReturn(user);
+        when(users.save(user)).thenReturn(user);
+        final var accounts = new JpaUserAccountRepository(users, entities, Mappers.getMapper(UserAccountMapper.class));
+        final var handler = new UserCommandHandler(accounts, mock(UserRoleCommandHandler.class),
+                mock(UserAccountSecurity.class), mock(PasswordEncoder.class), mock(AuthHelper.class));
+        final var mapper = Mappers.getMapper(UserCommandMapper.class);
         runner(users, cached).run(context -> {
             assertThat(context).hasNotFailed();
             final String access = context.getBean(JwtTokenProvider.class).createToken(SecurityUser
@@ -93,7 +97,7 @@ class JwtAccountStatusTest {
             profile.setNickName("updated");
             context.getBean("springSecurityFilterChain", Filter.class).doFilter(request, response, (req, res) -> {
                 reached.set(true);
-                assertThat(service.patchProfile(7L, profile).get()).isEqualTo(7L);
+                assertThat(handler.patchProfile(7L, mapper.toProfile(profile)).get()).isEqualTo(7L);
             });
             assertThat(reached.get()).isEqualTo(cached);
             verify(users, never()).findByUsername(anyString());

@@ -1,18 +1,13 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.query.api.UserQueryService;
-import com.github.zeng.alt.admin.infrastructure.repository.RoleRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRoleRepository;
-import com.github.zeng.alt.admin.query.api.dto.PatchUserDto;
-import com.github.zeng.alt.admin.query.service.UserSecurityService;
-import com.github.zeng.alt.admin.query.service.UserServiceImpl;
-import com.github.zeng.alt.admin.query.service.transformation.UserDtoTransformation;
+import com.github.zeng.alt.admin.domain.command.PatchUserCmd;
+import com.github.zeng.alt.admin.domain.command.handler.UserCommandHandler;
+import com.github.zeng.alt.admin.domain.command.handler.UserRoleCommandHandler;
+import com.github.zeng.alt.admin.domain.model.aggregate.UserAccount;
+import com.github.zeng.alt.admin.domain.port.repository.UserAccountRepository;
 import com.github.zeng.alt.security.api.AuthHelper;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
-import com.github.zeng.alt.security.core.properties.SecurityProperties;
 import com.github.zeng.alt.security.jwt.JwtAuthenticationFilter;
 import com.github.zeng.alt.security.jwt.JwtLoginHelper;
 import com.github.zeng.alt.security.jwt.JwtProperties;
@@ -26,7 +21,7 @@ import io.vavr.control.Option;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.mapstruct.factory.Mappers;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -45,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -76,9 +72,9 @@ class UserTokenRevocationTest {
         storage.setAccessToken(tokens.getAccessCacheKey(otherUser), "other-user");
         storage.setAccessToken(tokens.getAccessCacheKey(otherTenant), "other-tenant");
 
-        final User disabled = disableUser(login);
+        final var disabled = disableUser(login);
 
-        assertThat(disabled.getEnabled()).isFalse();
+        assertThat(disabled.isDisabled()).isTrue();
         assertThat(storage.hasToken(tokens.getAccessCacheKey(access))).isFalse();
         assertThat(storage.hasToken(tokens.getRefreshCacheKey(refresh))).isFalse();
         assertThat(storage.hasToken(tokens.getAccessCacheKey(otherUser))).isTrue();
@@ -94,25 +90,25 @@ class UserTokenRevocationTest {
         assertThat(response.getHeader(properties.getNewAccessTokenHeader())).isNull();
     }
 
-    private User disableUser(JwtLoginHelper login) {
-        final var users = mock(UserRepository.class);
-        final var user = new User();
-        user.setUserId(7L);
-        user.setTenantBy("t001");
+    private UserAccount disableUser(JwtLoginHelper login) {
+        final var users = mock(UserAccountRepository.class);
+        final var user = new UserAccount(Option.some(7L),
+                new UserAccount.Details(Option.some("review-user"), Option.some(true), Option.none()), Option.none(),
+                new UserAccount.Profile(Option.none(), Option.none(), Option.none()));
         when(users.findById(7L)).thenReturn(Option.of(user));
-        final var service = new UserServiceImpl(
-                users, mock(RoleRepository.class), mock(UserRoleRepository.class), mock(UserQueryService.class),
-                new SecurityProperties(), mock(PasswordEncoder.class), Mappers.getMapper(UserDtoTransformation.class),
-                mock(AuthHelper.class), new UserSecurityService(mock(RbacResourceService.class), login));
+        when(users.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        final var service = new UserCommandHandler(users, mock(UserRoleCommandHandler.class),
+                new UserSecurityService(mock(RbacResourceService.class), login), mock(PasswordEncoder.class), mock(AuthHelper.class));
         final SecurityUser admin = principal("1", "t001");
         UserContextHolder.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 admin, null, admin.getAuthorities()));
         TenantContextHolder.setTenantId("t001");
-        final var command = new PatchUserDto();
-        command.setEnabled(false);
+        final var command = new PatchUserCmd(Option.none(), Option.some(false), Option.none(), Option.none());
 
         assertThat(service.patchUser(7L, command).get()).isEqualTo(7L);
-        return user;
+        final var saved = ArgumentCaptor.forClass(UserAccount.class);
+        verify(users).save(saved.capture());
+        return saved.getValue();
     }
 
     private StorageTemplate storageTemplate() {

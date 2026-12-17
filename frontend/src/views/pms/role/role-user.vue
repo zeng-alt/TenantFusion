@@ -50,18 +50,11 @@
       </MeQueryItem>
 
       <MeQueryItem label="性别" :label-width="50">
-        <n-select v-model:value="queryItems.gender" clearable :options="genders" />
+        <DictSelect v-model:value="queryItems.gender" code="sys_gender" clearable />
       </MeQueryItem>
 
       <MeQueryItem label="状态" :label-width="50">
-        <n-select
-          v-model:value="queryItems.enabled"
-          clearable
-          :options="[
-            { label: '启用', value: 1 },
-            { label: '停用', value: 0 },
-          ]"
-        />
+        <NSelect v-model:value="queryItems.enabled" clearable :options="enabledOptions" />
       </MeQueryItem>
     </MeCrud>
   </CommonPage>
@@ -70,8 +63,9 @@
 <script setup>
 import { NAvatar, NButton, NSwitch, NTag } from 'naive-ui'
 import { h } from 'vue'
-import { CommonPage, MeCrud, MeQueryItem } from '@/components'
+import { CommonPage, DictSelect, DictTag, MeCrud, MeQueryItem } from '@/components'
 import { formatDateTime, isSuperAdmin } from '@/utils'
+import { enabledOptions } from '../options.js'
 import api from './api'
 
 defineOptions({ name: 'RoleUser' })
@@ -84,11 +78,6 @@ const queryItems = ref({})
 onMounted(() => {
   $table.value?.handleSearch()
 })
-
-const genders = [
-  { label: '男', value: 1 },
-  { label: '女', value: 2 },
-]
 
 const columns = [
   {
@@ -131,14 +120,14 @@ const columns = [
     title: '性别',
     key: 'gender',
     width: 80,
-    render: ({ gender }) => genders.find(item => gender === item.value)?.label ?? '',
+    render: ({ gender }) => h(DictTag, { code: 'sys_gender', value: gender }),
   },
   {
     title: '创建时间',
-    key: 'createDate',
+    key: 'createdDate',
     width: 180,
     render(row) {
-      return h('span', formatDateTime(row.createTime))
+      return row.createdDate ? formatDateTime(row.createdDate) : '—'
     },
   },
   {
@@ -168,7 +157,7 @@ const columns = [
     fixed: 'right',
     hideInExcel: true,
     render(row) {
-      return row.userRoles?.some(item => item.role?.roleId === +route.params.roleId)
+      return row.userRoles?.some(item => String(item.role?.roleId) === route.params.roleId)
         ? h(
             NButton,
             {

@@ -60,7 +60,9 @@ export function useEventWorkbench(table) {
   }
 
   async function init() {
-    await execute(async () => { services.value = (await api.services()).data })
+    await execute(async () => {
+      services.value = (await api.services()).data
+    })
     if (services.value.length)
       refresh(false)
   }

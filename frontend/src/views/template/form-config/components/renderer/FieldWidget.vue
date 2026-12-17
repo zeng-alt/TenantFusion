@@ -27,20 +27,21 @@
   <!-- 设计态：标签 + 控件 + 选中/悬浮操作条 -->
   <div
     v-else
-    class="group relative min-h-0 rounded-6 transition-all duration-150"
-    :class="[
+    class="min-w-0 rounded-8"
+    :data-selected-field="mode === 'design' && selectedField === field ? '' : undefined"
+    :class="mode === 'design' && [
+      'card-border transition-colors',
       selectedField === field
-        ? 'ring-2 ring-primary/70 shadow-md shadow-primary/15'
-        : mode === 'design' ? 'hover:ring-1 hover:ring-primary/30' : '',
+        ? 'ring-1 ring-primary'
+        : isInvalid ? 'ring-1 ring-red-500/40' : 'hover:ring-1 hover:ring-primary/30',
       hiddenDimmed ? 'opacity-50' : '',
-      isInvalid ? 'bg-red-50/60 ring-2 ring-red-500/60 dark:bg-red-500/10' : '',
     ]"
     @click.stop="handleSelect"
   >
     <!-- labelPlacement=left：标签与控件左右排列 -->
     <div
       v-if="labelPlacement === 'left'"
-      class="flex items-center gap-8 px-4 py-6"
+      class="flex items-center gap-8 px-10 py-8"
     >
       <div
         class="flex flex-col shrink-0 items-start"
@@ -100,7 +101,7 @@
 
     <!-- labelPlacement=top：标签在上、控件在下 -->
     <div v-else>
-      <div class="flex items-start gap-4 px-4 pt-6">
+      <div class="flex items-start gap-4 px-10 pt-8">
         <span
           class="min-w-0 flex-1 truncate text-12 text-gray-600 font-500 dark:text-gray-300"
           :style="{ textAlign: labelAlign === 'right' ? 'right' : 'left' }"
@@ -131,7 +132,7 @@
         </NTag>
       </div>
 
-      <div class="px-4 pb-4 pt-4">
+      <div class="px-10 pb-8 pt-4">
         <component
           :is="widget"
           :field="field"
@@ -156,22 +157,21 @@
       </div>
     </div>
 
-    <!-- 设计态悬浮操作条 -->
     <div
-      v-if="mode === 'design'"
-      class="absolute right-6 top-6 z-10 flex items-center rounded-4 px-4 py-2 opacity-0 transition-opacity group-hover:opacity-100"
+      v-if="mode === 'design' && selectedField === field"
+      class="flex justify-end px-10 pb-6"
     >
       <NButtonGroup size="small" class="gap-2">
         <NTooltip>
           <template #trigger>
             <NButton
               text
-              ghost
+              aria-label="上移字段"
               :disabled="index === 0"
               @click.stop="emit('move', field, -1)"
             >
               <template #icon>
-                <i class="i-material-symbols:arrow-upward text-14" />
+                <i class="i-fe:arrow-up text-14" aria-hidden="true" />
               </template>
             </NButton>
           </template>
@@ -181,12 +181,12 @@
           <template #trigger>
             <NButton
               text
-              ghost
+              aria-label="下移字段"
               :disabled="index === total - 1"
               @click.stop="emit('move', field, 1)"
             >
               <template #icon>
-                <i class="i-material-symbols:arrow-downward text-14" />
+                <i class="i-fe:arrow-down text-14" aria-hidden="true" />
               </template>
             </NButton>
           </template>
@@ -196,12 +196,12 @@
           <template #trigger>
             <NButton
               text
-              ghost
               type="error"
+              aria-label="删除字段"
               @click.stop="emit('delete', field)"
             >
               <template #icon>
-                <i class="i-material-symbols:delete-outline text-14" />
+                <i class="i-fe:trash-2 text-14" aria-hidden="true" />
               </template>
             </NButton>
           </template>

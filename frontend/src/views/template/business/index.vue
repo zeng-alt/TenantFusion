@@ -1,102 +1,104 @@
 <template>
-  <CommonPage>
-    <div class="h-full min-h-0">
-      <NLayout has-sider class="h-full overflow-hidden border border-light_border rounded-8 transition-colors dark:border-dark_border">
-        <!-- 左侧：业务树 -->
-        <NLayoutSider
-          bordered
-          class="auto-bg"
-          :width="280"
-          :native-scrollbar="false"
-          collapse-mode="width"
-          :collapsed-width="0"
-          show-trigger="arrow-circle"
-        >
-          <div class="h-full p-10">
-            <BusinessTree
-              ref="treeRef"
-              :tree="treeData"
-              :selected-id="current?.businessId"
-              @select="handleSelect"
-              @refresh="handleTreeRefresh"
-            />
-          </div>
-        </NLayoutSider>
+  <CommonPage title="业务管理">
+    <template v-if="treeData.length" #action>
+      <NButton type="primary" @click="createBusiness()">
+        <template #icon>
+          <i class="i-lucide:plus" aria-hidden="true" />
+        </template>
+        新增业务
+      </NButton>
+    </template>
 
-        <!-- 右侧：关联配置表单渲染 -->
-        <NLayoutContent class="min-h-0 auto-bg-highlight">
-          <BusinessFormPanel
-            ref="formPanelRef"
-            :business="current"
-            @refresh="handleFormRefresh"
-          />
-        </NLayoutContent>
-      </NLayout>
+    <NAlert v-if="treeError" type="error" class="mb-16">
+      业务目录加载失败。
+      <NButton text type="primary" class="ml-8" :disabled="loading" @click="loadTree()">
+        重试
+      </NButton>
+    </NAlert>
+
+    <div v-if="treeData.length" class="grid min-w-0 items-start gap-24 lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-28">
+      <BusinessTree
+        :tree="treeData" :selected-id="selectedId" :loading="loading"
+        @select="selectedId = $event" @refresh="refreshBusiness" @create-child="createBusiness"
+        @edit="editBusiness" @remove="removeBusiness"
+      />
+      <BusinessFormPanel ref="formPanel" :business="current" @edit="editBusiness(current)" @refresh="loadTree()" />
     </div>
+
+    <div v-else-if="loading" class="min-h-320 f-c-c">
+      <NSpin />
+    </div>
+
+    <div v-else-if="!treeError" class="min-h-360 f-c-c">
+      <NEmpty size="large" description="还没有业务">
+        <template #icon>
+          <i class="i-lucide:briefcase-business text-primary" aria-hidden="true" />
+        </template>
+        <template #extra>
+          <NButton type="primary" @click="createBusiness()">
+            <template #icon>
+              <i class="i-lucide:plus" aria-hidden="true" />
+            </template>
+            新增业务
+          </NButton>
+        </template>
+      </NEmpty>
+    </div>
+
+    <BusinessEditModal ref="editor" :tree="treeData" @refresh="loadTree" />
   </CommonPage>
 </template>
 
 <script setup>
-import { NLayout, NLayoutContent, NLayoutSider } from 'naive-ui'
-import { onMounted, ref } from 'vue'
+import { NAlert, NButton, NEmpty, NSpin } from 'naive-ui'
+import { computed, onMounted, ref } from 'vue'
 import { CommonPage } from '@/components'
 import api from './api'
+import BusinessEditModal from './components/BusinessEditModal.vue'
 import BusinessFormPanel from './components/BusinessFormPanel.vue'
 import BusinessTree from './components/BusinessTree.vue'
 
 defineOptions({ name: 'BusinessMgt' })
 
 const treeData = ref([])
-const current = ref(null)
-const treeRef = ref(null)
-const formPanelRef = ref(null)
+const selectedId = ref(null)
+const loading = ref(false)
+const treeError = ref(false)
+const editor = ref(null)
+const formPanel = ref(null)
+const current = computed(() => findById(treeData.value, selectedId.value))
 
-onMounted(async () => {
-  await loadTree()
-})
+onMounted(() => loadTree())
 
-async function loadTree() {
+async function loadTree(preferredId = selectedId.value) {
+  if (loading.value)
+    return
+  loading.value = true
+  treeError.value = false
   try {
     const { data } = await api.tree()
-    treeData.value = data || []
-    // 默认选中第一个根节点
-    if (!current.value && treeData.value.length) {
-      current.value = treeData.value[0]
-      formPanelRef.value?.load()
-    }
+    treeData.value = data ?? []
+    selectedId.value = findById(treeData.value, preferredId)?.businessId ?? treeData.value[0]?.businessId ?? null
   }
-  catch (error) {
-    console.error(error)
-    $message.error('加载业务树失败')
+  catch {
+    treeError.value = true
+  }
+  finally {
+    loading.value = false
   }
 }
 
-function handleSelect(node) {
-  if (!node) {
-    current.value = null
-    return
-  }
-  current.value = node
-  formPanelRef.value?.load()
-}
-
-function handleTreeRefresh(node) {
-  loadTree()
-  if (node)
-    current.value = node
-}
-
-function handleFormRefresh(node) {
-  loadTree().then(() => {
-    if (node?.businessId) {
-      current.value = findById(treeData.value, node.businessId) || node
-      formPanelRef.value?.load()
-    }
-  })
+async function refreshBusiness() {
+  const formConfigId = current.value?.formConfigId
+  await loadTree()
+  if (formConfigId && current.value?.formConfigId === formConfigId)
+    await formPanel.value?.refresh()
 }
 
 function findById(list, id) {
-  for (const item of list || []) {
+  if (id == null)
+    return null
+  for (const item of list ?? []) {
     if (String(item.businessId) === String(id))
       return item
     const found = findById(item.children, id)
@@ -104,5 +106,40 @@ function findById(list, id) {
       return found
   }
   return null
+}
+
+function createBusiness(parent) {
+  editor.value?.handleOpen({
+    action: 'add',
+    title: parent ? '新增下级业务' : '新增业务',
+    row: { parentId: parent?.businessId ?? null },
+  })
+}
+
+function editBusiness(row) {
+  editor.value?.handleOpen({
+    action: 'edit',
+    title: '编辑业务',
+    row,
+  })
+}
+
+function removeBusiness(row) {
+  $dialog.warning({
+    title: '删除业务',
+    content: `确认删除“${row.name}”？`,
+    positiveText: '删除',
+    negativeText: '取消',
+    async onPositiveClick() {
+      try {
+        await api.delete(row.businessId)
+        $message.success('业务已删除')
+        await loadTree()
+      }
+      catch {
+        return false
+      }
+    },
+  })
 }
 </script>

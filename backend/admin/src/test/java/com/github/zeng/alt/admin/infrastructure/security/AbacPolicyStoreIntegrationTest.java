@@ -1,5 +1,10 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.command.handler.AbacPolicyCommandHandler;
+import com.github.zeng.alt.admin.domain.command.AbacPolicyOrderCmd;
+import com.github.zeng.alt.admin.domain.service.AbacPolicyWriteService;
+import com.github.zeng.alt.admin.domain.port.security.AbacManagementAccess;
+import com.github.zeng.alt.admin.domain.port.security.AbacPolicyMaintenance;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Department;
@@ -20,6 +25,7 @@ import com.github.zeng.alt.security.abac.AbacContext;
 import com.github.zeng.alt.security.abac.AbacPolicy;
 import com.github.zeng.alt.security.abac.AbacTemplate;
 import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
+import com.github.zeng.alt.security.abac.server.AbacPolicyService;
 import com.github.zeng.alt.security.abac.core.AbacPolicyLoader;
 import com.github.zeng.alt.security.abac.core.AbacProperties;
 import com.github.zeng.alt.security.abac.core.AbacTemplateImpl;
@@ -45,6 +51,8 @@ import java.util.Map;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 在 H2 上跑真实 Spring Data 仓储代理，验证「保存 SpEL → 按租户加载 → 授权求值」闭环。
@@ -208,11 +216,14 @@ class AbacPolicyStoreIntegrationTest {
             final var first = fixture.store().create(new AbacPolicyCreateCmd("t001", "store:order", "true", true)).get();
             final var second = fixture.store().create(new AbacPolicyCreateCmd("t001", "store:order", "false", true)).get();
             final Long secondId = Long.valueOf(second.id());
-            assertThat(fixture.orders().move("t001", 106L, false, secondId, 1).getLeft().code())
+            assertThat(fixture.commands().move(secondId, new AbacPolicyOrderCmd("admin", "store:order", false, 1))
+                    .getLeft().code())
                     .isEqualTo("POLICY_NOT_FOUND");
-            assertThat(fixture.orders().move("t001", 106L, true, secondId, 3).getLeft().code())
+            assertThat(fixture.commands().move(secondId, new AbacPolicyOrderCmd("admin", "store:order", true, 3))
+                    .getLeft().code())
                     .isEqualTo("INVALID_POLICY_POSITION");
-            assertThat(fixture.orders().move("t001", 106L, true, secondId, 1).get()).isTrue();
+            assertThat(fixture.commands().move(secondId, new AbacPolicyOrderCmd("admin", "store:order", true, 1)).get())
+                    .isTrue();
             assertThat(fixture.loader().list(request)).extracting(AbacPolicy::id).containsExactly(second.id(), first.id());
             return null;
         });
@@ -225,6 +236,20 @@ class AbacPolicyStoreIntegrationTest {
             }, new AbacProperties());
             assertThat(template.authorize(request).get().getLeft().code()).isEqualTo("POLICY_DENIED");
             assertThat(evaluated).containsExactly("false");
+
+            final var moving = fixture.loader().list(request).getFirst();
+            final var post = fixture.store().create(new AbacPolicyCreateCmd("t001", "store:order", "true", false)).get();
+            fixture.store().update(new AbacPolicy(moving.id(), moving.tenant(), moving.permission(), moving.condition(),
+                    false)).get();
+            final var rules = new JpaRepositoryFactory(entityManager).getRepository(PolicyRuleRepository.class);
+            assertThat(rules.listForOrdering("t001", 106L, true)).extracting(PolicyRule::getExecutionOrder)
+                    .containsExactly(1);
+            assertThat(rules.listForOrdering("t001", 106L, false)).extracting(PolicyRule::getId)
+                    .containsExactly(Long.valueOf(post.id()), Long.valueOf(moving.id()));
+
+            fixture.store().delete("t001", post.id()).get();
+            assertThat(rules.listForOrdering("t001", 106L, false)).extracting(PolicyRule::getExecutionOrder)
+                    .containsExactly(1);
             return null;
         });
     }
@@ -250,13 +275,18 @@ class AbacPolicyStoreIntegrationTest {
                 org.mockito.Mockito.mock(com.github.zeng.alt.security.data.cache.DataPermissionCache.class));
         final var methods = org.mockito.Mockito.mock(AbacMethodResolver.class, invocation -> invocation.getArgument(1));
         final var repository = new JpaAbacPolicyRepository(rules, mapper, catalog, methods);
-        final var orders = new JpaAbacPolicyOrderRepository(rules);
+        final var writer = new JpaAbacPolicyRuleRepository(rules, catalog, mapper, entityManager);
+        final var access = mock(AbacManagementAccess.class);
+        when(access.requireTenant("abac:policies:reorder")).thenReturn("t001");
+        when(access.requirePermissionId("admin", "store:order")).thenReturn(106L);
+        final var commands = new AbacPolicyCommandHandler(access, mock(AbacPolicyMaintenance.class),
+                mock(AbacPolicyService.class), writer, event -> { });
         final AbacPolicyLoader loader = context -> repository.list(
                 new com.github.zeng.alt.security.abac.policy.AbacPolicyQuery(context.tenant(), context.permission()))
                 .getOrElseThrow(failure -> new IllegalStateException(failure.message()));
         return new Fixture(
-                new JpaAbacPolicyStore(rules, catalog, mapper, orders),
-                orders,
+                new AbacPolicyWriteService(writer),
+                commands,
                 loader,
                 new AbacTemplateImpl(loader, new SpelAbacEvaluator(), new AbacProperties()));
     }
@@ -266,8 +296,8 @@ class AbacPolicyStoreIntegrationTest {
     }
 
     private record Fixture(
-            JpaAbacPolicyStore store,
-            JpaAbacPolicyOrderRepository orders,
+            AbacPolicyWriteService store,
+            AbacPolicyCommandHandler commands,
             AbacPolicyLoader loader,
             AbacTemplate template
     ) {

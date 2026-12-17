@@ -162,7 +162,9 @@ class OssFileControllerTest {
     @Test
     void detail_withNonExistentId_shouldReturn404() throws Exception {
         mockMvc.perform(get("/oss-files/{id}", 99999L))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.title").value("文件记录不存在"));
     }
 
     @Test
@@ -204,7 +206,9 @@ class OssFileControllerTest {
         mockMvc.perform(put("/oss-files/{id}", 99999L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.title").value("文件记录不存在"));
     }
 
     @Test
@@ -222,6 +226,8 @@ class OssFileControllerTest {
     @Test
     void delete_withNonExistentId_shouldReturn404() throws Exception {
         mockMvc.perform(delete("/oss-files/{id}", 99999L))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.title").value("文件记录不存在"));
     }
 }

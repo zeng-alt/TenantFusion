@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.data.client;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.feign.api.ServiceCall;
 import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionsCmd;
@@ -23,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public interface DataPermissionFeignClient {
     @ServiceCall(mode = ServiceCallMode.USER)
     @GetMapping(DataPermissionRemoteApi.RESOLVE_PATH)
-    DataPermissionScopeDto resolve(
+    RestResponse<DataPermissionScopeDto> resolve(
             @RequestParam("tenant") String tenant,
             @RequestParam("resource") String resource,
             @RequestParam("permission") String permission
@@ -31,5 +32,5 @@ public interface DataPermissionFeignClient {
 
     @ServiceCall(mode = ServiceCallMode.SERVICE)
     @PutMapping(DataPermissionRemoteApi.DEFINITIONS_PATH)
-    Boolean replace(@RequestBody DataPermissionDefinitionsCmd command);
+    RestResponse<Boolean> replace(@RequestBody DataPermissionDefinitionsCmd command);
 }

@@ -43,8 +43,8 @@
       </MeQueryItem>
     </MeCrud>
 
-    <MeModal ref="modalRef" width="860px" :show-footer="false">
-      <n-descriptions :column="2" label-placement="left" bordered>
+    <MeModal ref="modalRef" width="min(860px, 96vw)" :show-footer="false">
+      <n-descriptions :column="2" size="small" label-placement="left" bordered :content-style="{ overflowWrap: 'anywhere' }">
         <n-descriptions-item label="操作模块">
           {{ detail.title || '-' }}
         </n-descriptions-item>
@@ -66,7 +66,10 @@
         <n-descriptions-item label="请求方式">
           {{ detail.requestMethod || '-' }}
         </n-descriptions-item>
-        <n-descriptions-item label="请求URL">
+        <n-descriptions-item>
+          <template #label>
+            <CopyableLabel label="请求URL" :content="detail.operUrl" />
+          </template>
           {{ detail.operUrl || '-' }}
         </n-descriptions-item>
         <n-descriptions-item label="操作状态">
@@ -80,36 +83,41 @@
         <n-descriptions-item label="消耗时间">
           {{ detail.costTime != null ? `${detail.costTime} ms` : '-' }}
         </n-descriptions-item>
-        <n-descriptions-item label="请求方法">
+        <n-descriptions-item>
+          <template #label>
+            <CopyableLabel label="请求方法" :content="detail.method" />
+          </template>
           {{ detail.method || '-' }}
+        </n-descriptions-item>
+        <n-descriptions-item v-for="{ label, content } in parameters" :key="label" :span="2">
+          <template #label>
+            <CopyableLabel :label="label" :content="content" />
+          </template>
+          <n-log v-if="content" class="parameter-log" style="height: auto" :log="content" :font-size="13" :line-height="1.5" />
+          <n-text v-else depth="3">
+            未记录
+          </n-text>
         </n-descriptions-item>
       </n-descriptions>
 
-      <div class="mt-20">
-        <div class="mb-8 text-14 font-bold">
-          请求参数
-        </div>
-        <pre class="log-pre">{{ prettyJson(detail.operParam) }}</pre>
-      </div>
-      <div class="mt-20">
-        <div class="mb-8 text-14 font-bold">
-          返回参数
-        </div>
-        <pre class="log-pre">{{ prettyJson(detail.jsonResult) }}</pre>
-      </div>
-      <div v-if="detail.errorMsg" class="mt-20">
-        <div class="mb-8 text-14 font-bold">
-          错误消息
-        </div>
-        <pre class="log-pre">{{ detail.errorMsg }}</pre>
-      </div>
+      <n-alert v-if="detail.errorMsg" class="mt-16" type="error">
+        <template #header>
+          <CopyableLabel label="错误消息" :content="detail.errorMsg" />
+        </template>
+        <n-scrollbar style="max-height: 200px">
+          <div class="whitespace-pre-wrap break-all">
+            {{ detail.errorMsg }}
+          </div>
+        </n-scrollbar>
+      </n-alert>
     </MeModal>
   </CommonPage>
 </template>
 
 <script setup>
 import { NButton, NTag } from 'naive-ui'
-import { h, onMounted, ref } from 'vue'
+import { renderProCopyableText } from 'pro-naive-ui'
+import { computed, h, onMounted, ref } from 'vue'
 import { MeCrud, MeModal, MeQueryItem } from '@/components'
 import { formatDateTime } from '@/utils'
 import api from './api'
@@ -147,18 +155,28 @@ function businessTypeText(value) {
 }
 
 function prettyJson(value) {
-  if (!value)
-    return '-'
+  if (value == null || value === '')
+    return ''
   try {
     return JSON.stringify(JSON.parse(value), null, 2)
   }
   catch {
-    return value
+    return String(value)
   }
 }
 
 const modalRef = ref(null)
 const detail = ref({})
+const parameters = computed(() => [
+  { label: '请求参数', content: prettyJson(detail.value.operParam) },
+  { label: '返回参数', content: prettyJson(detail.value.jsonResult) },
+])
+
+function CopyableLabel(props) {
+  if (!props.content)
+    return props.label
+  return renderProCopyableText(props.label, { source: () => props.content, legacy: true })
+}
 
 function handleDetail(row) {
   detail.value = row
@@ -228,17 +246,7 @@ const columns = [
 </script>
 
 <style scoped>
-.log-pre {
-  margin: 0;
-  padding: 12px;
-  max-height: 300px;
-  overflow: auto;
-  background-color: #fafafc;
-  border: 1px solid #e0e0e6;
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
+.parameter-log :deep(.n-scrollbar) {
+  max-height: min(300px, 32vh);
 }
 </style>

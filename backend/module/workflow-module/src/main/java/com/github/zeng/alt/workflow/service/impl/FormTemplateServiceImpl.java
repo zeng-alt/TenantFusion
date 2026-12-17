@@ -55,9 +55,8 @@ public class FormTemplateServiceImpl implements FormTemplateService {
     @Transactional(readOnly = true)
     public PageRestResponse<FormTemplateVO> page(FormTemplateQuery query) {
         Predicate predicate = buildPredicate(query);
-        Page<FormTemplateEntity> pageResult = formTemplateRepository.findAll(predicate, query.toPage());
-        List<FormTemplateVO> vos = pageResult.getContent().stream().map(formTemplateMapper::toVO).toList();
-        return PageRestResponse.of(vos, pageResult.getTotalElements(), query.getPageSize(), query.getPageNo());
+        final Page<FormTemplateEntity> page = formTemplateRepository.findAll(predicate, query.toPage());
+        return PageRestResponse.of(page.map(formTemplateMapper::toVO));
     }
 
     @Override

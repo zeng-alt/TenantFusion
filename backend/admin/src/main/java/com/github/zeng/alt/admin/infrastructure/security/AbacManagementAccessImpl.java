@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.domain.port.AbacManagementAccess;
+import com.github.zeng.alt.admin.domain.port.security.AbacManagementAccess;
 import com.github.zeng.alt.security.api.AuthHelper;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;

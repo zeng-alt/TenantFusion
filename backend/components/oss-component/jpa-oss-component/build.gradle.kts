@@ -14,6 +14,7 @@ tasks.withType<JavaCompile> {
 }
 
 dependencies {
+    implementation(project(":backend:components:log-component:api-log-component"))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     implementation("org.springframework.boot:spring-boot-hibernate")
     api(project(":backend:components:oss-component:core-oss-component"))

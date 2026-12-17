@@ -1,11 +1,11 @@
 package com.github.zeng.alt.security.abac.server.web;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQuery;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQueryService;
+import com.github.zeng.alt.security.abac.policy.AbacPolicySnapshotDto;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,11 +22,16 @@ public class AbacPolicyController {
     private final AbacPolicyQueryService queries;
 
     @GetMapping(AbacPolicyQueryService.PATH)
-    public ResponseEntity<?> get(@RequestParam String tenant, @RequestParam String permission) {
+    public RestResponse<AbacPolicySnapshotDto> get(
+            @RequestParam String tenant,
+            @RequestParam String permission,
+            HttpServletResponse response
+    ) {
         return queries.get(new AbacPolicyQuery(tenant, permission)).fold(failure -> {
-            final HttpStatus status = "POLICY_SCOPE_MISMATCH".equals(failure.code()) || "TENANT_MISMATCH".equals(failure.code())
-                    ? HttpStatus.FORBIDDEN : HttpStatus.INTERNAL_SERVER_ERROR;
-            return ResponseEntity.status(status).body(ProblemDetail.forStatusAndDetail(status, failure.message()));
-        }, ResponseEntity::ok);
+            final int status = "POLICY_SCOPE_MISMATCH".equals(failure.code()) || "TENANT_MISMATCH".equals(failure.code())
+                    ? HttpServletResponse.SC_FORBIDDEN : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+            response.setStatus(status);
+            return RestResponse.<AbacPolicySnapshotDto>fail(failure.message()).code(status);
+        }, RestResponse::success);
     }
 }

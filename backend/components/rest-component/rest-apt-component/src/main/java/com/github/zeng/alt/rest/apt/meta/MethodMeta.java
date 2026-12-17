@@ -39,6 +39,23 @@ public enum MethodMeta {
         return methodName;
     }
 
+    /** 供接口文档和操作日志共用的操作名称。 */
+    public String summary(String entityName) {
+        return switch (this) {
+            case LIST -> "分页查询" + entityName + "列表";
+            case LIST_ALL -> "条件查询所有" + entityName + "（不分页）";
+            case DETAIL -> "获取" + entityName + "详情";
+            case CREATE -> "新增" + entityName;
+            case UPDATE -> "全量更新" + entityName;
+            case PATCH -> "部分更新" + entityName;
+            case DELETE -> "批量删除" + entityName;
+            case SORT -> "批量重排序" + entityName;
+            case SEARCH -> "搜索" + entityName + "（GET）";
+            case SEARCH_BODY -> "搜索" + entityName + "（POST）";
+            case TREE -> "获取" + entityName + "树";
+        };
+    }
+
     public String getHttpMethod() {
         return httpMethod;
     }

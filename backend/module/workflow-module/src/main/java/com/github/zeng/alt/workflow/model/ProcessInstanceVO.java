@@ -16,7 +16,7 @@ import java.util.List;
  */
 @Data
 @Builder
-@DataResource("workflow-process-instance")
+@DataResource(value = "workflow-process-instance", name = "流程实例")
 @Schema(name = "流程实例")
 public class ProcessInstanceVO implements Serializable {
 

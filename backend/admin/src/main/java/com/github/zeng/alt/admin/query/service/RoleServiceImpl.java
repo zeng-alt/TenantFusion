@@ -1,11 +1,10 @@
 package com.github.zeng.alt.admin.query.service;
 
+import com.github.zeng.alt.admin.domain.command.handler.UserRoleCommandHandler;
 import com.github.zeng.alt.admin.infrastructure.entity.*;
 import com.github.zeng.alt.admin.infrastructure.repository.PermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.RoleRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRoleRepository;
 import com.github.zeng.alt.admin.query.api.RoleService;
 import com.github.zeng.alt.admin.query.api.dto.AuthorizePermissionDto;
 import com.github.zeng.alt.admin.query.api.dto.CreateRoleDto;
@@ -36,9 +35,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RoleServiceImpl implements RoleService {
 
-    private final UserRepository userRepository;
+    private final UserRoleCommandHandler userRoles;
     private final RoleRepository roleRepository;
-    private final UserRoleRepository userRoleRepository;
     private final RolePermissionRepository rolePermissionRepository;
     private final PermissionRepository permissionRepository;
     private final RoleDtoTransformation roleDtoTransformation;
@@ -79,40 +77,13 @@ public class RoleServiceImpl implements RoleService {
     @Override
     @Transactional(rollbackOn = Exception.class)
     public void addRoleUsers(Long roleId, List<Long> userIds) {
-        if (userIds.stream().anyMatch(authHelper::hasSuperUser)) {
-            throw new BaseException("内置超级用户不能修改");
-        }
-        Role role = roleRepository.findById(roleId).getOrNull();
-        if (role == null) {
-            throw new BaseException("角色不存在");
-        }
-        for (Long userId : userIds) {
-            if (!userRoleRepository.existsByUserIdAndRoleId(userId, roleId)) {
-                User user = userRepository.findById(userId).getOrNull();
-                if (user != null) {
-                    UserRole userRole = new UserRole();
-                    userRole.setUser(user);
-                    userRole.setRole(role);
-                    userRoleRepository.save(userRole);
-                }
-            }
-        }
-        rbacResourceService.removeUserRole(userIds.stream().map(String::valueOf).toList());
+        userRoles.addRoleUsers(roleId, userIds);
     }
 
     @Override
     @Transactional(rollbackOn = Exception.class)
     public void removeRoleUsers(Long roleId, List<Long> userIds) {
-        if (userIds.stream().anyMatch(authHelper::hasSuperUser)) {
-            throw new BaseException("内置超级用户不能修改");
-        }
-        if (roleRepository.findById(roleId).isEmpty()) {
-            throw new BaseException("角色不存在");
-        }
-        for (Long userId : userIds) {
-            userRoleRepository.deleteByUserIdAndRoleId(userId, roleId);
-        }
-        rbacResourceService.removeUserRole(userIds.stream().map(String::valueOf).toList());
+        userRoles.removeRoleUsers(roleId, userIds);
     }
 
     @Override

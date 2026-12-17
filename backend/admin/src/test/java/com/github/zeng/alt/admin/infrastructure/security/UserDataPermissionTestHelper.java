@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.domain.model.UserDataPermission;
+import com.github.zeng.alt.admin.domain.port.security.UserDataPermission;
 
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,8 +19,6 @@ final class UserDataPermissionTestHelper {
     private final RbacResourceService rbac;
     private static final List<String> ROLES = List.of(
             "DP_SELF", "DP_DEPT", "DP_TREE", "DP_SET", "DP_ALL", "DP_EMPTY", "DP_DENIED");
-    private static final List<String> PERMISSIONS = List.of(UserDataPermission.LIST, UserDataPermission.DETAIL,
-            UserDataPermission.INFO, UserDataPermission.SEARCH);
 
     UserDataPermissionTestHelper(JdbcTemplate jdbc, RbacResourceService rbac) {
         this.jdbc = jdbc;
@@ -95,46 +93,44 @@ final class UserDataPermissionTestHelper {
     }
 
     private void seedRoleScopes(int index, long roleId) {
-        if (index < 6) {
-            jdbc.update("""
-                    insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                    select ?, ?, permission_id, 'master', false from main_permission
-                    where tenant_by = 'master' and service_id = 'admin-application'
-                      and resource_type = 'ABAC' and code = 'user:info'
-                    """, 865000L + index, roleId);
+        if (index == 6) {
+            return;
         }
+        jdbc.update("""
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
+                select ?, ?, permission_id, 'master', false from main_permission
+                where tenant_by = 'master' and service_id = 'admin-application'
+                  and resource_type = 'ABAC' and code = 'user:info'
+                """, 865000L + index, roleId);
         final List<Long> ids = List.of(10049L, 10050L, 20261112001L, 20261112002L);
         IntStream.range(0, ids.size()).forEach(operation -> {
-            if (index == 6) {
-                return;
-            }
             jdbc.update("""
                     insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
                     values (?, ?, ?, 'master', false) on conflict (role_permission_id) do nothing
                     """, 860000L + index * 10 + operation, roleId, ids.get(operation));
-            if (index >= 5) {
-                return;
-            }
-            final String scope = List.of("SELF", "DEPT", "DEPT_TREE", "DEPT_SET", "ALL").get(index);
-            final long policyId = 870000L + index * 10 + operation;
-            final Long permissionId = jdbc.queryForObject("""
-                    select permission_id from main_permission
-                    where tenant_by = 'master' and service_id = 'admin-application'
-                      and resource_type = 'DATA' and code = ?
-                    """, Long.class, PERMISSIONS.get(operation));
-            jdbc.update("""
-                    insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                    values (?, ?, ?, 'master', false)
-                    """, 864000L + index * 10 + operation, roleId, permissionId);
-            jdbc.update("""
-                    insert into main_data_permission
-                      (data_permission_id, tenant_by, permission_id, role_code, scope_type, is_enabled)
-                    values (?, 'master', ?, ?, ?, true)
-                    """, policyId, permissionId, ROLES.get(index), scope);
-            if (index == 3) {
-                jdbc.update("insert into main_data_permission_department values (?, 830030)", policyId);
-            }
         });
+        if (index >= 5) {
+            return;
+        }
+        final String scope = List.of("SELF", "DEPT", "DEPT_TREE", "DEPT_SET", "ALL").get(index);
+        final long policyId = 870000L + index * 10;
+        final Long permissionId = jdbc.queryForObject("""
+                select permission_id from main_permission
+                where tenant_by = 'master' and service_id = 'admin-application'
+                  and resource_type = 'DATA' and code = ?
+                """, Long.class, UserDataPermission.RESOURCE);
+        jdbc.update("""
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
+                values (?, ?, ?, 'master', false)
+                """, 864000L + index * 10, roleId, permissionId);
+        jdbc.update("""
+                insert into main_data_permission
+                  (data_permission_id, tenant_by, permission_id, role_code, scope_type, is_enabled)
+                values (?, 'master', ?, ?, ?, true)
+                """, policyId, permissionId, ROLES.get(index), scope);
+        if (index == 3) {
+            jdbc.update("insert into main_data_permission_department values (?, 830030)", policyId);
+        }
     }
 
 }

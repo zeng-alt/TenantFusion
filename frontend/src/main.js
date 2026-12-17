@@ -18,8 +18,6 @@ import { setupRouter } from './router'
 import { setupStore } from './store'
 import { setupNaiveDiscreteApi } from './utils'
 
-import '@zeng-alt/camunda7-ui/style.css'
-
 import '@/styles/reset.css'
 import '@/styles/global.css'
 import 'uno.css'

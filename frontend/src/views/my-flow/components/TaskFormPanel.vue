@@ -42,11 +42,10 @@
 </template>
 
 <script setup>
-import { FormPreview } from '@zeng-alt/camunda7-ui'
 import { FormRenderer } from '@zeng-alt/formkit-form-builder/renderer'
 import { defineAsyncComponent, markRaw, onBeforeUpdate, ref, watch } from 'vue'
-import { request } from '@/utils'
 import { useFormBuilderTheme } from '@/composables/useFormBuilderTheme'
+import { request } from '@/utils'
 import { createFormBuilderConfig } from '@/views/template/form/formBuilderConfig'
 
 defineOptions({ name: 'TaskFormPanel' })
@@ -58,6 +57,8 @@ const props = defineProps({
     default: () => [],
   },
 })
+
+const FormPreview = defineAsyncComponent(() => import('@/components/workflow/camunda/form-preview').then(m => m.FormPreview))
 
 const formBuilderConfig = createFormBuilderConfig()
 const formBuilderTheme = useFormBuilderTheme()

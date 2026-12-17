@@ -30,7 +30,7 @@ class DataPermissionMappingTest {
     }
 
     @Test
-    void refusesQueryCacheForDelayedPermissionParameters() {
+    void refusesQueryCacheForScopedPredicates() {
         assertThatThrownBy(() -> metadata(Missing.class, Map.of(
                 "hibernate.cache.use_query_cache", true,
                 "hibernate.cache.region.factory_class", NoCachingRegionFactory.INSTANCE

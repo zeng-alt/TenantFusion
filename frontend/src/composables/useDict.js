@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useDictStore } from '@/store'
 import { request } from '@/utils'
 import { dedupeAsync } from '@/utils/common'
@@ -19,26 +19,27 @@ const fetchDictByCode = dedupeAsync(async (code) => {
 
 export function useDict(code) {
   const dictStore = useDictStore()
-  const dictData = ref([])
+  const dictData = computed(() => dictStore.dictMap[code] ?? [])
   const loading = ref(false)
 
   async function fetchDict() {
-    if (dictStore.dictMap[code]) {
-      dictData.value = dictStore.dictMap[code]
-      return
-    }
     loading.value = true
     try {
       const data = await fetchDictByCode(code)
       dictStore.setDictData(code, data)
-      dictData.value = data
+    }
+    catch {
+      // 请求拦截器展示错误，保留重试入口。
     }
     finally {
       loading.value = false
     }
   }
 
-  fetchDict()
+  watch(() => dictStore.dictMap[code], (items) => {
+    if (!items)
+      fetchDict()
+  }, { immediate: true })
 
   const options = computed(() =>
     dictData.value.map(item => ({

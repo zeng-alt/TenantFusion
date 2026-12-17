@@ -1,5 +1,6 @@
 package com.github.zeng.alt.tenant.remote;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
 import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
@@ -48,7 +49,9 @@ public class RemoteTenantStoreAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(TenantDataSourceResolver.class)
     public TenantDataSourceResolver remoteTenantDataSourceResolver(TenantAdminApi api) {
-        return key -> Try.of(() -> Option.of(api.getConnection(key)))
+        return key -> Try.of(() -> Option.of(api.getConnection(key))
+                        .filter(RestResponse::isSuccess)
+                        .flatMap(response -> Option.of(response.getData())))
                 .recover(FeignException.NotFound.class, failure -> Option.none()).get();
     }
 

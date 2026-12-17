@@ -350,7 +350,7 @@ public final class RouterGenerator {
                 String httpMethod = method.getHttpMethod();
                 String setter = "set" + httpMethod.charAt(0) + httpMethod.substring(1).toLowerCase();
                 String opVar = "__" + resolveHandlerMethodName(method);
-                String summary = chineseSummary(entityName, method);
+                String summary = method.summary(entityName);
                 String description = chineseDescription(entityName, method);
                 String responseRef = "#/components/schemas/"
                         + (method == MethodMeta.LIST || method == MethodMeta.SEARCH || method == MethodMeta.SEARCH_BODY
@@ -499,22 +499,6 @@ public final class RouterGenerator {
             return "searchBody";
         }
         return method.getMethodName();
-    }
-
-    private static String chineseSummary(String entityName, MethodMeta method) {
-        return switch (method) {
-            case LIST -> "分页查询" + entityName + "列表";
-            case LIST_ALL -> "条件查询所有" + entityName + "（不分页）";
-            case DETAIL -> "获取" + entityName + "详情";
-            case CREATE -> "新增" + entityName;
-            case UPDATE -> "全量更新" + entityName;
-            case PATCH -> "部分更新" + entityName;
-            case DELETE -> "批量删除" + entityName;
-            case SORT -> "批量重排序" + entityName;
-            case SEARCH -> "搜索" + entityName + "（GET）";
-            case SEARCH_BODY -> "搜索" + entityName + "（POST）";
-            case TREE -> "获取" + entityName + "树";
-        };
     }
 
     private static String chineseDescription(String entityName, MethodMeta method) {

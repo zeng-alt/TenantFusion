@@ -1,14 +1,14 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.infrastructure.repository.DepartmentRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.RoleRepository;
+import com.github.zeng.alt.admin.domain.command.PatchUserCmd;
+import com.github.zeng.alt.admin.domain.command.handler.UserCommandHandler;
+import com.github.zeng.alt.admin.domain.command.handler.UserRoleCommandHandler;
+import com.github.zeng.alt.admin.domain.model.aggregate.UserAccount;
+import com.github.zeng.alt.admin.domain.port.repository.UserAccountRepository;
+import com.github.zeng.alt.admin.domain.port.security.UserAccountSecurity;
+import com.github.zeng.alt.admin.domain.port.security.UserResourceResolver;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRoleRepository;
-import com.github.zeng.alt.admin.query.api.dto.PatchUserDto;
-import com.github.zeng.alt.admin.query.service.UserServiceImpl;
-import com.github.zeng.alt.admin.query.service.UserSecurityService;
-import com.github.zeng.alt.admin.query.service.transformation.UserDtoTransformation;
 import com.github.zeng.alt.security.abac.AbacPolicy;
 import com.github.zeng.alt.security.abac.AbacTemplate;
 import com.github.zeng.alt.security.abac.core.AbacProperties;
@@ -21,7 +21,6 @@ import com.github.zeng.alt.security.abac.method.AbacSubject;
 import com.github.zeng.alt.security.abac.method.AbacSubjectProvider;
 import com.github.zeng.alt.security.abac.spel.SpelAbacEvaluator;
 import com.github.zeng.alt.security.api.AuthHelper;
-import com.github.zeng.alt.security.core.properties.SecurityProperties;
 import io.vavr.control.Either;
 import io.vavr.control.Option;
 import org.junit.jupiter.api.Test;
@@ -37,9 +36,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -53,41 +54,39 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 class UserAbacAuthorizationTest {
-    @Mock private UserRepository userRepository;
-    @Mock private RoleRepository roleRepository;
-    @Mock private UserRoleRepository userRoleRepository;
-    @Mock private DepartmentRepository departmentRepository;
-    @Mock private SecurityProperties securityProperties;
-    @Mock private PasswordEncoder passwordEncoder;
-    @Mock private UserDtoTransformation userDtoTransformation;
-    @Mock private AuthHelper authHelper;
-    @Mock private UserSecurityService userSecurityService;
-    @InjectMocks private UserServiceImpl service;
+    private static final PatchUserCmd PATCH = new PatchUserCmd(Option.some("updated"), Option.none(), Option.some(10L),
+            Option.some(List.of(12L)));
+    @Mock private UserAccountRepository users;
+    @Mock private UserRoleCommandHandler roles;
+    @Mock private UserAccountSecurity security;
+    @Mock private PasswordEncoder passwords;
+    @Mock private AuthHelper auth;
+    @InjectMocks private UserCommandHandler commands;
 
     @Test
     void shouldRejectBeforeMutatingUserRolesOrCaches() {
-        final UserServiceImpl proxy = proxied(10L, 20L);
-
-        assertThatThrownBy(() -> proxy.patchUser(42L, new PatchUserDto()))
+        final var proxy = proxied(10L, 20L);
+        assertThatThrownBy(() -> proxy.patchUser(42L, PATCH))
                 .isInstanceOf(AccessDeniedException.class);
-        verifyNoInteractions(userDtoTransformation, userRoleRepository, roleRepository, userSecurityService);
+        verifyNoInteractions(users, roles, security);
     }
 
     @Test
     void shouldUpdateAfterAuthorization() {
-        final var user = new User();
-        user.setUserId(42L);
-        final var command = new PatchUserDto();
-        when(userRepository.findById(42L)).thenReturn(Option.of(user));
-        when(authHelper.hasSuperUser(42L)).thenReturn(false);
-        final UserServiceImpl proxy = proxied(10L, 10L);
+        final var user = new UserAccount(Option.some(42L),
+                new UserAccount.Details(Option.some("before"), Option.some(true), Option.none()), Option.none(),
+                new UserAccount.Profile(Option.none(), Option.none(), Option.none()));
+        when(users.findById(42L)).thenReturn(Option.of(user));
+        when(users.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        final var proxy = proxied(10L, 10L);
 
-        assertThat(proxy.patchUser(42L, command).get()).isEqualTo(42L);
-        verify(userDtoTransformation).mergeEntity(command, user);
-        verify(userSecurityService).update(user);
+        assertThat(proxy.patchUser(42L, PATCH).get()).isEqualTo(42L);
+        verify(users).save(user.changeDetails(new UserAccount.Details(PATCH.username(), PATCH.enabled(), PATCH.deptId())));
+        verify(roles).replaceRoles(42L, Set.of(12L));
+        verify(security).update(42L, false);
     }
 
-    private UserServiceImpl proxied(long subjectDeptId, long resourceDeptId) {
+    private UserCommandHandler proxied(long subjectDeptId, long resourceDeptId) {
         final AbacSubjectProvider subjectProvider = permission ->
                 Either.right(new AbacSubject("t001", Map.of("deptId", subjectDeptId), java.util.Map.of("authenticated", true)));
         final AbacEnvironmentProvider environmentProvider = context -> Map.of();
@@ -98,21 +97,22 @@ class UserAbacAuthorizationTest {
         resourceUser.setTenantBy("t001");
         when(resourceUsers.findById(42L)).thenReturn(Option.of(resourceUser));
         final UserResourceResolver resolver =
-                new UserResourceResolver(resourceUsers, Mappers.getMapper(AbacUserMapper.class));
+                new JpaUserResourceResolver(resourceUsers, Mappers.getMapper(AbacUserMapper.class));
         final StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("userResourceResolver", resolver);
         final AbacTemplate template = new AbacTemplateImpl(
                 context -> List.of(new AbacPolicy("1",
                 "t001",
                 "user:update",
-                "#id == #p0 and resource.id == #id and principal['deptId'] == resource['deptId']",
+                "#id == #p0 and #dto.username == 'updated' and #dto.roleIds[0] == 12"
+                        + " and #dto.deptId == 10 and resource.id == #id and principal.deptId == resource.deptId",
                 true)),
                 new SpelAbacEvaluator(), new AbacProperties());
         final AbacMethodInterceptor interceptor = new AbacMethodInterceptor(
                 new AbacAuthorizeAttributeRegistry(), subjectProvider, environmentProvider, beans, template);
-        final ProxyFactory factory = new ProxyFactory(service);
+        final ProxyFactory factory = new ProxyFactory(commands);
         factory.setProxyTargetClass(true);
         factory.addAdvisor(new AbacMethodAdvisor(interceptor, 0));
-        return (UserServiceImpl) factory.getProxy();
+        return (UserCommandHandler) factory.getProxy();
     }
 }

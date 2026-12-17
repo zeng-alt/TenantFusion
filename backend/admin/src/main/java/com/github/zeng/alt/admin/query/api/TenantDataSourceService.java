@@ -1,7 +1,7 @@
 package com.github.zeng.alt.admin.query.api;
 
 import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
-import com.github.zeng.alt.admin.domain.model.TenantDataSourceVO;
+import com.github.zeng.alt.admin.domain.port.query.TenantDataSourceVO;
 import io.vavr.control.Either;
 import java.util.List;
 

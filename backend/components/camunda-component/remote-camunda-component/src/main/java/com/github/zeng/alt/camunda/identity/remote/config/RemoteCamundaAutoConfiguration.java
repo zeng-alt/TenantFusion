@@ -6,6 +6,11 @@ import com.github.zeng.alt.camunda.identity.api.config.CamundaIdentityAutoConfig
 import com.github.zeng.alt.camunda.identity.remote.client.AdminIdentityClient;
 import com.github.zeng.alt.camunda.identity.remote.client.RemoteCamundaTenantSource;
 import com.github.zeng.alt.camunda.identity.remote.client.RemoteCamundaUserGroupSource;
+import com.github.zeng.alt.camunda.identity.remote.dto.PasswordValidationRequest;
+import com.github.zeng.alt.camunda.identity.remote.dto.RemoteCamundaIdentityGroup;
+import com.github.zeng.alt.camunda.identity.remote.dto.RemoteCamundaIdentityTenant;
+import com.github.zeng.alt.camunda.identity.remote.dto.RemoteCamundaIdentityUser;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -24,6 +29,8 @@ import org.springframework.web.reactive.function.client.WebClient;
 @ConditionalOnClass(CamundaUserGroupSource.class)
 @AutoConfigureBefore(CamundaIdentityAutoConfiguration.class)
 @EnableConfigurationProperties(RemoteCamundaIdentityProperties.class)
+@RegisterReflectionForBinding({PasswordValidationRequest.class, RemoteCamundaIdentityUser.class,
+        RemoteCamundaIdentityGroup.class, RemoteCamundaIdentityTenant.class})
 @ConditionalOnProperty(prefix = "alt.camunda.identity.admin", name = "enabled", havingValue = "true", matchIfMissing = false)
 public class RemoteCamundaAutoConfiguration {
 

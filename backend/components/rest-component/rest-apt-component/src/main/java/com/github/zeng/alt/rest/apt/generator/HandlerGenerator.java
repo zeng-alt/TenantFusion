@@ -3,6 +3,8 @@ package com.github.zeng.alt.rest.apt.generator;
 import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.rest.apt.meta.MethodMeta;
 import com.github.zeng.alt.rest.apt.meta.QueryFieldMeta;
 import com.github.zeng.alt.rest.apt.meta.RepositoryMeta;
@@ -57,6 +59,13 @@ public final class HandlerGenerator {
     private static final ClassName BEAN_UTILS = ClassName.get("org.springframework.beans", "BeanUtils");
     private static final ClassName TRANSACTIONAL = ClassName.get("org.springframework.transaction.annotation", "Transactional");
     private static final ClassName STRING_UTILS = ClassName.get("org.springframework.util", "StringUtils");
+    private static final Map<MethodMeta, BusinessType> WRITE_OPERATIONS = Map.of(
+            MethodMeta.CREATE, BusinessType.INSERT,
+            MethodMeta.UPDATE, BusinessType.UPDATE,
+            MethodMeta.PATCH, BusinessType.UPDATE,
+            MethodMeta.DELETE, BusinessType.DELETE,
+            MethodMeta.SORT, BusinessType.UPDATE
+    );
 
     private HandlerGenerator() {}
 
@@ -170,6 +179,17 @@ public final class HandlerGenerator {
                 .returns(SERVER_RESPONSE)
                 .addParameter(ParameterSpec.builder(SERVER_REQUEST, "request").build());
 
+        // 函数式路由的入参和返回值是 HTTP 包装对象，避免序列化请求流和响应本身。
+        final BusinessType operation = WRITE_OPERATIONS.get(method);
+        if (operation != null) {
+            methodBuilder.addAnnotation(AnnotationSpec.builder(Log.class)
+                    .addMember("title", "$S", method.summary(meta.getEntitySimpleName()))
+                    .addMember("businessType", "$T.$L", BusinessType.class, operation.name())
+                    .addMember("isSaveRequestData", "false")
+                    .addMember("isSaveResponseData", "false")
+                    .build());
+        }
+
         switch (method) {
             case LIST -> buildListMethod(meta, methodBuilder, useMapStruct, elements);
             case LIST_ALL -> buildListAllMethod(meta, methodBuilder, useMapStruct, elements);
@@ -193,12 +213,7 @@ public final class HandlerGenerator {
 
     private static void buildListMethod(RepositoryMeta meta, MethodSpec.Builder builder, boolean useMapStruct, Elements elements) {
         TypeName entityType = meta.getEntityType();
-        ClassName listType = meta.getListType();
-
-        // 确定列表项类型和分页响应类型
-        TypeName itemType = listType != null ? listType : entityType;
         TypeName pageType = ParameterizedTypeName.get(ClassName.get(Page.class), entityType);
-        TypeName pageRestType = ParameterizedTypeName.get(PAGE_REST_RESPONSE, itemType);
 
         builder.addStatement("int page = Integer.parseInt(request.param($S).orElse($S))", "pageNo", "1")
                 .addStatement("int size = Integer.parseInt(request.param($S).orElse($S))", "pageSize", "10");
@@ -216,31 +231,35 @@ public final class HandlerGenerator {
             builder.addStatement("$T pageResult = repository.findAll(pageable)", pageType);
         }
 
-        if (listType != null) {
-            // entity → DTO 转换
-            builder.addStatement("$T<$T> dtoList = new $T<>(pageResult.getContent().size())",
-                            ClassName.get(List.class), listType, ClassName.get(ArrayList.class))
-                    .beginControlFlow("for ($T entity : pageResult.getContent())", entityType);
+        buildPageResponse(meta, builder, MethodMeta.LIST, useMapStruct, elements);
+    }
 
-            if (useMapStruct) {
-                // 使用 MapStruct Mapper
-                builder.addStatement("$T dto = $L.toListDto(entity)", listType, getMapperFieldName(meta));
-            } else {
-                // 使用 BeanUtils
-                builder.addStatement("$T dto = new $T()", listType, listType)
-                        .addStatement("$T.copyProperties(entity, dto)", BEAN_UTILS);
-                // 嵌套 DTO 转换（递归处理所有层级）
-                generateNestedDtoConversions(builder, meta, elements,
-                        meta.getEntityAllFields(), meta.getListTypeFields(), "entity", "dto");
-            }
+    /** 列表和两种搜索共用分页响应，DTO 映射保留原分页信息。 */
+    private static void buildPageResponse(
+            RepositoryMeta meta,
+            MethodSpec.Builder builder,
+            MethodMeta method,
+            boolean useMapStruct,
+            Elements elements
+    ) {
+        final boolean listQuery = method == MethodMeta.LIST;
+        final ClassName dtoType = listQuery ? meta.getListType() : meta.getSearchType();
+        final TypeName itemType = dtoType == null ? meta.getEntityType() : dtoType;
+        final TypeName responseType = ParameterizedTypeName.get(PAGE_REST_RESPONSE, itemType);
 
-            builder.addStatement("dtoList.add(dto)")
-                    .endControlFlow()
-                    .addStatement("$T response = $T.of(dtoList, pageResult.getTotalElements(), size, page)",
-                            pageRestType, PAGE_REST_RESPONSE);
+        if (dtoType == null) {
+            builder.addStatement("$T response = $T.of(pageResult)", responseType, PAGE_REST_RESPONSE);
+        } else if (useMapStruct) {
+            final String mapping = listQuery ? "toListDto" : "toSearchDto";
+            builder.addStatement("$T response = $T.of(pageResult.map($L::$L))",
+                    responseType, PAGE_REST_RESPONSE, getMapperFieldName(meta), mapping);
         } else {
-            builder.addStatement("$T response = $T.of(pageResult.getContent(), pageResult.getTotalElements(), size, page)",
-                    pageRestType, PAGE_REST_RESPONSE);
+            builder.addCode("$T response = $T.of(pageResult.map(entity -> {\n$>", responseType, PAGE_REST_RESPONSE)
+                    .addStatement("$T dto = new $T()", dtoType, dtoType)
+                    .addStatement("$T.copyProperties(entity, dto)", BEAN_UTILS);
+            final var fields = listQuery ? meta.getListTypeFields() : meta.getSearchTypeFields();
+            generateNestedDtoConversions(builder, meta, elements, meta.getEntityAllFields(), fields, "entity", "dto");
+            builder.addStatement("return dto").addCode("$<}));\n");
         }
 
         builder.addStatement("return $T.ok().contentType($T.APPLICATION_JSON).body(response)",
@@ -1339,11 +1358,7 @@ public final class HandlerGenerator {
 
     private static void buildSearchMethod(RepositoryMeta meta, MethodSpec.Builder builder, boolean useMapStruct, Elements elements) {
         TypeName entityType = meta.getEntityType();
-        ClassName searchType = meta.getSearchType();
-
-        TypeName itemType = searchType != null ? searchType : entityType;
         TypeName pageType = ParameterizedTypeName.get(ClassName.get(Page.class), entityType);
-        TypeName pageRestType = ParameterizedTypeName.get(PAGE_REST_RESPONSE, itemType);
         TypeName mapType = ParameterizedTypeName.get(ClassName.get(Map.class), ClassName.get(String.class), ClassName.get(String.class));
         TypeName listType = ParameterizedTypeName.get(ClassName.get(List.class), ClassName.get(String.class));
 
@@ -1370,32 +1385,7 @@ public final class HandlerGenerator {
         builder.addStatement("$T pageResult = repository.findAllWithPaginationAndSorting(filters, $T.class)",
                 pageType, entityType);
 
-        // DTO conversion if searchType specified
-        if (searchType != null) {
-            builder.addStatement("$T<$T> dtoList = new $T<>(pageResult.getContent().size())",
-                            ClassName.get(List.class), searchType, ClassName.get(ArrayList.class))
-                    .beginControlFlow("for ($T entity : pageResult.getContent())", entityType);
-
-            if (useMapStruct) {
-                builder.addStatement("$T dto = $L.toSearchDto(entity)", searchType, getMapperFieldName(meta));
-            } else {
-                builder.addStatement("$T dto = new $T()", searchType, searchType)
-                        .addStatement("$T.copyProperties(entity, dto)", BEAN_UTILS);
-                generateNestedDtoConversions(builder, meta, elements,
-                        meta.getEntityAllFields(), meta.getSearchTypeFields(), "entity", "dto");
-            }
-
-            builder.addStatement("dtoList.add(dto)")
-                    .endControlFlow()
-                    .addStatement("$T response = $T.of(dtoList, pageResult.getTotalElements(), pageResult.getSize(), pageResult.getNumber() + 1)",
-                            pageRestType, PAGE_REST_RESPONSE);
-        } else {
-            builder.addStatement("$T response = $T.of(pageResult.getContent(), pageResult.getTotalElements(), pageResult.getSize(), pageResult.getNumber() + 1)",
-                    pageRestType, PAGE_REST_RESPONSE);
-        }
-
-        builder.addStatement("return $T.ok().contentType($T.APPLICATION_JSON).body(response)",
-                SERVER_RESPONSE, MediaType.class);
+        buildPageResponse(meta, builder, MethodMeta.SEARCH, useMapStruct, elements);
     }
 
     // ========================================================================
@@ -1404,12 +1394,8 @@ public final class HandlerGenerator {
 
     private static void buildSearchBodyMethod(RepositoryMeta meta, MethodSpec.Builder builder, boolean useMapStruct, Elements elements) {
         TypeName entityType = meta.getEntityType();
-        ClassName searchType = meta.getSearchType();
         ClassName jpaSearchInput = ClassName.get("app.tozzi.model.input", "JPASearchInput");
-
-        TypeName itemType = searchType != null ? searchType : entityType;
         TypeName pageType = ParameterizedTypeName.get(ClassName.get(Page.class), entityType);
-        TypeName pageRestType = ParameterizedTypeName.get(PAGE_REST_RESPONSE, itemType);
 
         // JPASearchInput input = request.body(JPASearchInput.class);
         builder.addStatement("$T input = request.body($T.class)", jpaSearchInput, jpaSearchInput);
@@ -1418,34 +1404,8 @@ public final class HandlerGenerator {
         builder.addStatement("$T pageResult = repository.findAllWithPaginationAndSorting(input, $T.class)",
                 pageType, entityType);
 
-        // DTO conversion if searchType specified
-        if (searchType != null) {
-            builder.addStatement("$T<$T> dtoList = new $T<>(pageResult.getContent().size())",
-                            ClassName.get(List.class), searchType, ClassName.get(ArrayList.class))
-                    .beginControlFlow("for ($T entity : pageResult.getContent())", entityType);
-
-            if (useMapStruct) {
-                builder.addStatement("$T dto = $L.toSearchDto(entity)", searchType, getMapperFieldName(meta));
-            } else {
-                builder.addStatement("$T dto = new $T()", searchType, searchType)
-                        .addStatement("$T.copyProperties(entity, dto)", BEAN_UTILS);
-                generateNestedDtoConversions(builder, meta, elements,
-                        meta.getEntityAllFields(), meta.getSearchTypeFields(), "entity", "dto");
-            }
-
-            builder.addStatement("dtoList.add(dto)")
-                    .endControlFlow()
-                    .addStatement("$T response = $T.of(dtoList, pageResult.getTotalElements(), pageResult.getSize(), pageResult.getNumber() + 1)",
-                            pageRestType, PAGE_REST_RESPONSE);
-        } else {
-            builder.addStatement("$T response = $T.of(pageResult.getContent(), pageResult.getTotalElements(), pageResult.getSize(), pageResult.getNumber() + 1)",
-                    pageRestType, PAGE_REST_RESPONSE);
-        }
-
-        builder.addStatement("return $T.ok().contentType($T.APPLICATION_JSON).body(response)",
-                        SERVER_RESPONSE, MediaType.class)
-                .addException(ServletException.class)
-                .addException(IOException.class);
+        buildPageResponse(meta, builder, MethodMeta.SEARCH_BODY, useMapStruct, elements);
+        builder.addException(ServletException.class).addException(IOException.class);
     }
 
     // ========================================================================

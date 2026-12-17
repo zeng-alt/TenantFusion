@@ -1,5 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.port.security.AbacUserDto;
+import com.github.zeng.alt.admin.domain.port.security.UserResourceResolver;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.security.abac.AbacMethodContext;
@@ -26,7 +28,7 @@ import static org.mockito.Mockito.when;
 class UserResourceResolverTest {
     private final UserRepository users = mock(UserRepository.class);
     private final UserResourceResolver resolver =
-            new UserResourceResolver(users, Mappers.getMapper(AbacUserMapper.class));
+            new JpaUserResourceResolver(users, Mappers.getMapper(AbacUserMapper.class));
 
     private AbacMethodContext context(Object id) throws Exception {
         return new AbacMethodContext(Object.class.getMethod("toString"), UserResourceResolver.class,
@@ -36,9 +38,9 @@ class UserResourceResolverTest {
     @Test
     void discoversResourceResolverWithSpringComponentScanning() {
         final var scanner = new ClassPathScanningCandidateComponentProvider(true);
-        assertThat(scanner.findCandidateComponents(UserResourceResolver.class.getPackageName()))
+        assertThat(scanner.findCandidateComponents(JpaUserResourceResolver.class.getPackageName()))
                 .extracting(BeanDefinition::getBeanClassName)
-                .contains(UserResourceResolver.class.getName());
+                .contains(JpaUserResourceResolver.class.getName());
     }
 
     @Test

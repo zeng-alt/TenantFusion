@@ -71,8 +71,10 @@
           </div>
           <MeCrud
             ref="$table"
+            row-key="permissionId"
             :columns="btnsColumns"
-            :scroll-x="-1"
+            :scroll-x="0"
+            :flex-height="false"
             :get-data="handlePageHttp"
             class="mt-12"
             :query-items="{ menuId: currentMenu.id }"
@@ -141,14 +143,12 @@ function handleEdit(item = {}) {
 }
 
 const btnsColumns = [
-  { title: '名称', key: 'name', width: 150, ellipsis: { tooltip: true } },
+  { title: '名称', key: 'name', ellipsis: { tooltip: true } },
   {
     title: '编码',
     key: 'code',
-    width: 250,
-    render(row) {
-      return renderProCopyableText(row.code)
-    },
+    ellipsis: { tooltip: true },
+    render: row => renderProCopyableText(row.code),
   },
   {
     title: '状态',
@@ -164,25 +164,14 @@ const btnsColumns = [
   {
     title: '操作',
     key: 'actions',
-    width: 300,
+    width: 150,
     align: 'right',
     fixed: 'right',
-    render(row) {
-      return [
-        h(NButton, { size: 'small', type: 'primary', onClick: () => handleEditBtn(row) }, {
-          default: () => '编辑',
-          icon: () => h('i', { class: 'i-material-symbols:edit-outline text-14' }),
-        }),
-        h(NButton, { size: 'small', type: 'warning', style: 'margin-left: 12px;', onClick: () => handleDisconnect(row) }, {
-          default: () => '断联',
-          icon: () => h('i', { class: 'i-material-symbols:powerOff text-14' }),
-        }),
-        h(NButton, { size: 'small', type: 'error', style: 'margin-left: 12px;', onClick: () => handleDeleteBtn(row.permissionId) }, {
-          default: () => '删除',
-          icon: () => h('i', { class: 'i-material-symbols:delete-outline text-14' }),
-        }),
-      ]
-    },
+    render: row => h('div', { class: 'flex justify-end gap-12' }, [
+      h(NButton, { size: 'small', text: true, type: 'primary', onClick: () => handleEditBtn(row) }, () => '编辑'),
+      h(NButton, { size: 'small', text: true, type: 'warning', onClick: () => handleDisconnect(row) }, () => '断联'),
+      h(NButton, { size: 'small', text: true, type: 'error', onClick: () => handleDeleteBtn(row.permissionId) }, () => '删除'),
+    ]),
   },
 ]
 
@@ -271,7 +260,10 @@ async function handleEnable(item) {
   }
 }
 
-async function handleIntroduce() {
+const permissionIds = ref([])
+
+function handleIntroduce() {
+  permissionIds.value = []
   httpModalRef.value.open({
     title: '关联HTTP资源',
     action: 'introduce',
@@ -279,17 +271,19 @@ async function handleIntroduce() {
   })
 }
 
-const permissionIds = ref([])
-
 function onChecked(ids) {
   permissionIds.value = ids
 }
 
 async function handleAssociationBtn() {
+  if (!permissionIds.value.length) {
+    $message.warning('请选择 HTTP 资源')
+    return false
+  }
   const data = permissionIds.value.map(num => ({
     id: num,
     menuId: currentMenu.value.id,
-  })) || []
+  }))
   await api.associateHttp(data)
   $table.value?.handleSearch()
   permissionIds.value = []

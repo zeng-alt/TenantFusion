@@ -96,6 +96,7 @@ async function loadPermissionTree() {
 function handleOpen(options = {}) {
   const { action, ids = [], ...rest } = options
   modalAction.value = action
+  roleIds.value = []
   permissionIds.value = ids
   loadPermissionTree()
   modalRef.value.open({ ...rest, onOk: onSave })
@@ -105,6 +106,10 @@ function handleOpen(options = {}) {
 async function onSave() {
   if (roleIds.value.length === 0) {
     $message.error('请选择角色')
+    return false
+  }
+  if (!permissionIds.value.length) {
+    $message.error('请选择菜单权限')
     return false
   }
 

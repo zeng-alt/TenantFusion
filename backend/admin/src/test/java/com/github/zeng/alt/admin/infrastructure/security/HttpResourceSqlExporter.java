@@ -3,11 +3,13 @@ package com.github.zeng.alt.admin.infrastructure.security;
 import com.github.zeng.alt.admin.AdminApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.test.context.aot.DisabledInAotMode;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -24,10 +26,16 @@ import java.util.LinkedHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 @DisabledInAotMode("路由 SQL 导出工具依赖 JVM 文件系统与开发环境，不参与 AOT 测试")
+// 只读路由元数据，不向空库同步 ABAC 和 DATA 权限目录。
+@MockitoBean(name = "securityOperationCatalogSync", types = ApplicationRunner.class)
 @SpringBootTest(
         classes = {AdminApplication.class, HttpResourceSqlExporter.AuditConfig.class},
         properties = {
+                // MVC 可以从控制器类型读取映射，无需实例化所有业务服务。
+                "spring.main.lazy-initialization=true",
                 "spring.jpa.hibernate.ddl-auto=none",
                 "spring.liquibase.enabled=false",
                 // 只枚举路由；关闭 dev 的租户校验与独立迁移，避免查询空 H2 中的 main_tenant。
@@ -70,6 +78,8 @@ public class HttpResourceSqlExporter {
         Map<String, Set<String>> routes = new LinkedHashMap<>();
 
         collectRequestMappingRoutes(routes);
+        assertThat(routes.get("/v1/user")).contains("GET", "POST");
+        assertThat(routes.get("/v1/events/{source}/{kind}/{id}/retry")).contains("POST");
         collectGeneratedRouterFileRoutes(routes);
 
         System.out.println();
@@ -101,22 +111,11 @@ public class HttpResourceSqlExporter {
     }
 
     private void collectRequestMappingRoutes(Map<String, Set<String>> routes) {
-        Map<RequestMappingInfo, ?> methods = requestMappingHandlerMapping.getHandlerMethods();
-        for (Map.Entry<RequestMappingInfo, ?> entry : methods.entrySet()) {
-            RequestMappingInfo info = entry.getKey();
-            Set<String> patterns = info.getPatternsCondition() != null
-                    ? info.getPatternsCondition().getPatterns()
-                    : Set.of();
-            Set<RequestMethod> httpMethods = info.getMethodsCondition() != null
-                    ? info.getMethodsCondition().getMethods()
-                    : Set.of(RequestMethod.GET, RequestMethod.POST,
-                    RequestMethod.PUT, RequestMethod.DELETE, RequestMethod.PATCH);
-
-            for (String pattern : patterns) {
-                routes.computeIfAbsent(pattern, k -> new TreeSet<>());
-                for (RequestMethod httpMethod : httpMethods) {
-                    routes.get(pattern).add(httpMethod.name());
-                }
+        for (final RequestMappingInfo mapping : requestMappingHandlerMapping.getHandlerMethods().keySet()) {
+            final Set<RequestMethod> methods = mapping.getMethodsCondition().getMethods();
+            for (final String pattern : mapping.getPatternValues()) {
+                final Set<String> registered = routes.computeIfAbsent(pattern, key -> new TreeSet<>());
+                methods.forEach(method -> registered.add(method.name()));
             }
         }
     }

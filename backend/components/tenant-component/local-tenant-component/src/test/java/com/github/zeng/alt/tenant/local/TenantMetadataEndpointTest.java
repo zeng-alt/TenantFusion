@@ -5,7 +5,7 @@ import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import com.github.zeng.alt.tenant.api.TenantMode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.List;
 import java.util.Map;
@@ -55,12 +55,17 @@ class TenantMetadataEndpointTest {
     }
 
     @Test
-    @DisplayName("单查命中返回裸元数据，缺席返回 404")
+    @DisplayName("单查命中返回包装后的元数据，缺席返回 404")
     void getByIdOr404() {
-        assertThat(endpoint.getById("t001").getBody().schemaName()).isEqualTo("sch_t001");
-        assertThat(endpoint.getById("t001").getStatusCode()).isEqualTo(HttpStatus.OK);
+        final var response = new MockHttpServletResponse();
+        final var found = endpoint.getById("t001", response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(found.getCode()).isEqualTo(200);
+        assertThat(found.getData().schemaName()).isEqualTo("sch_t001");
 
-        assertThat(endpoint.getById("unknown").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(endpoint.getById("unknown").getBody()).isNull();
+        final var missing = endpoint.getById("unknown", response);
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(missing.getCode()).isEqualTo(404);
+        assertThat(missing.getData()).isNull();
     }
 }

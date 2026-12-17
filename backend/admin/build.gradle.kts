@@ -51,7 +51,7 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 }
 
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
-    systemProperty("spring.profiles.active", System.getProperty("spring.profiles.active", "dev"))
+    System.getProperty("spring.profiles.active")?.let { systemProperty("spring.profiles.active", it) }
 }
 
 val activeProfile = project.findProperty("profiles.active") as? String ?: "dev"
@@ -150,5 +150,7 @@ tasks.named<Test>("test") {
 tasks.withType<JavaExec>().configureEach {
     if (name == "processAot" || name == "processTestAot") {
         systemProperty("spring.aot.jpa.repositories.enabled", "false")
+        // 远程配置客户端的目标由启动环境决定，避免 AOT 固化回环地址。
+        systemProperty("config.client.server-addr", "")
     }
 }

@@ -28,14 +28,7 @@
         <n-input v-model:value="queryItems.name" type="text" placeholder="请输入角色名" clearable />
       </MeQueryItem>
       <MeQueryItem label="状态" :label-width="50">
-        <n-select
-          v-model:value="queryItems.enabled"
-          clearable
-          :options="[
-            { label: '启用', value: 1 },
-            { label: '停用', value: 0 },
-          ]"
-        />
+        <NSelect v-model:value="queryItems.enabled" clearable :options="enabledOptions" />
       </MeQueryItem>
     </MeCrud>
     <MeModal ref="modalRef" width="520px">
@@ -102,6 +95,7 @@ import { h } from 'vue'
 import { EnableSwitch, MeCrud, MeModal, MeQueryItem } from '@/components'
 import { useCrud } from '@/composables'
 import { isAdmin } from '@/utils'
+import { enabledOptions } from '../options.js'
 import api from './api'
 
 defineOptions({ name: 'RoleMgt' })

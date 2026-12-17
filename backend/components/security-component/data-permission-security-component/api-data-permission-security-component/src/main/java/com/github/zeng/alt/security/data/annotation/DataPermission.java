@@ -18,10 +18,6 @@ import java.lang.annotation.Target;
 public @interface DataPermission {
     Class<?> resource();
 
-    String permission();
-
-    String name() default "";
-
     /** 由调用方法中的 DataPermissionJpaTemplate 执行过滤时关闭自动过滤。 */
     boolean applyFilter() default true;
 }

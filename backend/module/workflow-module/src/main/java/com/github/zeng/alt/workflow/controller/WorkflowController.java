@@ -2,6 +2,8 @@ package com.github.zeng.alt.workflow.controller;
 
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.workflow.model.*;
 import com.github.zeng.alt.workflow.service.WorkflowService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -11,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -39,7 +42,7 @@ public class WorkflowController {
 
     @Operation(summary = "分页查询流程")
     @GetMapping
-    public PageRestResponse<WorkflowVO> page(WorkflowQuery query) {
+    public PageRestResponse<WorkflowVO> page(@ModelAttribute WorkflowQuery query) {
         return workflowService.page(query);
     }
 
@@ -51,18 +54,21 @@ public class WorkflowController {
 
     @Operation(summary = "创建流程")
     @PostMapping
+    @Log(title = "新增流程", businessType = BusinessType.INSERT)
     public RestResponse<WorkflowVO> create(@Valid @RequestBody WorkflowCreateCmd cmd) {
         return RestResponse.success(workflowService.create(cmd));
     }
 
     @Operation(summary = "更新流程主数据")
     @PutMapping("/{id}")
+    @Log(title = "修改流程", businessType = BusinessType.UPDATE)
     public RestResponse<WorkflowVO> update(@PathVariable Long id, @Valid @RequestBody WorkflowUpdateCmd cmd) {
         return RestResponse.success(workflowService.update(id, cmd));
     }
 
     @Operation(summary = "删除流程")
     @DeleteMapping("/{id}")
+    @Log(title = "删除流程", businessType = BusinessType.DELETE)
     public RestResponse<Void> delete(@PathVariable Long id) {
         workflowService.delete(id);
         return RestResponse.success();
@@ -88,24 +94,28 @@ public class WorkflowController {
 
     @Operation(summary = "保存流程草稿")
     @PostMapping("/{id}/draft")
+    @Log(title = "保存流程草稿", businessType = BusinessType.UPDATE, excludeParamNames = "bpmnXml")
     public RestResponse<WorkflowVersionVO> saveDraft(@PathVariable Long id, @Valid @RequestBody WorkflowSaveDraftCmd cmd) {
         return RestResponse.success(workflowService.saveDraft(id, cmd));
     }
 
     @Operation(summary = "保存并发布流程")
     @PostMapping("/{id}/publish")
+    @Log(title = "保存并发布流程", businessType = BusinessType.UPDATE, excludeParamNames = "bpmnXml")
     public RestResponse<WorkflowVersionVO> saveDraftAndPublish(@PathVariable Long id, @Valid @RequestBody WorkflowSaveDraftCmd cmd) {
         return RestResponse.success(workflowService.saveDraftAndPublish(id, cmd));
     }
 
     @Operation(summary = "上线流程版本（草稿或已下线 → 已发布，成为当前生效版本）")
     @PostMapping("/versions/{versionId}/publish")
+    @Log(title = "发布流程版本", businessType = BusinessType.UPDATE, excludeParamNames = "bpmnXml")
     public RestResponse<WorkflowVersionVO> publish(@PathVariable Long versionId) {
         return RestResponse.success(workflowService.publish(versionId));
     }
 
     @Operation(summary = "挂起流程")
     @PostMapping("/{id}/offline")
+    @Log(title = "下线流程", businessType = BusinessType.UPDATE)
     public RestResponse<Void> offline(@PathVariable Long id) {
         workflowService.offline(id);
         return RestResponse.success();

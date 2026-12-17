@@ -130,6 +130,7 @@ import { NButton, NForm, NFormItem, NFormItemGi, NGrid, NInput, NSelect, NTag } 
 import { h, nextTick, ref, watch } from 'vue'
 import { EnableSwitch, MeCrud, MeModal, MeQueryItem } from '@/components'
 import { useCrud } from '@/composables'
+import { useDictStore } from '@/store'
 import { isAdmin } from '@/utils'
 import api from './api'
 
@@ -143,6 +144,7 @@ const props = defineProps({
 })
 
 const $table = ref(null)
+const dictStore = useDictStore()
 const queryItems = ref({
   dictCode: props.dictType?.dictCode || '',
   dictLabel: '',
@@ -186,9 +188,15 @@ const {
   doCreate: api.createData,
   doDelete: api.deleteData,
   doUpdate: api.updateData,
-  doSort: api.sortData,
+  async doSort(changes) {
+    await api.sortData(changes)
+    dictStore.invalidateDict(props.dictType.dictCode)
+  },
   enableDraft: false,
-  refresh: () => $table.value?.handleSearch(),
+  refresh() {
+    dictStore.invalidateDict(props.dictType.dictCode)
+    $table.value?.handleSearch()
+  },
 })
 
 function handleAddData() {

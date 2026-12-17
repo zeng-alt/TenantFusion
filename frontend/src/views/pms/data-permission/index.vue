@@ -1,150 +1,92 @@
 <template>
   <CommonPage title="数据权限管理">
     <template #action>
-      <NButton type="primary" :disabled="!optionsReady || saving" @click="edit()">
-        <template #icon>
-          <i class="i-lucide:plus" />
-        </template>
-        新增规则
-      </NButton>
+      <NText depth="3" class="text-13">
+        点击单元格设置数据范围
+      </NText>
     </template>
 
-    <NAlert v-if="optionsError" type="error" class="mb-16">
-      角色或部门加载失败。
-      <NButton text type="primary" class="ml-8" @click="loadOptions">
-        重试
-      </NButton>
-    </NAlert>
-
-    <div class="permission-workbench">
-      <aside class="directory-pane min-w-0" aria-labelledby="permission-directory-heading">
-        <h3 id="permission-directory-heading" class="mb-12 mt-0 text-15 font-600">
-          权限目录
-        </h3>
-        <NAlert v-if="servicesError" type="error" class="mb-10">
-          服务列表加载失败。
-          <NButton text type="primary" class="ml-8" @click="loadServices">
-            重试
-          </NButton>
-        </NAlert>
-        <PermissionDirectory :model-value="selectedPermission" :services="services" @update:model-value="selectPermission" @service-change="changeService" />
-      </aside>
-
-      <section class="min-w-0 py-16" aria-label="数据权限规则">
-        <template v-if="selectedPermission">
-          <header class="border-b pb-14" :style="{ borderColor: theme.dividerColor }">
-            <div class="flex flex-wrap items-center gap-8">
-              <h3 class="m-0 break-all text-20 font-600">
-                {{ selectedPermission.name || selectedPermission.code }}
-              </h3>
-              <NTag v-if="!selectedPermission.enabled" size="small" type="warning" :bordered="false">
-                权限已停用
-              </NTag>
-            </div>
-            <div class="mt-6 flex flex-wrap gap-x-8 break-all text-12 opacity-75">
-              <span>{{ selectedPermission.serviceId }}</span>
-              <code class="font-mono">{{ selectedPermission.code }}</code>
-              <span v-if="selectedPermission.resource">{{ selectedPermission.resource }}</span>
-            </div>
-          </header>
-          <div class="mb-8 mt-14 flex items-center justify-between gap-8">
-            <h4 class="m-0 text-14 font-600">
-              已配置规则
-            </h4>
-            <span v-if="!rulesLoading && !rulesError" class="text-12 opacity-75" aria-live="polite">{{ ruleTotal }} 条</span>
-          </div>
-          <NInput
-            v-model:value="roleKeyword" clearable :maxlength="128" placeholder="搜索角色名称或编码"
-            :input-props="{ 'aria-label': '搜索角色名称或编码' }"
-          >
-            <template #prefix>
-              <i class="i-lucide:search" aria-hidden="true" />
-            </template>
-          </NInput>
-          <NAlert v-if="rulesError" type="error" class="mt-12">
-            规则加载失败。
-            <NButton text type="primary" class="ml-8" @click="loadRules(rulePage)">
-              重试
-            </NButton>
-          </NAlert>
-          <NDataTable
-            v-else class="mt-12" :bordered="false" size="small" :data="rules" :columns="columns"
-            :loading="rulesLoading" :row-key="row => row.id" :pagination="false"
-          >
-            <template #empty>
-              <NEmpty v-if="!rulesLoading" :description="roleKeyword.trim() ? '没有匹配的角色规则' : '该权限暂无规则'" />
-            </template>
-          </NDataTable>
-          <PermissionPagination
-            v-if="!rulesError" class="mt-12 justify-end" :page="rulePage"
-            :page-size="RULE_PAGE_SIZE" :total="ruleTotal" :disabled="rulesLoading"
-            @update:page="loadRules"
+    <section class="h-full min-h-360 flex-col gap-12" aria-label="角色数据权限矩阵">
+      <NAlert v-if="roleError || !scopeLoading && !scopes.length" type="error">
+        {{ roleError ? '角色加载失败' : '数据范围加载失败' }}
+        <NButton text type="primary" class="ml-8" @click="roleError ? loadRoles() : fetchDict()">
+          重试
+        </NButton>
+      </NAlert>
+      <NAlert v-else-if="!rolesLoading && !roles.length" type="info">
+        暂无可用角色，请先在角色管理中启用角色。
+      </NAlert>
+      <MeCrud
+        ref="table" v-model:query-items="query" class="data-permission-matrix min-h-240 flex-1"
+        row-key="id" column-settings-key="data-permission-matrix"
+        :columns="columns" :scroll-x="tableWidth" :get-data="loadMatrix"
+        :column-settings-enabled="!query.roleCodes?.length"
+      >
+        <MeQueryItem label="所属服务" :label-width="72" :content-width="192">
+          <NSelect
+            v-model:value="query.serviceId" :options="serviceOptions" clearable filterable
+            :loading="servicesLoading" placeholder="全部服务" @update:show="loadServices"
           />
+        </MeQueryItem>
+        <MeQueryItem label="业务资源" :label-width="72" :content-width="188">
+          <NInput v-model:value="query.keyword" clearable :maxlength="256" placeholder="资源名称或编码" />
+        </MeQueryItem>
+        <MeQueryItem label="角色" :label-width="narrowScreen ? 72 : 44">
+          <NSelect
+            v-model:value="query.roleCodes" :options="roleOptions" multiple clearable filterable
+            max-tag-count="responsive" :loading="rolesLoading" placeholder="全部角色"
+          />
+        </MeQueryItem>
+        <template #empty="{ error, loading }">
+          <NEmpty v-if="!loading" :description="error ? '权限矩阵加载失败' : '暂无匹配的业务资源'">
+            <template #extra>
+              <NButton v-if="error" type="primary" text @click="table.handleSearch(true)">
+                重新加载
+              </NButton>
+              <NButton v-else-if="query.keyword || query.serviceId" type="primary" text @click="table.handleReset()">
+                清空筛选
+              </NButton>
+            </template>
+          </NEmpty>
         </template>
-        <NEmpty v-else class="py-40" description="选择一项权限查看规则" />
-      </section>
-    </div>
+      </MeCrud>
+    </section>
 
     <NModal
-      v-model:show="editorOpen" preset="card" :title="form.id ? '编辑规则' : '新增规则'"
-      :mask-closable="!saving" :close-on-esc="!saving" :closable="!saving" style="width: min(520px, 92vw)"
+      :show="!!editor" preset="card" :title="revoking ? '取消授权' : getLabel(editor?.scope)"
+      :mask-closable="!saving" :close-on-esc="!saving" :closable="!saving"
+      style="width: min(460px, 92vw)" @update:show="editor = null"
     >
-      <NForm label-placement="top" :disabled="saving">
-        <NFormItem label="查询权限" required>
-          <div class="w-full">
-            <div v-if="formPermission" class="mb-8 flex flex-wrap items-center justify-between gap-8">
-              <div class="min-w-0 break-all">
-                <div>{{ formPermission.name || formPermission.code }}</div>
-                <div class="text-12 opacity-75">
-                  {{ formPermission.serviceId }} · {{ formPermission.code }}
-                </div>
-              </div>
-              <NButton size="small" secondary :disabled="saving" @click="choosingPermission = !choosingPermission">
-                {{ choosingPermission ? '收起目录' : '更换权限' }}
-              </NButton>
-            </div>
-            <PermissionDirectory
-              v-if="choosingPermission || !formPermission" :model-value="formPermission" :services="services"
-              enabled-only :inert="saving" @update:model-value="setFormPermission"
-            />
-          </div>
-        </NFormItem>
-        <NFormItem label="角色" required>
-          <NSelect
-            v-model:value="form.roleCode" :options="editorRoleOptions" filterable placeholder="搜索角色名称或编码"
-          />
-        </NFormItem>
-        <NFormItem label="数据范围" required>
-          <NSelect v-model:value="form.scope" :options="scopeOptions" :loading="scopeLoading" placeholder="选择数据范围" />
-        </NFormItem>
-        <NFormItem v-if="form.scope === 'DEPT_SET'" label="指定部门" required>
-          <div class="w-full">
-            <NInput v-model:value="departmentKeyword" size="small" clearable placeholder="搜索部门" />
+      <template v-if="editor">
+        <div v-if="revoking">
+          确认取消「{{ editor.role.name }}」对「{{ editor.row.resourceName }}」的数据授权？
+        </div>
+        <div v-else>
+          <strong>{{ editor.role.name }} · {{ editor.row.resourceName }}</strong>
+          <NInput v-model:value="departmentKeyword" class="my-12" clearable placeholder="搜索部门" />
+          <NSpin :show="departmentsLoading">
             <NTree
-              v-model:checked-keys="form.departmentIds" class="mt-6 max-h-160 overflow-y-auto"
-              :data="departmentOptions" :pattern="departmentKeyword" :disabled="saving"
+              v-model:checked-keys="departmentIds" class="max-h-320 min-h-80 overflow-y-auto"
+              :data="departmentOptions" :pattern="departmentKeyword" :disabled="!!saving"
               :show-irrelevant-nodes="false" block-line checkable
             />
-          </div>
-        </NFormItem>
-        <NFormItem label="状态">
-          <NSwitch v-model:value="form.enabled">
-            <template #checked>
-              启用
-            </template>
-            <template #unchecked>
-              停用
-            </template>
-          </NSwitch>
-        </NFormItem>
-      </NForm>
+          </NSpin>
+        </div>
+        <NText depth="3" class="mt-10 block text-12">
+          {{ editor.row.serviceId }} · {{ editor.row.resource }}
+        </NText>
+      </template>
       <template #footer>
         <div class="flex justify-end gap-12">
-          <NButton :disabled="saving" @click="editorOpen = false">
+          <NButton :disabled="!!saving" @click="editor = null">
             取消
           </NButton>
-          <NButton type="primary" :disabled="!canSave" :loading="saving" @click="save">
-            保存
+          <NButton
+            :type="revoking ? 'error' : 'primary'" :loading="!!saving"
+            :disabled="!revoking && (departmentsLoading || !departmentIds.length)"
+            @click="save(editor, departmentIds)"
+          >
+            {{ revoking ? '确认取消授权' : '保存' }}
           </NButton>
         </div>
       </template>
@@ -153,262 +95,211 @@
 </template>
 
 <script setup>
-import { watchDebounced } from '@vueuse/core'
-import { NButton, NPopconfirm, NTag, useThemeVars } from 'naive-ui'
+import { useMediaQuery } from '@vueuse/core'
+import { NEllipsis, NTag, NText } from 'naive-ui'
 import { computed, h, onMounted, ref } from 'vue'
+import { MeCrud, MeQueryItem } from '@/components'
 import { useDict } from '@/composables'
 import userApi from '../user/api.js'
 import api from './api.js'
-import PermissionDirectory from './components/PermissionDirectory.vue'
-import PermissionPagination from './components/PermissionPagination.vue'
+import PermissionCell from './components/PermissionCell.vue'
 
 defineOptions({ name: 'DataPermissionMgt' })
 
-const { options: scopeOptions, loading: scopeLoading, getLabel: scopeLabel } = useDict('data_permission_scope')
-const RULE_PAGE_SIZE = 10
-const theme = useThemeVars()
-const services = ref([])
-const servicesError = ref(false)
-const selectedPermission = ref(null)
-const roleKeyword = ref('')
-const rules = ref([])
-const rulePage = ref(1)
-const ruleTotal = ref(0)
-const rulesLoading = ref(false)
-const rulesError = ref(false)
-let latestRuleRequest = 0
-
-const roleOptions = ref([])
-const administratorName = ref(null)
-const departmentOptions = ref([])
-const departmentNames = ref(new Map())
-const optionsReady = ref(false)
-const optionsError = ref(false)
-const editorOpen = ref(false)
-const formPermission = ref(null)
-const choosingPermission = ref(false)
+const { options: scopes, loading: scopeLoading, fetchDict, getLabel } = useDict('data_permission_scope')
+const table = ref(null)
+const query = ref({ serviceId: null, keyword: '', roleCodes: [] })
+const roles = ref([])
+const rolesLoading = ref(true)
+const roleError = ref(false)
+const serviceOptions = ref([])
+const servicesLoading = ref(false)
+const saving = ref(null)
+const editor = ref(null)
+const revoking = computed(() => editor.value?.scope === '')
 const departmentKeyword = ref('')
-const saving = ref(false)
-const deleting = ref(null)
-const form = ref({ departmentIds: [] })
-const roleNames = computed(() => new Map(roleOptions.value.map(role => [role.value, role.label])))
-const editorRoleOptions = computed(() => roleOptions.value.map(({ label, value }) => ({
-  label: label && label !== value ? `${label} · ${value}` : value,
-  value,
-})))
-const canSave = computed(() => formPermission.value?.enabled && roleNames.value.has(form.value.roleCode)
-  && scopeOptions.value.some(option => option.value === form.value.scope && !option.disabled)
-  && (form.value.scope !== 'DEPT_SET' || form.value.departmentIds.length > 0))
+const departmentIds = ref([])
+const departmentOptions = ref([])
+const departmentsLoading = ref(false)
+const narrowScreen = useMediaQuery('(max-width: 640px)')
 
-async function loadRules(pageNo = 1) {
-  const permission = selectedPermission.value
-  if (!permission)
-    return
-  const requestId = ++latestRuleRequest
-  rulePage.value = pageNo
-  rulesLoading.value = true
-  rulesError.value = false
+const roleOptions = computed(() => roles.value.map(role => ({ value: role.code, label: role.name })))
+const scopeOptions = computed(() => [
+  { label: '无权限', key: '' },
+  ...scopes.value.map(({ value, ...option }) => ({ ...option, key: value })),
+])
+
+const columns = computed(() => {
+  const selected = query.value.roleCodes
+  const displayed = selected?.length ? roles.value.filter(role => selected.includes(role.code)) : roles.value
+  return [
+    {
+      title: '业务资源',
+      key: 'resourceName',
+      fixed: 'left',
+      width: narrowScreen.value ? 136 : 235,
+      render: row => h('div', { class: 'min-w-0' }, [
+        h('div', { class: 'flex items-center gap-6 font-medium' }, [
+          h(NEllipsis, null, () => row.resourceName || row.resource),
+          !row.enabled && h(NTag, { size: 'small', type: 'warning', bordered: false }, () => '已停用'),
+        ]),
+        h(NText, { depth: 3, class: 'mt-2 block text-12' }, () =>
+          h(NEllipsis, null, () => `${row.serviceId} · ${row.resource}`)),
+      ]),
+    },
+    ...displayed.map(role => ({
+      title: role.name,
+      key: `role:${role.code}`,
+      width: narrowScreen.value ? 160 : 184,
+      align: 'center',
+      ellipsis: { tooltip: true },
+      render: row => h(PermissionCell, {
+        rule: row.rules[role.code],
+        label: `${row.resourceName} · ${row.serviceId} · ${role.name}`,
+        options: scopeOptions.value,
+        administrator: role.systemAuthorized,
+        retired: !row.enabled,
+        disabled: !!saving.value || scopeLoading.value || !scopes.value.length,
+        saving: saving.value?.row.id === row.id && saving.value?.role.code === role.code,
+        onSelect: scope => selectScope(row, role, scope),
+      }),
+    })),
+  ]
+})
+const tableWidth = computed(() => columns.value.reduce((width, column) => width + column.width, 0))
+
+async function loadRoles() {
+  rolesLoading.value = true
+  roleError.value = false
   try {
-    const { data } = await api.page({
-      permission: permission.code,
-      serviceId: permission.serviceId,
-      roleKeyword: roleKeyword.value.trim(),
-      pageNo,
-      pageSize: RULE_PAGE_SIZE,
-    })
-    if (requestId !== latestRuleRequest)
-      return
-    const lastPage = Math.max(1, Math.ceil(data.total / RULE_PAGE_SIZE))
-    if (pageNo > lastPage) {
-      await loadRules(lastPage)
-      return
-    }
-    rules.value = data.pageData ?? []
-    ruleTotal.value = data.total
+    const { data } = await api.roleOptions()
+    roles.value = data.administratorAll
+      ? [...data.roles, { code: data.administratorCode, name: data.administratorName, systemAuthorized: true }]
+      : data.roles
   }
   catch {
-    if (requestId === latestRuleRequest)
-      rulesError.value = true
+    roleError.value = true
   }
   finally {
-    if (requestId === latestRuleRequest)
-      rulesLoading.value = false
+    rolesLoading.value = false
   }
 }
 
-function selectPermission(permission) {
-  selectedPermission.value = permission
-  roleKeyword.value = ''
-  rules.value = []
-  ruleTotal.value = 0
-  loadRules()
-}
-
-function changeService(serviceId) {
-  if (serviceId && selectedPermission.value?.serviceId !== serviceId) {
-    latestRuleRequest += 1
-    selectPermission(null)
-  }
-}
-
-const columns = [
-  { title: '角色', key: 'roleCode', render: (row) => {
-    const name = row.systemAuthorized ? administratorName.value : roleNames.value.get(row.roleCode)
-    return h('div', { class: 'break-all' }, [
-      h('div', name ?? row.roleCode),
-      name && h('code', { class: 'text-12 opacity-75 font-mono' }, row.roleCode),
-    ])
-  } },
-  { title: '数据范围', key: 'scope', render: (row) => {
-    if (row.systemAuthorized)
-      return scopeLabel('ALL')
-    return [
-      h('div', scopeLabel(row.scope)),
-      row.scope === 'DEPT_SET' && h('div', { class: 'text-12 opacity-60' }, row.departmentIds.map(id => departmentNames.value.get(String(id)) ?? id).join('、')),
-    ]
-  } },
-  { title: '状态', key: 'enabled', width: 82, render: (row) => {
-    if (row.systemAuthorized)
-      return h(NTag, { type: 'info', size: 'small', bordered: false }, () => '系统授权')
-    return h(NTag, { type: row.enabled ? 'success' : 'default', size: 'small', bordered: false }, () => row.enabled ? '启用' : '停用')
-  } },
-  { title: '操作', key: 'actions', width: 86, render: row => h('div', { class: 'flex flex-wrap gap-4' }, [
-    h(NButton, {
-      size: 'small',
-      text: true,
-      type: 'primary',
-      disabled: row.systemAuthorized || !optionsReady.value || saving.value,
-      onClick: () => edit(row),
-    }, () => '编辑'),
-    h(NPopconfirm, { onPositiveClick: () => remove(row.id) }, {
-      trigger: () => h(NButton, { size: 'small', text: true, type: 'error', loading: deleting.value === row.id, disabled: deleting.value !== null }, () => '删除'),
-      default: () => '删除这条数据权限规则？',
-    }),
-  ]) },
-]
-
-async function loadServices() {
-  servicesError.value = false
+async function loadServices(open) {
+  if (!open || servicesLoading.value || serviceOptions.value.length)
+    return
+  servicesLoading.value = true
   try {
-    const { data } = await api.permissionServices()
-    services.value = data
+    const { data } = await api.services()
+    serviceOptions.value = data.map(value => ({ value, label: value }))
   }
-  catch {
-    servicesError.value = true
+  finally {
+    servicesLoading.value = false
   }
 }
 
-async function loadOptions() {
-  optionsError.value = false
-  try {
-    const [{ data: roleConfig }, departments] = await Promise.all([
-      api.roleOptions(),
-      userApi.getAllDepts(),
-    ])
-    roleOptions.value = roleConfig.roles.map(({ code, name }) => ({ value: code, label: name }))
-    administratorName.value = roleConfig.administratorAll ? roleConfig.administratorName : null
-    departmentNames.value = new Map()
-    departmentOptions.value = (departments.data ?? []).map(departmentOption)
-    optionsReady.value = true
-  }
-  catch {
-    optionsError.value = true
-  }
+function loadMatrix({ serviceId, keyword, pageNo, pageSize }) {
+  return api.matrix({ serviceId, keyword: keyword?.trim(), pageNo, pageSize })
 }
 
 function departmentOption(department) {
-  const key = String(department.deptId)
-  departmentNames.value.set(key, department.deptName)
   return {
-    key,
+    key: String(department.deptId),
     label: department.deptName,
     disabled: !department.enabled,
-    children: department.children?.length ? department.children.map(departmentOption) : undefined,
+    children: department.children?.map(departmentOption),
   }
 }
 
-function edit(row) {
-  form.value = row
-    ? { ...row, departmentIds: row.departmentIds.map(String) }
-    : { roleCode: null, scope: 'SELF', departmentIds: [], enabled: true }
-  const currentPermission = selectedPermission.value
-  formPermission.value = row || currentPermission?.enabled ? currentPermission : null
-  choosingPermission.value = Boolean(formPermission.value && !formPermission.value.enabled)
-  departmentKeyword.value = ''
-  editorOpen.value = true
-}
-
-function setFormPermission(permission) {
-  formPermission.value = permission
-  choosingPermission.value = false
-}
-
-async function save() {
-  if (!canSave.value || saving.value)
+async function selectScope(row, role, scope) {
+  const rule = row.rules[role.code]
+  if (saving.value || role.systemAuthorized || !row.enabled)
     return
-  saving.value = true
+  const cell = { row, role, scope, id: rule?.id }
+  if (scope === '') {
+    if (rule)
+      editor.value = cell
+    return
+  }
+  if (scope !== 'DEPT_SET') {
+    if (!rule?.enabled || rule.scope !== scope)
+      await save(cell)
+    return
+  }
+  editor.value = cell
+  departmentKeyword.value = ''
+  departmentIds.value = rule?.departmentIds.map(String) ?? []
+  departmentsLoading.value = true
   try {
-    const { id, roleCode, scope, departmentIds, enabled } = form.value
-    const { code, serviceId } = formPermission.value
-    const command = { permission: code, serviceId, roleCode, scope, departmentIds: scope === 'DEPT_SET' ? departmentIds : [], enabled }
-    await (id ? api.update(id, command) : api.create(command))
-    editorOpen.value = false
-    window.$message.success('规则已保存')
-    if (selectedPermission.value?.code === code && selectedPermission.value.serviceId === serviceId) {
-      loadRules(id ? rulePage.value : 1)
+    const { data } = await userApi.getAllDepts()
+    departmentOptions.value = (data ?? []).map(departmentOption)
+  }
+  catch {
+    editor.value = null
+  }
+  finally {
+    departmentsLoading.value = false
+  }
+}
+
+async function save(cell, departmentIds = []) {
+  if (saving.value)
+    return
+  saving.value = cell
+  try {
+    const { row, role, scope, id } = cell
+    if (scope === '') {
+      await api.delete(id)
     }
     else {
-      selectPermission(formPermission.value)
+      const command = { serviceId: row.serviceId, resource: row.resource, roleCode: role.code, scope, departmentIds, enabled: true }
+      await (id ? api.update(id, command) : api.create(command))
     }
+    editor.value = null
+    window.$message.success(scope ? '数据范围已保存' : '已取消授权')
+    await table.value.handleSearch(true)
   }
   catch {
-    // 接口拦截器展示错误，保留表单便于修正。
+    // 请求拦截器展示错误，保存成功前保留原单元格内容。
   }
   finally {
-    saving.value = false
+    saving.value = null
   }
-}
-
-async function remove(id) {
-  deleting.value = id
-  try {
-    await api.delete(id)
-    window.$message.success('规则已删除')
-    loadRules(rulePage.value)
-  }
-  catch {
-    return false
-  }
-  finally {
-    deleting.value = null
-  }
-  return true
 }
 
 onMounted(() => {
-  loadServices()
-  loadOptions()
+  loadRoles()
+  table.value.handleSearch()
 })
-watchDebounced(roleKeyword, () => loadRules(), { debounce: 250 })
 </script>
 
-<style scoped>
-.permission-workbench {
-  display: grid;
-  grid-template-columns: minmax(240px, 36%) minmax(0, 1fr);
-  gap: 18px;
+<style>
+.data-permission-matrix .n-data-table-td {
+  padding-block: 10px;
 }
 
-.directory-pane {
-  padding: 16px;
-  border: 1px solid v-bind('theme.dividerColor');
-  border-radius: 8px;
-  background: color-mix(in srgb, v-bind('theme.textColor3') 4%, transparent);
-}
-
-@media (max-width: 960px) {
-  .permission-workbench {
-    grid-template-columns: 1fr;
+@media (max-width: 640px) {
+  .data-permission-matrix form {
+    flex-direction: column;
+    padding: 12px;
+  }
+  .data-permission-matrix form .n-scrollbar-content {
+    width: 100% !important;
+  }
+  .data-permission-matrix form .n-space {
+    padding: 0;
+    gap: 10px !important;
+  }
+  .data-permission-matrix form .n-space > div {
+    width: 100%;
+  }
+  .data-permission-matrix form label + div {
+    min-width: 0;
+    flex: 1;
+  }
+  .data-permission-matrix form > div:last-child {
+    padding: 12px 0 0;
+    text-align: right;
   }
 }
 </style>

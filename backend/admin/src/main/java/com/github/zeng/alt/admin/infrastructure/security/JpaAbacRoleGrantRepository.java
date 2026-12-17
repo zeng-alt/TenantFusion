@@ -1,8 +1,8 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.domain.model.AbacRole;
-import com.github.zeng.alt.admin.domain.model.AbacRoleGrant;
-import com.github.zeng.alt.admin.domain.port.AbacRoleGrantRepository;
+import com.github.zeng.alt.admin.domain.model.value.AbacRole;
+import com.github.zeng.alt.admin.domain.model.entity.AbacRoleGrant;
+import com.github.zeng.alt.admin.domain.port.repository.AbacRoleGrantRepository;
 import com.github.zeng.alt.admin.infrastructure.entity.BusinessPermission;
 import com.github.zeng.alt.admin.infrastructure.entity.Role;
 import com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository;
@@ -27,19 +27,19 @@ public class JpaAbacRoleGrantRepository implements AbacRoleGrantRepository {
     private final RoleRepository roles;
     private final EntityManager entities;
     private final BusinessPermissionGrantService businessGrants;
+    private final AbacRoleGrantMapper mapper;
 
     @Override
     public List<AbacRoleGrant> listGrants(String tenant, Long permissionId) {
         return grants.listBusinessGrants(tenant, permissionId).stream()
-                .map(grant -> new AbacRoleGrant(grant.getId(), grant.getRole().getRoleId(), grant.getRole().getCode(),
-                        Boolean.TRUE.equals(grant.getRole().getEnabled())))
+                .map(mapper::toGrant)
                 .toList();
     }
 
     @Override
     public List<AbacRole> listEnabledRoles(String tenant, Set<String> roleCodes) {
         return roles.findByTenantByAndCodeInAndEnabledTrue(tenant, roleCodes).stream()
-                .map(role -> new AbacRole(role.getRoleId(), role.getCode()))
+                .map(mapper::toRole)
                 .toList();
     }
 

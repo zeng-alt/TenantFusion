@@ -1,9 +1,9 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.domain.model.AbacPermissionCatalogVO;
-import com.github.zeng.alt.admin.domain.model.AbacWorkbenchPolicyVO;
-import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
-import com.github.zeng.alt.admin.domain.port.AbacWorkbenchRepository;
+import com.github.zeng.alt.admin.domain.port.query.AbacPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchPolicyVO;
+import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchRepository;
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.method.AbacMethodResolver;

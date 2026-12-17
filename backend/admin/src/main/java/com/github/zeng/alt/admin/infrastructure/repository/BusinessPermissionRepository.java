@@ -3,7 +3,7 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.BusinessPermission;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
-import com.github.zeng.alt.admin.domain.model.DataPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import io.vavr.control.Option;
 import jakarta.persistence.LockModeType;
@@ -27,11 +27,11 @@ public interface BusinessPermissionRepository extends BaseRepository<BusinessPer
             String tenant, String type);
 
     @Query("""
-            select new com.github.zeng.alt.admin.domain.model.DataPermissionCatalogVO(
-                permission.code, permission.name, permission.resourceCode, permission.serviceId,
+            select new com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO(
+                permission.permissionId, permission.code, permission.name, permission.resourceCode, permission.serviceId,
                 coalesce(permission.enabled, false))
             from DataPermissionResource permission
-            where permission.tenantBy = :tenant
+            where permission.tenantBy = :tenant and permission.code = permission.resourceCode
               and (:serviceId = '' or permission.serviceId = :serviceId)
               and (:keyword = '' or locate(:keyword, lower(permission.code)) = 1
                    or locate(:keyword, lower(permission.name)) > 0)
@@ -43,7 +43,7 @@ public interface BusinessPermissionRepository extends BaseRepository<BusinessPer
 
     @Query("""
             select distinct permission.serviceId from DataPermissionResource permission
-            where permission.tenantBy = :tenant
+            where permission.tenantBy = :tenant and permission.code = permission.resourceCode
             order by permission.serviceId
             """)
     List<String> listDataOperationServices(String tenant);
@@ -83,11 +83,11 @@ public interface BusinessPermissionRepository extends BaseRepository<BusinessPer
             """)
     Option<Long> findEnabledAbacPermissionId(String tenant, String service, String code);
 
-    /** 保存 DATA 规则时锁定权限定义，串行化同一查询权限的查重和写入。 */
+    /** 保存 DATA 规则时锁定权限定义，串行化同一数据资源的查重和写入。 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select permission from DataPermissionResource permission
-            where permission.tenantBy = :tenant and permission.serviceId = :serviceId
+            where permission.tenantBy = :tenant and permission.code = permission.resourceCode and permission.serviceId = :serviceId
               and permission.code = :code and permission.enabled = true
             """)
     Option<DataPermissionResource> findDataPermissionForUpdate(String tenant, String serviceId, String code);

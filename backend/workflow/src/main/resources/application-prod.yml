@@ -1,0 +1,17 @@
+security:
+  jwt-auth:
+    # 与 Admin 使用同一组签名密钥，生产环境由部署平台注入。
+    base64-secret: ${JWT_SECRET}
+    base64-secret-refresh: ${JWT_SECRET_REFRESH}
+    validation: true
+  context:
+    enabled-access: true
+
+alt:
+  tenant:
+    enabled: true
+    mode: ROW
+    default-tenant-id: master
+    remote:
+      enabled: true
+      base-url: ${ADMIN_BASE_URL:http://admin-application:8080}

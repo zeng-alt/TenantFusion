@@ -2,9 +2,8 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
-import com.github.zeng.alt.admin.domain.model.TenantVO;
-import com.github.zeng.alt.admin.domain.model.TenantPageQuery;
-import com.github.zeng.alt.domain.base.BasePage;
+import com.github.zeng.alt.admin.domain.port.query.TenantVO;
+import com.github.zeng.alt.admin.domain.port.query.TenantPageQuery;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionSelectionDto;
 import io.vavr.control.Option;
 import java.time.LocalDateTime;
@@ -12,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -64,13 +64,13 @@ public class TenantManageRepository {
     }
 
     public Page<TenantVO> page(TenantPageQuery query) {
-        final var pageable = BasePage.toPage(query.pageNo(), query.pageSize());
+        final var pageable = query.toPage(Sort.unsorted());
         final Map<String, Object> parameters = Map.ofEntries(
-                Map.entry("keyword", "%" + query.keyword().trim().toLowerCase(Locale.ROOT) + "%"),
-                Map.entry("allStatuses", query.enabled() == null),
-                Map.entry("enabled", Boolean.TRUE.equals(query.enabled())),
-                Map.entry("allSources", query.sourceId() == null),
-                Map.entry("sourceId", query.sourceId() == null ? "" : query.sourceId()),
+                Map.entry("keyword", "%" + query.getKeyword().trim().toLowerCase(Locale.ROOT) + "%"),
+                Map.entry("allStatuses", query.getEnabled() == null),
+                Map.entry("enabled", Boolean.TRUE.equals(query.getEnabled())),
+                Map.entry("allSources", query.getSourceId() == null),
+                Map.entry("sourceId", query.getSourceId() == null ? "" : query.getSourceId()),
                 Map.entry("limit", pageable.getPageSize()),
                 Map.entry("offset", pageable.getOffset())
         );

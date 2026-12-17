@@ -1,11 +1,13 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
-import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.domain.base.BasePage;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.Data;
 import org.springframework.web.bind.annotation.*;
 
@@ -53,6 +55,7 @@ public class TestController {
 
 	@Operation(summary = "新增")
 	@PostMapping
+	@Log(title = "新增测试数据", businessType = BusinessType.INSERT)
 	public RestResponse<TestData> create(@RequestBody TestData data) {
 		data.setId(idGenerator.getAndIncrement());
 		data.setCreateTime(LocalDateTime.now());
@@ -62,6 +65,7 @@ public class TestController {
 
 	@Operation(summary = "修改")
 	@PutMapping("/{id}")
+	@Log(title = "修改测试数据", businessType = BusinessType.UPDATE)
 	public RestResponse<TestData> update(@PathVariable Long id, @RequestBody TestData data) {
 		TestData old = map.get(id);
 		if (old == null) {
@@ -75,6 +79,7 @@ public class TestController {
 
 	@Operation(summary = "删除")
 	@DeleteMapping("/{id}")
+	@Log(title = "删除测试数据", businessType = BusinessType.DELETE)
 	public RestResponse<Object> delete(@PathVariable Long id) {
 		map.remove(id);
 		return RestResponse.success().message("删除成功");
@@ -82,7 +87,7 @@ public class TestController {
 
 	@Operation(summary = "分页查询（支持多字段筛选）")
 	@GetMapping
-	public PageRestResponse<TestData> page(TestQuery query) {
+	public PageRestResponse<TestData> page(@Valid @ModelAttribute TestQuery query) {
 		List<TestData> all = map.values().stream()
 				.filter(d -> query.getName() == null || d.getName().contains(query.getName()))
 				.filter(d -> query.getAge() == null || query.getAge().equals(d.getAge()))
@@ -93,9 +98,8 @@ public class TestController {
 				.filter(d -> query.getBirthday() == null || query.getBirthday().equals(d.getBirthday()))
 				.sorted(Comparator.comparing(TestData::getId).reversed())
 				.toList();
-		int start = (int) PageQuery.offset(query.getPageNo(), query.getPageSize());
-		start = Math.min(start, all.size());
-		int end = Math.min(start + query.getPageSize(), all.size());
+		final int start = (int) Math.min(query.offset(), all.size());
+		final int end = start + Math.min(query.getPageSize(), all.size() - start);
 		return PageRestResponse.of(all.subList(start, end), all.size(), query.getPageSize(), query.getPageNo());
 	}
 

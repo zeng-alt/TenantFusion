@@ -18,7 +18,6 @@ import java.util.Map;
  */
 final class ProcessInstanceOwnership {
     static final String RESOURCE = "workflow-process-instance";
-    static final String LIST_PERMISSION = "workflow:instance:list";
     static final String OWNER = "__workflowOwnerId";
     static final String DEPARTMENT = "__workflowDepartmentId";
 

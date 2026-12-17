@@ -1,294 +1,189 @@
 <template>
-  <div class="form-config-designer h-full w-full flex flex-col bg-[#f6f7f9] dark:bg-[#111114]">
-    <!-- 顶部工具栏 -->
-    <header
-      class="h-44 flex shrink-0 items-center gap-6 border-b border-light_border auto-bg px-8 transition-colors dark:border-dark_border"
-    >
-      <NTooltip>
-        <template #trigger>
-          <NButton
-            size="small"
-            quaternary
-            circle
-            @click="emit('close')"
-          >
-            <template #icon>
-              <i class="i-material-symbols:arrow-back text-16" />
-            </template>
-          </NButton>
-        </template>
-        返回列表
-      </NTooltip>
-
-      <NDivider vertical />
-
-      <div class="min-w-0 flex items-center gap-6">
-        <i class="i-material-symbols:draw text-16 text-primary" />
-        <span class="truncate text-14 font-600">{{ formSettings.name }}</span>
-        <NTag
-          v-if="formSettings.code"
-          size="small"
-          :bordered="false"
-          type="info"
-          class="font-mono"
+  <div class="form-config-designer h-full w-full flex flex-col auto-bg">
+    <header class="flex shrink-0 flex-wrap items-center justify-between gap-10 border-b border-light_border px-12 py-10 dark:border-dark_border md:px-18">
+      <div class="min-w-0 flex flex-wrap items-center gap-8">
+        <NButton
+          type="primary" text size="small" title="返回" aria-label="返回"
+          @click="emit('close')"
         >
+          <template #icon>
+            <i class="i-fe:arrow-left text-17" aria-hidden="true" />
+          </template>
+        </NButton>
+        <h1 class="m-0 max-w-full break-words text-16 font-semibold">
+          {{ formSettings.name }}
+        </h1>
+        <code v-if="formSettings.code" class="max-w-full break-all text-12 opacity-65">
           {{ formSettings.code }}
+        </code>
+        <NTag v-if="version" size="small" :bordered="false" :type="statusMeta.type">
+          v{{ version.version }} · {{ statusMeta.text }}
         </NTag>
       </div>
 
-      <NTag
-        v-if="version"
-        size="small"
-        :bordered="false"
-        :type="statusMeta.type"
-      >
-        <template #icon>
-          <span class="h-6 w-6 rounded-full" :class="statusMeta.dot" />
-        </template>
-        v{{ version.version }} · {{ statusMeta.text }}
-      </NTag>
-
-      <div class="flex-1" />
-
-      <div class="flex items-center gap-6">
-        <NTooltip>
-          <template #trigger>
-            <span class="flex items-center gap-4 text-12 text-gray-400 dark:text-gray-500">
-              <i class="i-material-symbols:view-agenda text-14" />
-              {{ fieldCount }} 个字段
-            </span>
-          </template>
-          当前表单共 {{ fieldCount }} 个字段（含子字段）
-        </NTooltip>
-        <NDivider vertical />
-        <NButton
-          size="small"
-          :disabled="!fields.length"
-          @click="showPreview = true"
-        >
+      <div class="flex flex-wrap items-center gap-8">
+        <NButton size="small" :disabled="loading || !fields.length" @click="showPreview = true">
           <template #icon>
-            <i class="i-material-symbols:visibility text-14" />
+            <i class="i-fe:eye" aria-hidden="true" />
           </template>
           预览
         </NButton>
         <NButton
-          size="small"
-          :loading="saving"
-          @click="handleSave"
+          size="small" type="primary" secondary :loading="saving === 'draft'"
+          :disabled="loading || !!loadError || saving === 'publish'" @click="save('draft')"
         >
-          <template #icon>
-            <i class="i-material-symbols:save text-14" />
-          </template>
           保存草稿
         </NButton>
         <NButton
-          size="small"
-          type="primary"
-          :loading="saving"
-          @click="handlePublish"
+          size="small" type="primary" :loading="saving === 'publish'"
+          :disabled="loading || !!loadError || saving === 'draft'" @click="save('publish')"
         >
-          <template #icon>
-            <i class="i-material-symbols:publish text-14" />
-          </template>
           保存并发布
         </NButton>
       </div>
     </header>
 
-    <!-- 主体三栏 -->
-    <div class="min-h-0 flex flex-1 gap-10 p-10">
-      <!-- 左栏：字段类型面板 -->
-      <aside
-        class="w-216 flex flex-col shrink-0 overflow-hidden border border-gray-200 rounded-8 auto-bg transition-colors dark:border-dark_border"
-      >
-        <div
-          class="h-48 flex shrink-0 items-center gap-8 border-b border-light_border px-10 transition-colors dark:border-dark_border"
-        >
-          <span
-            class="h-30 w-30 flex shrink-0 items-center justify-center rounded-8 auto-bg-highlight"
-          >
-            <i class="i-material-symbols:apps text-15 text-primary" />
-          </span>
-          <span class="text-13 font-600">字段库</span>
-        </div>
+    <div v-if="compactLayout" class="shrink-0 px-12 pt-10">
+      <NRadioGroup v-model:value="activePanel" size="small" aria-label="设计器面板">
+        <NRadioButton value="library">
+          字段库
+        </NRadioButton>
+        <NRadioButton value="canvas">
+          表单字段
+        </NRadioButton>
+        <NRadioButton value="properties">
+          {{ selectedField ? '字段属性' : '表单设置' }}
+        </NRadioButton>
+      </NRadioGroup>
+    </div>
 
-        <div class="shrink-0 px-10 pt-10">
+    <div class="grid grid-cols-1 min-h-0 flex-1 gap-12 p-12 lg:grid-cols-[224px_minmax(0,1fr)_minmax(280px,340px)]">
+      <aside
+        v-show="!compactLayout || activePanel === 'library'"
+        class="min-h-0 min-w-0 flex flex-col overflow-hidden card-border rounded-8"
+        aria-labelledby="form-field-library"
+      >
+        <div class="shrink-0 px-12 pb-10 pt-12">
+          <h2 id="form-field-library" class="mb-10 mt-0 text-14 font-semibold">
+            字段库
+          </h2>
           <NInput
-            v-model:value="typeSearch"
-            size="small"
-            placeholder="搜索字段类型"
-            clearable
+            v-model:value="typeSearch" size="small" clearable placeholder="搜索字段类型"
+            :input-props="{ 'aria-label': '搜索字段类型' }"
           >
             <template #prefix>
-              <i class="i-material-symbols:search text-13" />
+              <i class="i-fe:search text-14" aria-hidden="true" />
             </template>
           </NInput>
         </div>
 
-        <div class="min-h-0 flex-1">
-          <NScrollbar class="h-full">
-            <div class="flex flex-col gap-8 p-10">
-              <NCollapse
-                v-model:expanded-names="expandedGroups"
-                :bordered="false"
-                arrow-placement="right"
-                class="type-collapse"
-              >
-                <div
-                  v-for="group in filteredTypeGroups"
-                  :key="group"
-                  class="mb-8 border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
-                >
-                  <NCollapseItem
-                    :name="group"
-                    class="type-collapse-item"
+        <NScrollbar class="min-h-0 flex-1">
+          <div class="px-12 pb-12">
+            <div v-if="filteredTypeGroups.length" class="flex flex-col gap-14">
+              <section v-for="[group, types] in filteredTypeGroups" :key="group">
+                <h3 class="mb-6 mt-0 text-12 font-medium opacity-75">
+                  {{ group }}
+                </h3>
+                <div class="grid grid-cols-2 gap-6">
+                  <NButton
+                    v-for="type in types" :key="type"
+                    block size="small" class="min-h-32 min-w-0 !h-auto !justify-start !px-6 !py-4"
+                    :disabled="loading || !!loadError" @click="addField(type)"
                   >
-                    <template #header>
-                      <div class="w-full flex items-center gap-6">
-                        <i
-                          class="text-13"
-                          :class="groupIcon(group)"
-                        />
-                        <span class="text-12 text-gray-600 font-600 dark:text-gray-300">{{ group }}</span>
-                        <div class="flex-1" />
-                        <NTag
-                          size="tiny"
-                          :bordered="false"
-                          round
-                          type="info"
-                        >
-                          {{ filteredGroupedTypes[group]?.length || 0 }}
-                        </NTag>
-                      </div>
+                    <template #icon>
+                      <i :class="FIELD_TYPE_META[type].icon" class="text-15 text-primary" aria-hidden="true" />
                     </template>
-                    <div class="grid grid-cols-2 gap-6">
-                      <NButton
-                        v-for="type in filteredGroupedTypes[group]"
-                        :key="type"
-                        size="small"
-                        dashed
-                        class="w-full !h-30 !px-6"
-                        @click="addField(type)"
-                      >
-                        <template #icon>
-                          <i class="text-15" :class="[FIELD_TYPE_META[type].icon, typeColor(type)]" />
-                        </template>
-                        <span class="truncate text-12">{{ FIELD_TYPE_META[type].label }}</span>
-                      </NButton>
-                    </div>
-                  </NCollapseItem>
+                    <span class="min-w-0 whitespace-normal break-words text-left leading-snug">
+                      {{ FIELD_TYPE_META[type].label }}
+                    </span>
+                  </NButton>
                 </div>
-              </NCollapse>
-
-              <NEmpty
-                v-if="!filteredTypeGroups.length"
-                size="small"
-                description="未找到匹配的字段类型"
-                class="py-16"
-              />
+              </section>
             </div>
-          </NScrollbar>
-        </div>
+            <NEmpty v-else size="small" description="未找到匹配的字段类型" class="py-24" />
+          </div>
+        </NScrollbar>
       </aside>
 
-      <!-- 中栏：字段列表 -->
-      <div class="min-w-0 flex flex-col flex-1 overflow-hidden border border-gray-200 rounded-8 auto-bg transition-colors dark:border-dark_border">
-        <!-- 上区：头部条 -->
-        <div
-          class="h-48 flex shrink-0 items-center gap-8 border-b border-light_border px-10 transition-colors dark:border-dark_border"
-        >
-          <span
-            class="h-30 w-30 flex shrink-0 items-center justify-center rounded-8 auto-bg-highlight"
-          >
-            <i class="i-material-symbols:view-agenda text-15 text-primary" />
-          </span>
-          <span class="text-13 font-600">表单字段</span>
-          <NTag
-            size="tiny"
-            :bordered="false"
-            round
-            type="primary"
-          >
-            {{ fieldCount }}
-          </NTag>
-          <div class="flex-1" />
-          <span
-            v-if="selectedField && isComposite(selectedField.fieldType)"
-            class="flex items-center gap-4 text-11 text-primary"
-          >
-            <i class="i-material-symbols:info-outline text-12" />
-            已选中{{ FIELD_TYPE_META[selectedField.fieldType].label }}，从字段库点击字段将加入其内部
-          </span>
-        </div>
-
-        <!-- 下区：画布卡片 -->
-        <div class="min-h-0 flex-1 p-10">
-          <div
-            class="h-full overflow-hidden border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
-          >
-            <FormCanvasRenderer
-              :fields="fields"
-              :selected-field="selectedField"
-              :values="designValues"
-              :label-placement="formSettings.labelPlacement"
-              :label-width="formSettings.labelWidth"
-              :label-align="formSettings.labelAlign"
-              :size="formSettings.formSize"
-              :structure-errors="structureErrors"
-              @select="selectedField = $event"
-              @deselect="selectedField = null"
-              @delete="handleDeleteField"
-              @move="handleMoveField"
-              @add="addField"
-              @update:field-value="handleFieldValue"
-            />
+      <section
+        v-show="!compactLayout || activePanel === 'canvas'" ref="canvasPanel"
+        class="min-h-0 min-w-0 flex flex-col overflow-hidden card-border rounded-8"
+        aria-labelledby="form-canvas-heading"
+      >
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-8 border-b border-light_border px-14 py-10 dark:border-dark_border">
+          <div class="flex items-center gap-8">
+            <h2 id="form-canvas-heading" class="m-0 text-14 font-semibold">
+              表单字段
+            </h2>
+            <span class="text-12 opacity-70">{{ fieldCount }} 个</span>
           </div>
+          <NButton v-if="structureErrors.size" size="small" text type="error" @click="focusFirstInvalid">
+            {{ structureErrors.size }} 个字段待完善
+          </NButton>
+          <span v-else-if="insertionTarget" class="text-12 opacity-75">
+            添加至 {{ insertionTarget }}
+          </span>
         </div>
-      </div>
 
-      <!-- 右栏：未选中字段时编辑表单设置，选中字段时编辑字段属性 -->
+        <div class="min-h-0 flex-1">
+          <NAlert v-if="loadError" type="error" class="m-12">
+            表单加载失败。
+            <NButton text type="primary" class="ml-8" @click="load">
+              重试
+            </NButton>
+          </NAlert>
+          <div v-else-if="loading" class="h-full f-c-c">
+            <NSpin size="small" />
+          </div>
+          <FormCanvasRenderer
+            v-else
+            :fields="fields" :selected-field="selectedField" :values="designValues"
+            :label-placement="formSettings.labelPlacement" :label-width="formSettings.labelWidth"
+            :label-align="formSettings.labelAlign" :size="formSettings.formSize"
+            :structure-errors="structureErrors"
+            @select="selectField" @deselect="selectedField = null" @delete="handleDeleteField"
+            @move="handleMoveField" @add="addField" @update:field-value="handleFieldValue"
+          />
+        </div>
+      </section>
+
       <aside
-        class="w-404 flex flex-col shrink-0 overflow-hidden border border-gray-200 rounded-8 auto-bg transition-colors dark:border-dark_border"
+        v-show="!compactLayout || activePanel === 'properties'"
+        class="min-h-0 min-w-0 overflow-hidden card-border rounded-8"
+        aria-label="表单设置与字段属性"
       >
         <FieldEditor
-          v-if="selectedField"
+          v-if="selectedField" ref="fieldEditor" :key="selectedField.fieldId ?? selectedField._key"
           :field="selectedField"
-          :siblings="siblingFields(selectedField)"
-          :errors="structureErrors.get(selectedField)"
+          :siblings="siblingFields(selectedField)" :errors="structureErrors.get(selectedField)"
+          @settings="selectedField = null"
         />
-        <FormSettingsEditor
-          v-else
-          v-model="formSettings"
-        />
+        <FormSettingsEditor v-else v-model="formSettings" />
       </aside>
     </div>
 
-    <!-- 预览抽屉 -->
     <FormPreviewRenderer
-      v-model:show="showPreview"
-      :title="formSettings.name"
-      :fields="fields"
-      :label-placement="formSettings.labelPlacement"
-      :label-width="formSettings.labelWidth"
-      :label-align="formSettings.labelAlign"
-      :size="formSettings.formSize"
+      v-model:show="showPreview" :title="formSettings.name" :fields="fields"
+      :label-placement="formSettings.labelPlacement" :label-width="formSettings.labelWidth"
+      :label-align="formSettings.labelAlign" :size="formSettings.formSize"
     />
   </div>
 </template>
 
 <script setup>
+import { useMediaQuery } from '@vueuse/core'
 import {
+  NAlert,
   NButton,
-  NCollapse,
-  NCollapseItem,
-  NDivider,
   NEmpty,
   NInput,
+  NRadioButton,
+  NRadioGroup,
   NScrollbar,
+  NSpin,
   NTag,
-  NTooltip,
 } from 'naive-ui'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import api from '../api'
 import { createField, FIELD_TYPE_META, isComposite } from '../constants'
 import FieldEditor from './FieldEditor.vue'
@@ -322,37 +217,38 @@ const formSettings = ref({
 const version = ref(null)
 const fields = ref([])
 const selectedField = ref(null)
-const saving = ref(false)
+const saving = ref(null)
+const loading = ref(Boolean(props.template.versionId))
+const loadError = ref(false)
 const showPreview = ref(false)
 const formConfigId = ref(props.template.formConfigId)
 const typeSearch = ref('')
-const expandedGroups = ref([])
+const compactLayout = useMediaQuery('(max-width: 1023px)')
+const activePanel = ref('canvas')
+const canvasPanel = ref(null)
+const fieldEditor = ref(null)
 
 /** 设计态画布输入值（仅用于画布交互，不随保存提交） */
 const designValues = reactive({})
 
-const typeGroups = computed(() => [...new Set(Object.values(FIELD_TYPE_META).map(m => m.group))])
-
 /** 搜索过滤后的类型分组 */
-const filteredGroupedTypes = computed(() => {
-  const q = typeSearch.value.trim().toLowerCase()
-  const map = {}
+const filteredTypeGroups = computed(() => {
+  const keyword = typeSearch.value.trim().toLowerCase()
+  const typesByGroup = {}
   for (const [type, meta] of Object.entries(FIELD_TYPE_META)) {
-    const matched = !q || meta.label.toLowerCase().includes(q) || type.toLowerCase().includes(q)
-    if (!matched)
+    if (!meta.label.toLowerCase().includes(keyword) && !type.toLowerCase().includes(keyword))
       continue
-    if (!map[meta.group])
-      map[meta.group] = []
-    map[meta.group].push(type)
+    const types = (typesByGroup[meta.group] ??= [])
+    types.push(type)
   }
-  return map
+  return Object.entries(typesByGroup)
 })
 
-const filteredTypeGroups = computed(() =>
-  typeGroups.value.filter(group => filteredGroupedTypes.value[group]?.length),
-)
-
 const fieldCount = computed(() => countFields(fields.value))
+const insertionTarget = computed(() => {
+  const field = selectedField.value
+  return isComposite(field?.fieldType) ? field.fieldLabel || FIELD_TYPE_META[field.fieldType].label : ''
+})
 
 /** 字段结构校验错误映射：field -> 错误数组（用于画布红框 + 保存拦截） */
 const structureErrors = computed(() => collectStructureErrors(fields.value))
@@ -360,22 +256,21 @@ const structureErrors = computed(() => collectStructureErrors(fields.value))
 const statusMeta = computed(() => {
   const s = version.value?.status
   if (s === 'PUBLISHED')
-    return { type: 'success', text: '已发布', dot: 'bg-green-500' }
+    return { type: 'success', text: '已发布' }
   if (s === 'OFFLINE')
-    return { type: 'default', text: '已下线', dot: 'bg-gray-400' }
-  return { type: 'warning', text: '草稿', dot: 'bg-orange-400' }
+    return { type: 'default', text: '已下线' }
+  return { type: 'warning', text: '草稿' }
 })
 
-onMounted(() => {
-  expandedGroups.value = [...typeGroups.value]
-  load()
-})
+onMounted(load)
 
 async function load() {
   if (!props.template.versionId) {
     version.value = null
     return
   }
+  loading.value = true
+  loadError.value = false
   try {
     const { data } = await api.versionDetail(props.template.versionId)
     version.value = data
@@ -392,7 +287,10 @@ async function load() {
   }
   catch (error) {
     console.error(error)
-    $message.error('加载表单配置失败')
+    loadError.value = true
+  }
+  finally {
+    loading.value = false
   }
 }
 
@@ -438,24 +336,36 @@ function siblingFields(field) {
 
 /** 点击字段库添加字段：若选中了复合字段则加入其内部，否则加入顶层 */
 function addField(type) {
-  const parent = selectedField.value
-  if (parent && isComposite(parent.fieldType)) {
-    if (parent.fieldType === 'LIST' && (parent.children?.length ?? 0) >= 1) {
-      $message.warning('列表最多只能包含一个字段')
-      return
-    }
-    if (!parent.children)
-      parent.children = []
-    const field = createField(type, parent.children.length)
-    field._key = `${type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-    field.parentFieldId = parent.fieldId
-    parent.children.push(field)
+  const parent = isComposite(selectedField.value?.fieldType) ? selectedField.value : null
+  if (parent?.fieldType === 'LIST' && parent.children?.length) {
+    $message.warning('列表最多只能包含一个字段')
     return
   }
-  const field = createField(type, fields.value.length)
+  const siblings = parent ? (parent.children ??= []) : fields.value
+  const field = createField(type, siblings.length)
   field._key = `${type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-  fields.value.push(field)
+  field.parentFieldId = parent?.fieldId ?? null
+  siblings.push(field)
+  focusField(field)
+}
+
+function selectField(field) {
   selectedField.value = field
+  activePanel.value = 'properties'
+}
+
+async function focusField(field) {
+  selectField(field)
+  await nextTick()
+  if (!compactLayout.value)
+    canvasPanel.value?.querySelector('[data-selected-field]')?.scrollIntoView({ block: 'nearest' })
+  fieldEditor.value?.focusBasics()
+}
+
+function focusFirstInvalid() {
+  const first = structureErrors.value.keys().next().value
+  if (first)
+    return focusField(first)
 }
 
 function handleDeleteField(field) {
@@ -517,48 +427,16 @@ function countFields(list) {
   return count
 }
 
-/** 字段类型图标配色，用于区分类型语义 */
-function typeColor(type) {
-  const meta = FIELD_TYPE_META[type]
-  if (!meta)
-    return 'text-gray-400'
-  if (meta.composite)
-    return 'text-primary'
-  if (['BOOLEAN', 'SELECT', 'MULTI_SELECT', 'DATE', 'DATETIME'].includes(type))
-    return 'text-green-600 dark:text-green-500'
-  if (['FILE', 'IMAGE', 'RICH_TEXT'].includes(type))
-    return 'text-orange-500 dark:text-orange-400'
-  return 'text-sky-500 dark:text-sky-400'
-}
-
-/** 字段库分组图标 */
-function groupIcon(group) {
-  const icons = {
-    基础: 'i-material-symbols:edit-note',
-    选择: 'i-material-symbols:checklist',
-    高级: 'i-material-symbols:auto-awesome',
-    复合: 'i-material-symbols:category',
-  }
-  return icons[group] || 'i-material-symbols:widgets'
-}
-
-async function handleSave() {
-  await save('draft')
-}
-
-async function handlePublish() {
-  await save('publish')
-}
-
 async function save(mode) {
+  if (saving.value || loading.value || loadError.value)
+    return
   if (!formSettings.value.name || !formSettings.value.code) {
     $message.warning('表单名称和编码不能为空')
     return
   }
   if (structureErrors.value.size > 0) {
-    const [firstField] = structureErrors.value.keys()
-    selectedField.value = firstField
-    $message.error(`存在 ${structureErrors.value.size} 个字段未填写完整（字段标识/字段标签必填），已定位到第一个`)
+    await focusFirstInvalid()
+    $message.error(`请完善 ${structureErrors.value.size} 个字段后再保存`)
     return
   }
   const payload = {
@@ -568,7 +446,7 @@ async function save(mode) {
     labelAlign: formSettings.value.labelAlign,
     formSize: formSettings.value.formSize,
   }
-  saving.value = true
+  saving.value = mode
   try {
     // 表单名称变更同步到主表
     if (formConfigId.value && formSettings.value.name !== props.template.name)
@@ -584,7 +462,7 @@ async function save(mode) {
     $message.error(mode === 'publish' ? '保存并发布失败' : '保存失败')
   }
   finally {
-    saving.value = false
+    saving.value = null
   }
 }
 
@@ -597,36 +475,3 @@ function sanitizeFields(list) {
   }))
 }
 </script>
-
-<style scoped>
-.type-collapse :deep(.n-collapse-item__header) {
-  min-height: 34px;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-  border-radius: 8px;
-  transition: background-color 0.2s;
-}
-
-.type-collapse :deep(.n-collapse-item__header:hover) {
-  background-color: rgba(var(--primary-color), 0.06);
-}
-
-.type-collapse :deep(.n-collapse-item__content-inner) {
-  padding: 8px 10px 10px;
-}
-
-/* 分组卡片内展开态圆角调整 */
-.type-collapse-item:not(.n-collapse-item--active) :deep(.n-collapse-item__header) {
-  border-radius: 8px;
-}
-
-.type-collapse-item :deep(.n-collapse-item__header) {
-  border-radius: 8px;
-}
-
-/* 隐藏折叠展开箭头（V/>） */
-.type-collapse :deep(.n-collapse-item-arrow) {
-  display: none;
-}
-</style>

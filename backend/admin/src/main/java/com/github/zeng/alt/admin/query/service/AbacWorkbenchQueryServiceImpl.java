@@ -1,13 +1,12 @@
 package com.github.zeng.alt.admin.query.service;
 
-import com.github.zeng.alt.domain.base.BasePage;
-import com.github.zeng.alt.admin.domain.model.AbacPermissionCatalogVO;
-import com.github.zeng.alt.admin.domain.model.AbacRoleGrant;
-import com.github.zeng.alt.admin.domain.model.AbacWorkbenchPolicyVO;
-import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
-import com.github.zeng.alt.admin.domain.port.AbacManagementAccess;
-import com.github.zeng.alt.admin.domain.port.AbacRoleGrantRepository;
-import com.github.zeng.alt.admin.domain.port.AbacWorkbenchRepository;
+import com.github.zeng.alt.admin.domain.port.query.AbacPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.model.entity.AbacRoleGrant;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchPolicyVO;
+import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
+import com.github.zeng.alt.admin.domain.port.security.AbacManagementAccess;
+import com.github.zeng.alt.admin.domain.port.repository.AbacRoleGrantRepository;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchRepository;
 import com.github.zeng.alt.admin.query.api.AbacWorkbenchQueryService;
 import com.github.zeng.alt.admin.query.api.dto.AbacPermissionCatalogQuery;
 import com.github.zeng.alt.admin.query.api.dto.AbacPolicyPageQuery;
@@ -49,16 +48,16 @@ public class AbacWorkbenchQueryServiceImpl implements AbacWorkbenchQueryService 
 
     @Override
     public Page<AbacPermissionCatalogVO> pagePermissions(AbacPermissionCatalogQuery query) {
-        final String tenant = access.requireTenant("abac:permissions:read");
-        final String keyword = Option.of(query.keyword()).map(String::strip)
+        final String tenant = access.requireTenant("abac:permissions:page");
+        final String keyword = Option.of(query.getKeyword()).map(String::strip)
                 .map(value -> value.toLowerCase(Locale.ROOT)).getOrElse("");
-        return repository.pagePermissions(tenant, Option.of(query.serviceId()).getOrElse(""), keyword,
-                BasePage.toPage(query.pageNo(), query.pageSize()));
+        return repository.pagePermissions(tenant, Option.of(query.getServiceId()).getOrElse(""), keyword,
+                query.toPage(Sort.unsorted()));
     }
 
     @Override
     public List<String> listPermissionServices() {
-        return repository.listPermissionServices(access.requireTenant("abac:permissions:read"));
+        return repository.listPermissionServices(access.requireTenant("abac:permissions:services"));
     }
 
     @Override
@@ -70,19 +69,16 @@ public class AbacWorkbenchQueryServiceImpl implements AbacWorkbenchQueryService 
 
     @Override
     public Page<AbacWorkbenchPolicyVO> pagePolicies(AbacPolicyPageQuery query) {
-        final String tenant = access.requireTenant("abac:policies:read");
-        final Long permissionId = access.requirePermissionId(query.serviceId(), query.permission());
-        final String keyword = Option.of(query.keyword()).map(String::strip)
+        final String tenant = access.requireTenant("abac:policies:page");
+        final Long permissionId = access.requirePermissionId(query.getServiceId(), query.getPermission());
+        final String keyword = Option.of(query.getKeyword()).map(String::strip)
                 .map(value -> value.toLowerCase(Locale.ROOT).replaceFirst("^#(?=[0-9]+$)", "")).getOrElse("");
-        final Sort.Direction direction = "asc".equals(query.order()) ? Sort.Direction.ASC : Sort.Direction.DESC;
-        final Sort sort = Sort.by(direction, Option.of(query.sort()).getOrElse("id"));
-        return repository.pagePolicies(tenant, permissionId, query.preAuth(), keyword,
-                BasePage.toPage(query.pageNo(), query.pageSize(), sort));
+        return repository.pagePolicies(tenant, permissionId, query.getPreAuth(), keyword, query.toPage());
     }
 
     @Override
     public AbacPolicyDto getPolicy(String serviceId, String permission, Long id) {
-        final String tenant = access.requireTenant("abac:policies:read");
+        final String tenant = access.requireTenant("abac:policies:detail");
         final Long permissionId = access.requirePermissionId(serviceId, permission);
         return repository.findPolicy(tenant, permissionId, id)
                 .getOrElseThrow(() -> new BaseException(404, "策略不存在"));

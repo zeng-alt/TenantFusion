@@ -22,8 +22,7 @@ public class EventManagementService {
     private final EventStoreProperties properties;
 
     public PageRestResponse<EventRecordVO> page(EventPageQuery query) {
-        final var page = repository.page(query);
-        return PageRestResponse.of(page.getContent(), page.getTotalElements(), page.getSize(), page.getNumber() + 1);
+        return PageRestResponse.of(repository.page(query));
     }
 
     public Map<String, Long> countByStatus(EventPageQuery query) {

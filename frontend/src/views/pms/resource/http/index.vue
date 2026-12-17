@@ -1,7 +1,7 @@
 <template>
   <CommonPage :show-header="showHeader">
     <template v-if="showHeader" #action>
-      <NButton v-permission="'AddUser'" type="primary" @click="handleAdd()">
+      <NButton v-permission="'POST:/v1/http'" type="primary" @click="handleAdd()">
         <i class="i-material-symbols:add mr-4 text-18" />
         创建HTTP资源
       </NButton>

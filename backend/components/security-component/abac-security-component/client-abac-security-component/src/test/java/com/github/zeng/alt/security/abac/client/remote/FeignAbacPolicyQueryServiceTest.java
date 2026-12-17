@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.abac.client.remote;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.security.abac.client.config.AbacClientProperties;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQuery;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQueryService;
@@ -29,9 +30,17 @@ class FeignAbacPolicyQueryServiceTest {
     @Test
     void readsPolicySnapshotUsingTheQueryTenantForBothProtocolAndHeader() {
         final var snapshot = new AbacPolicySnapshotDto("t001", "update", "v1", List.of());
-        when(client.get("t001", "update", "t001")).thenReturn(snapshot);
+        when(client.get("t001", "update", "t001")).thenReturn(RestResponse.success(snapshot));
         assertThat(source.get(query).get()).isSameAs(snapshot);
         verify(client).get("t001", "update", "t001");
+    }
+
+    @Test
+    void ignoresPolicyDataWhenTheResponseIsUnsuccessful() {
+        final var snapshot = new AbacPolicySnapshotDto("t001", "update", "v1", List.of());
+        when(client.get("t001", "update", "t001"))
+                .thenReturn(RestResponse.<AbacPolicySnapshotDto>fail("策略读取失败").data(snapshot));
+        assertThat(source.get(query).isLeft()).isTrue();
     }
 
     @Test

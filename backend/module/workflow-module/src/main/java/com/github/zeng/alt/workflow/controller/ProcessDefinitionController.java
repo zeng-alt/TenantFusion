@@ -3,6 +3,8 @@ package com.github.zeng.alt.workflow.controller;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.camunda.engine.api.deploy.DeploymentInformation;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.workflow.model.ProcessDefinitionVO;
 import com.github.zeng.alt.workflow.service.ProcessDefinitionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -50,6 +52,7 @@ public class ProcessDefinitionController {
 
     @Operation(summary = "部署流程定义")
     @PostMapping("/deploy")
+    @Log(title = "部署流程定义", businessType = BusinessType.INSERT)
     public RestResponse<DeploymentInformation> deploy(@RequestParam("file") MultipartFile bpmnXml) {
         try {
             return RestResponse.success(processDefinitionService.deploy(bpmnXml));
@@ -61,6 +64,7 @@ public class ProcessDefinitionController {
 
     @Operation(summary = "删除流程定义")
     @DeleteMapping("/{id}")
+    @Log(title = "删除流程定义", businessType = BusinessType.DELETE)
     public RestResponse<Void> delete(
             @PathVariable String id,
             @Parameter(description = "是否级联删除") @RequestParam(defaultValue = "false") boolean cascade) {
@@ -70,6 +74,7 @@ public class ProcessDefinitionController {
 
     @Operation(summary = "挂起流程定义")
     @PostMapping("/{id}/suspend")
+    @Log(title = "挂起流程定义", businessType = BusinessType.UPDATE)
     public RestResponse<Void> suspend(@PathVariable String id) {
         processDefinitionService.suspendDefinition(id);
         return RestResponse.success();
@@ -77,6 +82,7 @@ public class ProcessDefinitionController {
 
     @Operation(summary = "激活流程定义")
     @PostMapping("/{id}/activate")
+    @Log(title = "激活流程定义", businessType = BusinessType.UPDATE)
     public RestResponse<Void> activate(@PathVariable String id) {
         processDefinitionService.activateDefinition(id);
         return RestResponse.success();

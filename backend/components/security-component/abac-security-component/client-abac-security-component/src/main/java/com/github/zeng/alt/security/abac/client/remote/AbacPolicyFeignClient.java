@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.abac.client.remote;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.feign.api.ServiceCall;
 import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQueryService;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
         configuration = AbacFeignConfiguration.class)
 public interface AbacPolicyFeignClient {
     @GetMapping(AbacPolicyQueryService.PATH)
-    AbacPolicySnapshotDto get(
+    RestResponse<AbacPolicySnapshotDto> get(
             @RequestParam("tenant") String tenant,
             @RequestParam("permission") String permission,
             @RequestHeader(AbacPolicyQueryService.TENANT_HEADER) String requestTenant

@@ -32,18 +32,16 @@ public class JpaDataPermissionPolicyLoader implements DataPermissionPolicyLoader
 
     @Override
     public Either<String, List<DataPermissionRule>> list(
-            String resource,
-            String permission,
-            DataPermissionSubject subject
+            String resource, DataPermissionSubject subject
     ) {
-        return listForService(catalog.serviceId(), resource, permission, subject);
+        return listForService(catalog.serviceId(), resource, subject);
     }
 
     public Either<String, List<DataPermissionRule>> listForService(
-            String service, String resource, String permission, DataPermissionSubject subject
+            String service, String resource, DataPermissionSubject subject
     ) {
-        final var cached = cache.permission(subject.tenant(), service, permission);
-        return cached.definition(() -> catalog.findPermission(SecurityOperationKind.DATA, service, permission)
+        final var cached = cache.resource(subject.tenant(), service, resource);
+        return cached.definition(() -> catalog.findPermission(SecurityOperationKind.DATA, service, resource)
                         .map(definition -> new DataPermissionCache.Definition(
                                 definition.getPermissionId(), definition.getResourceCode())))
                 .filter(definition -> resource.equals(definition.resourceCode()))
@@ -57,9 +55,12 @@ public class JpaDataPermissionPolicyLoader implements DataPermissionPolicyLoader
         if (roles.isEmpty()) {
             return Map.of();
         }
+        // 权限定义缓存命中时，当前持久化上下文可能没有该实体，原生环境无法为其生成懒加载代理。
         return entityManager.createQuery("""
-                select distinct rule from DataPermissionEntity rule left join fetch rule.departmentIds
-                where rule.tenantBy = :tenant and rule.permission.permissionId = :permissionId
+                select distinct rule from DataPermissionEntity rule
+                join fetch rule.permission operation
+                left join fetch rule.departmentIds
+                where rule.tenantBy = :tenant and operation.permissionId = :permissionId
                   and rule.roleCode in :roles and rule.enabled = true
                 """, DataPermissionEntity.class)
                 .setParameter("tenant", tenant).setParameter("permissionId", permissionId)

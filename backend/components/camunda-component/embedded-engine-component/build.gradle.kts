@@ -16,9 +16,10 @@ dependencies {
     implementation("org.operaton.connect:operaton-connect-http-client:${rootProject.libs.versions.operaton.get()}")
     implementation("org.operaton.bpm:operaton-engine-plugin-spin:${rootProject.libs.versions.operaton.get()}")
     implementation("org.operaton.spin:operaton-spin-dataformat-json-jackson:${rootProject.libs.versions.operaton.get()}")
-    implementation("org.graalvm.polyglot:polyglot:24.2.1")
-    implementation("org.graalvm.polyglot:js:24.2.1")
-    implementation("org.graalvm.js:js-scriptengine:24.2.1")
+    val polyglot = rootProject.libs.versions.graalvm.polyglot.get()
+    implementation("org.graalvm.polyglot:polyglot:$polyglot")
+    implementation("org.graalvm.polyglot:js:$polyglot")
+    implementation("org.graalvm.js:js-scriptengine:$polyglot")
 
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)

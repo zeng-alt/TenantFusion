@@ -32,8 +32,11 @@ public class AdminDataPermissionDefinitionStore implements DataPermissionDefinit
         if (!SERVICE_ID.matcher(service).matches() || catalog.serviceId().equals(service)) {
             return Either.left("无效的数据权限发布服务");
         }
-        if (definitions.stream().map(DataPermissionDefinitionDto::code).distinct().count() != definitions.size()) {
-            return Either.left("同一服务的数据权限编码不能重复");
+        if (definitions.stream().anyMatch(definition -> !definition.resource().equals(definition.code()))) {
+            return Either.left("数据权限编码必须与资源编码一致");
+        }
+        if (definitions.stream().map(DataPermissionDefinitionDto::resource).distinct().count() != definitions.size()) {
+            return Either.left("同一服务的数据资源不能重复");
         }
         // The MVC request EntityManager is bound to its initial tenant. Each catalog transaction must choose its own.
         final Object requestPersistence = TransactionSynchronizationManager.unbindResourceIfPossible(entityManagerFactory);

@@ -2,7 +2,7 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
-import com.github.zeng.alt.admin.domain.model.TenantPageQuery;
+import com.github.zeng.alt.admin.domain.port.query.TenantPageQuery;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantStoreTestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

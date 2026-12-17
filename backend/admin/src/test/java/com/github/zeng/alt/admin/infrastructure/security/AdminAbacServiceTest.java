@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.port.security.AbacUserDto;
 import com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository;
 import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
 import com.github.zeng.alt.security.abac.method.AbacSubject;

@@ -14,7 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ResolvableType;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.ExampleMatcher;
-import org.springframework.data.domain.Page;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.CollectionUtils;
@@ -132,8 +131,7 @@ public abstract class ServiceImpl<M extends BaseRepository<T, Long>, T extends B
                 .withIgnoreNullValues()
                 .withStringMatcher(ExampleMatcher.StringMatcher.CONTAINING);
         Example<T> example = Example.of(BeanHelper.copyToObject(page, entityClass), matcher);
-        Page<T> all = repository.findAll(example, page.toPage());
-        return PageRestResponse.of(all.getContent(), all.getTotalElements(), page.getPageSize(), page.getPageNo());
+        return PageRestResponse.of(repository.findAll(example, page.toPage()));
     }
 
     @Override
@@ -143,8 +141,7 @@ public abstract class ServiceImpl<M extends BaseRepository<T, Long>, T extends B
                 .withIgnoreNullValues()
                 .withStringMatcher(ExampleMatcher.StringMatcher.CONTAINING);
         Example<T> example = Example.of(entity, matcher);
-        Page<T> all = repository.findAll(example, page.toPage());
-        return PageRestResponse.of(all.getContent(), all.getTotalElements(), page.getPageSize(), page.getPageNo());
+        return PageRestResponse.of(repository.findAll(example, page.toPage()));
     }
 
 

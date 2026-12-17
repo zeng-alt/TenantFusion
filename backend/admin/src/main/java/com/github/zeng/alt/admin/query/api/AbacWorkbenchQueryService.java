@@ -1,8 +1,8 @@
 package com.github.zeng.alt.admin.query.api;
 
-import com.github.zeng.alt.admin.domain.model.AbacPermissionCatalogVO;
-import com.github.zeng.alt.admin.domain.model.AbacWorkbenchPolicyVO;
-import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchPolicyVO;
+import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
 import com.github.zeng.alt.admin.query.api.dto.AbacPermissionCatalogQuery;
 import com.github.zeng.alt.admin.query.api.dto.AbacPolicyPageQuery;
 import com.github.zeng.alt.admin.query.api.dto.AbacSimulationCmd;

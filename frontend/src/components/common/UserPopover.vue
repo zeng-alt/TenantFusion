@@ -30,7 +30,7 @@
           <div class="my-10 border-b border-gray-100 dark:border-gray-800" />
           <div class="text-13 space-y-8">
             <div class="flex items-center gap-8">
-              <i class="i-carbon:apartment text-14 text-gray-400" />
+              <i class="i-carbon:building text-14 text-gray-400" />
               <span class="shrink-0 text-gray-500">部门</span>
               <span class="ml-auto text-gray-800 dark:text-gray-200">{{ user.deptName || '—' }}</span>
             </div>

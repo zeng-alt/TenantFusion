@@ -22,7 +22,7 @@ public class AdminDataPermissionSubjectResolver implements DataPermissionSubject
     private final AdminAbacService abac;
 
     @Override
-    public Either<String, DataPermissionSubject> resolve(String permission) {
+    public Either<String, DataPermissionSubject> resolve(String resource) {
         return abac.resolvePrincipal().map(subject -> {
             final var user = UserContextHolder.getSecurityUser();
             return new DataPermissionSubject(TenantContextHolder.getTenantId(), user.getId(),

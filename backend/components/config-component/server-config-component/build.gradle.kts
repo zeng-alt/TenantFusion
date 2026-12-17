@@ -5,6 +5,7 @@ group = "com.github.zeng.alt"
 version = "0.0.1-SNAPSHOT"
 
 dependencies {
+    implementation(project(":backend:components:log-component:api-log-component"))
     implementation(project(":backend:components:feign-component"))
     compileOnly(project(":backend:components:security-component:xss-security-component"))
     annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")

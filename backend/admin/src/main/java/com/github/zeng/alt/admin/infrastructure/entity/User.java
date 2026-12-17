@@ -3,7 +3,7 @@ package com.github.zeng.alt.admin.infrastructure.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.zeng.alt.admin.infrastructure.listener.UserListener;
-import com.github.zeng.alt.admin.domain.model.UserDataPermission;
+import com.github.zeng.alt.admin.domain.port.security.UserDataPermission;
 import com.github.zeng.alt.security.data.annotation.DataColumn;
 import com.github.zeng.alt.security.data.column.DataColumnType;
 import com.github.zeng.alt.security.data.annotation.DataResource;
@@ -25,7 +25,7 @@ import java.util.List;
 
 @Entity
 @Table(name = "main_user")
-@DataResource(value = UserDataPermission.RESOURCE, requireScope = false)
+@DataResource(value = UserDataPermission.RESOURCE, name = "用户", requireScope = false)
 @Getter
 @Setter
 @SQLDelete(sql = """

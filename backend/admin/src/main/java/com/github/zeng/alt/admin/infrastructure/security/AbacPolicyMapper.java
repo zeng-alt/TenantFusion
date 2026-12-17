@@ -1,17 +1,19 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.model.aggregate.AbacPolicyRule;
+import com.github.zeng.alt.admin.domain.model.value.AbacPolicyTarget;
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
 import com.github.zeng.alt.security.abac.AbacPolicy;
 import com.github.zeng.alt.security.abac.method.AbacMethodResolver;
-import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
+import io.vavr.control.Option;
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
-import org.mapstruct.ReportingPolicy;
 
 /**
- * 将持久化规则映射为 ABAC 组件使用的策略快照。
+ * 映射 ABAC 领域规则、JPA 存储状态和执行快照。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -46,41 +48,28 @@ public interface AbacPolicyMapper {
                 methods.canonicalCondition(policy.permission(), policy.condition()), policy.preAuth());
     }
 
-    /**
-     * 主键由存储生成，租户由调用方按认证上下文设置。
-     */
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    @Mapping(
-            target = "policyRuleId",
-            ignore = true
-    )
-    @Mapping(
-            target = "tenantBy",
-            ignore = true
-    )
-    @Mapping(
-            target = "permission",
-            ignore = true
-    )
-    @Mapping(target = "executionOrder", ignore = true)
-    PolicyRule toEntity(AbacPolicyCreateCmd cmd);
+    @Mapping(target = "id", source = "policyRuleId")
+    @Mapping(target = "tenant", source = "tenantBy")
+    @Mapping(target = "target", source = "entity")
+    AbacPolicyRule toRule(PolicyRule entity);
 
-    /**
-     * 更新条件、授权阶段和业务权限，保留规则主键及租户。
-     */
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    @Mapping(
-            target = "policyRuleId",
-            ignore = true
-    )
-    @Mapping(
-            target = "tenantBy",
-            ignore = true
-    )
-    @Mapping(
-            target = "permission",
-            ignore = true
-    )
-    @Mapping(target = "executionOrder", ignore = true)
-    void merge(AbacPolicy policy, @MappingTarget PolicyRule rule);
+    @Mapping(target = "permissionId", source = "permission.permissionId")
+    @Mapping(target = "permission", source = "permission.code")
+    @Mapping(target = "preAuth", expression = "java(Boolean.TRUE.equals(entity.getPreAuth()))")
+    AbacPolicyTarget toTarget(PolicyRule entity);
+
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(target = "tenantBy", source = "tenant")
+    @Mapping(target = "condition", source = "condition")
+    @Mapping(target = "preAuth", source = "target.preAuth")
+    @Mapping(target = "executionOrder", source = "executionOrder")
+    void merge(AbacPolicyRule rule, @MappingTarget PolicyRule entity);
+
+    default <T> Option<T> toOption(@Nullable T value) {
+        return Option.of(value);
+    }
+
+    default <T> @Nullable T toColumn(Option<T> value) {
+        return value.getOrNull();
+    }
 }

@@ -3,22 +3,21 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 import app.tozzi.core.JPASearchCore;
 import app.tozzi.model.input.JPASearchInput.RootFilter;
 import app.tozzi.util.ReflectionUtils;
-import com.github.zeng.alt.admin.domain.model.UserDataPermission;
-import com.github.zeng.alt.admin.domain.model.UserDetailDto;
-import com.github.zeng.alt.admin.domain.model.UserDto;
-import com.github.zeng.alt.admin.domain.model.UserInfoDto;
-import com.github.zeng.alt.admin.domain.model.UserQuery;
-import com.github.zeng.alt.admin.domain.model.UserSearchQuery;
-import com.github.zeng.alt.admin.domain.port.UserQueryRepository;
+import com.github.zeng.alt.admin.domain.port.query.UserDetailDto;
+import com.github.zeng.alt.admin.domain.port.query.UserDto;
+import com.github.zeng.alt.admin.domain.port.query.UserInfoDto;
+import com.github.zeng.alt.admin.domain.port.query.UserQuery;
+import com.github.zeng.alt.admin.domain.port.query.UserQueryRepository;
+import com.github.zeng.alt.admin.domain.port.query.UserSearchQuery;
 import com.github.zeng.alt.admin.infrastructure.entity.QUser;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.querydsl.core.BooleanBuilder;
-import io.vavr.control.Either;
 import io.vavr.control.Option;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -34,6 +33,8 @@ import java.util.Map;
  * @since 0.0.1-SNAPSHOT
  */
 @Component
+@DataPermission(resource = User.class)
+@RegisterReflectionForBinding(UserSearchQuery.class)
 @RequiredArgsConstructor
 public class JpaUserQueryRepository implements UserQueryRepository {
     private final UserRepository users;
@@ -42,7 +43,6 @@ public class JpaUserQueryRepository implements UserQueryRepository {
     private final UserQueryRoleResolver roles;
 
     @Override
-    @DataPermission(resource = User.class, permission = UserDataPermission.LIST, name = "用户列表")
     public Page<UserDto> page(UserQuery query, Pageable pageable) {
         final QUser user = QUser.user;
         final var filter = new BooleanBuilder();
@@ -56,16 +56,14 @@ public class JpaUserQueryRepository implements UserQueryRepository {
     }
 
     @Override
-    @DataPermission(resource = User.class, permission = UserDataPermission.DETAIL, name = "用户详情")
-    public Either<String, Option<UserDetailDto>> findDetail(Long id) {
-        return Either.right(Option.ofOptional(users.findOne(QUser.user.userId.eq(id))).map(mapper::toDetailDto));
+    public Option<UserDetailDto> findDetail(Long id) {
+        return Option.ofOptional(users.findOne(QUser.user.userId.eq(id))).map(mapper::toDetailDto);
     }
 
     @Override
-    @DataPermission(resource = User.class, permission = UserDataPermission.INFO, name = "查询用户卡片")
-    public Either<String, Option<UserInfoDto>> findInfo(Long id, String username) {
+    public Option<UserInfoDto> findInfo(Long id, String username) {
         final var predicate = id != null ? QUser.user.userId.eq(id) : QUser.user.username.eq(username);
-        final var info = Option.ofOptional(users.findBy(predicate, query -> query.first()))
+        return Option.ofOptional(users.findBy(predicate, query -> query.first()))
                 .map(user -> {
                     final UserInfoDto dto = mapper.toInfoDto(user);
                     Option.of(user.getDeptId()).forEach(deptId -> entityManager.createQuery("""
@@ -74,15 +72,13 @@ public class JpaUserQueryRepository implements UserQueryRepository {
                             .setParameter("id", deptId).getResultStream().findFirst().ifPresent(dto::setDeptName));
                     return dto;
                 });
-        return Either.right(info);
     }
 
     @Override
-    @DataPermission(resource = User.class, permission = UserDataPermission.SEARCH, name = "用户高级搜索")
-    public Either<String, Page<UserDto>> search(RootFilter filter, Pageable pageable) {
+    public Page<UserDto> search(RootFilter filter, Pageable pageable) {
         final var fields = ReflectionUtils.getAllSearchableFields(UserSearchQuery.class);
         final Specification<User> specification = JPASearchCore.specification(filter, fields, Map.of(), Map.of());
-        return Either.right(toPage(users.findAll(specification, pageable)));
+        return toPage(users.findAll(specification, pageable));
     }
 
     private Page<UserDto> toPage(Page<User> page) {

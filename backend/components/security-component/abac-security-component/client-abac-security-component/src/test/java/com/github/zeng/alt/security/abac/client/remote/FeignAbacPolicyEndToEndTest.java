@@ -81,7 +81,8 @@ class FeignAbacPolicyEndToEndTest {
             serviceKey.set(exchange.getRequestHeaders().getFirst(com.github.zeng.alt.feign.api.ServiceCallHeaders.KEY));
             tenant.set(exchange.getRequestHeaders().getFirst(AbacPolicyQueryService.TENANT_HEADER));
             final byte[] body = """
-                    {"tenant":"t001","permission":"update","revision":"empty","policies":[]}
+                    {"code":200,"status":200,"success":true,"time":"2026-12-17 10:00:00",
+                     "data":{"tenant":"t001","permission":"update","revision":"empty","policies":[]}}
                     """.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(status.get(), body.length);

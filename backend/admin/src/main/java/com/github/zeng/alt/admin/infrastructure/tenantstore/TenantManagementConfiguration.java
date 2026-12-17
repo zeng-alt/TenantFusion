@@ -4,9 +4,9 @@ import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepositor
 import com.github.zeng.alt.admin.infrastructure.repository.TenantDataSourceRepository;
 import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
-import com.github.zeng.alt.admin.domain.model.TenantVO;
+import com.github.zeng.alt.admin.domain.port.query.TenantVO;
 import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
-import com.github.zeng.alt.admin.domain.model.TenantDataSourceVO;
+import com.github.zeng.alt.admin.domain.port.query.TenantDataSourceVO;
 import com.github.zeng.alt.tenant.core.TenantProperties;
 import com.github.zeng.alt.tenant.local.LocalTenantStoreAutoConfiguration;
 import javax.sql.DataSource;

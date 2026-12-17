@@ -2,6 +2,14 @@ server:
   port: 8081
 
 spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          tenant-admin-api:
+            url: ${alt.tenant.remote.base-url}
+          dataPermissions:
+            url: ${security.data-permission.client.base-url}
   liquibase:
     enabled: false
   modulith:
@@ -21,10 +29,16 @@ spring:
   application:
     name: workflow-application
   profiles:
-    active: dev
+    # 避免 Spring AOT 将 dev 生成为所有环境都生效的附加配置。
+    default: dev
 
 logging:
   register-shutdown-hook: false
+
+# 同一信任域的内部服务注入相同共享凭据，服务名自动使用 spring.application.name。
+feign:
+  service:
+    shared-credential: ${INTERNAL_SERVICE_CREDENTIAL:}
 
 alt:
   event:
@@ -33,11 +47,19 @@ alt:
       table-prefix: ""
   tenant:
     root-tenant-id: ""
+    remote:
+      base-url: ${ADMIN_BASE_URL:http://127.0.0.1:8080}
+  camunda:
+    identity:
+      admin:
+        enabled: true
+        base-url: ${alt.tenant.remote.base-url}
 
 security:
   data-permission:
     client:
       source: remote
+      base-url: ${DATA_PERMISSION_ADMIN_URL:${alt.tenant.remote.base-url}}
   context:
     admin:
       id: 1
@@ -45,6 +67,15 @@ security:
 
 operaton:
   bpm:
+    # 避免在原生镜像中遍历整个类路径，在线发布的流程不经过这里。
+    deployment-resource-pattern:
+      - classpath*:/processes/**/*.bpmn
+      - classpath*:/processes/**/*.bpmn20.xml
+      - classpath*:/processes/**/*.cmmn
+      - classpath*:/processes/**/*.cmmn10.xml
+      - classpath*:/processes/**/*.cmmn11.xml
+      - classpath*:/processes/**/*.dmn
+      - classpath*:/processes/**/*.dmn11.xml
     authorization:
       tenant-check-enabled: true
 

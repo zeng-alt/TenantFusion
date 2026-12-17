@@ -1,61 +1,77 @@
 <template>
-  <div class="hidden min-h-320 flex-col flex-1 md:flex">
-    <NDataTable :columns="columns" :data="rows" :row-key="row => row.tenantId" :scroll-x="840" :loading="loading" :bordered="false" flex-height class="h-0 flex-1" />
-  </div>
-  <div class="grid min-h-320 flex-1 content-start gap-12 overflow-y-auto md:hidden">
-    <NEmpty v-if="!rows.length" description="暂无租户" class="py-32" />
-    <article v-for="tenant in rows" :key="tenant.tenantId" class="min-w-0 border border-light_border rounded-8 p-16 dark:border-dark_border">
-      <div class="flex items-start justify-between gap-12">
-        <div class="min-w-0">
-          <strong class="break-anywhere text-14 font-medium">{{ tenant.tenantName }}</strong>
-          <NText depth="3" class="mt-6 block break-anywhere text-12 font-mono">
-            <CopyableId :value="tenant.tenantId" />
-          </NText>
+  <MeCrud
+    ref="table" v-model:view-mode="viewMode" class="min-h-0 flex-1"
+    row-key="tenantId" column-settings-key="tenant-list"
+    :default-page-size="20" :scroll-x="840" :columns="columns" :get-data="getData"
+  >
+    <template #card="{ row: tenant }">
+      <article class="min-w-0 border border-light_border rounded-8 p-16 dark:border-dark_border">
+        <div class="flex items-start justify-between gap-12">
+          <div class="min-w-0">
+            <strong class="break-anywhere text-14 font-medium">{{ tenant.tenantName }}</strong>
+            <NText depth="3" class="mt-6 block break-anywhere text-12 font-mono">
+              <CopyableId :value="tenant.tenantId" />
+            </NText>
+          </div>
+          <NTag :type="tenant.enabled ? 'success' : 'default'" size="small" :bordered="false">
+            {{ tenant.enabled ? '启用' : '停用' }}
+          </NTag>
         </div>
-        <NTag :type="tenant.enabled ? 'success' : 'default'" size="small" :bordered="false">
-          {{ tenant.enabled ? '启用' : '停用' }}
-        </NTag>
-      </div>
-      <div class="mt-16 flex flex-wrap items-center gap-8">
-        <NTag size="small" :bordered="false">
-          {{ isolationLabels[tenant.isolationMode] || '默认隔离' }}
-        </NTag>
-        <NTag v-if="tenant.tenantId === 'master'" size="small" type="primary" :bordered="false">
-          内置租户
-        </NTag>
-      </div>
-      <NText depth="3" class="mt-12 block break-anywhere text-12 leading-relaxed">
-        {{ isolationDetails(tenant) }}
-      </NText>
-      <NText depth="3" class="mt-12 block text-12">
-        更新于 {{ formatDate(tenant.lastModifiedDate || tenant.createdDate) }}
-      </NText>
-      <div class="mt-16 flex justify-end gap-16 border-t border-light_border pt-12 dark:border-dark_border">
-        <NButton text type="primary" :disabled="loading" @click="emit('edit', tenant)">
-          编辑
-        </NButton>
-        <template v-if="tenant.tenantId !== 'master'">
-          <NButton text :type="tenant.enabled ? 'warning' : 'success'" :disabled="loading" @click="emit('toggle', tenant)">
-            {{ tenant.enabled ? '停用' : '启用' }}
+        <div class="mt-16 flex flex-wrap items-center gap-8">
+          <NTag size="small" :bordered="false">
+            {{ isolationLabels[tenant.isolationMode] || '默认隔离' }}
+          </NTag>
+          <NTag v-if="tenant.tenantId === 'master'" size="small" type="primary" :bordered="false">
+            内置租户
+          </NTag>
+        </div>
+        <NText depth="3" class="mt-12 block break-anywhere text-12 leading-relaxed">
+          {{ isolationDetails(tenant) }}
+        </NText>
+        <NText depth="3" class="mt-12 block text-12">
+          更新于 {{ formatDate(tenant.lastModifiedDate || tenant.createdDate) }}
+        </NText>
+        <div class="mt-16 flex justify-end gap-16 border-t border-light_border pt-12 dark:border-dark_border">
+          <NButton text type="primary" :disabled="loading" @click="emit('edit', tenant)">
+            编辑
           </NButton>
-          <NButton text type="error" :disabled="loading || tenant.enabled" @click="emit('remove', tenant)">
-            删除
-          </NButton>
-        </template>
-      </div>
-    </article>
-  </div>
+          <template v-if="tenant.tenantId !== 'master'">
+            <NButton text :type="tenant.enabled ? 'warning' : 'success'" :disabled="loading" @click="emit('toggle', tenant)">
+              {{ tenant.enabled ? '停用' : '启用' }}
+            </NButton>
+            <NButton text type="error" :disabled="loading || tenant.enabled" @click="emit('remove', tenant)">
+              删除
+            </NButton>
+          </template>
+        </div>
+      </article>
+    </template>
+  </MeCrud>
 </template>
 
 <script setup>
+import { useMediaQuery } from '@vueuse/core'
 import dayjs from 'dayjs'
 import { NButton, NSpace, NTag, NText } from 'naive-ui'
 import { renderProCopyableText } from 'pro-naive-ui'
-import { h } from 'vue'
+import { h, ref, watch } from 'vue'
+import { MeCrud } from '@/components'
 import { isolationDetails, isolationLabels } from '../model.js'
 
-const props = defineProps({ rows: { type: Array, default: () => [] }, loading: Boolean })
+const props = defineProps({
+  getData: { type: Function, required: true },
+  loading: Boolean,
+})
 const emit = defineEmits(['edit', 'toggle', 'remove'])
+const table = ref(null)
+const narrowScreen = useMediaQuery('(max-width: 767px)')
+const viewMode = ref(narrowScreen.value ? 'card' : 'table')
+watch(narrowScreen, narrow => viewMode.value = narrow ? 'card' : 'table')
+
+defineExpose({
+  handleSearch: keepCurrentPage => table.value?.handleSearch(keepCurrentPage),
+})
+
 const CopyableId = props => renderProCopyableText(props.value, { legacy: true })
 const formatDate = value => value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '—'
 const columns = [

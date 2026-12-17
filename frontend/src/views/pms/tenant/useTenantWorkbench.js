@@ -2,13 +2,15 @@ import { computed, reactive, ref } from 'vue'
 import api from './api.js'
 import { createSourceForm, createTenantForm, sourceCommand, validateSource, validateTenant } from './model.js'
 
-export function useTenantWorkbench() {
-  const query = reactive({ keyword: '', status: 'all', sourceId: null, pageNo: 1, pageSize: 20 })
+export function useTenantWorkbench(tenantList) {
+  const query = reactive({ keyword: '', status: 'all', sourceId: null })
   const sources = ref([])
   const selectedSource = computed(() => sources.value.find(source => source.sourceId === query.sourceId))
   const sourceOptions = computed(() => sources.value.filter(source => source.enabled).map(source => ({ label: `${source.sourceName} · ${source.dbType}`, value: source.sourceId })))
-  const workspace = ref({ pageData: [], total: 0 })
-  const loading = ref(false)
+  const total = ref(0)
+  const acting = ref(false)
+  const querying = ref(false)
+  const loading = computed(() => acting.value || querying.value)
   const error = ref('')
   const editorOpen = ref(false)
   const editing = ref(false)
@@ -21,7 +23,7 @@ export function useTenantWorkbench() {
   const sourceTesting = ref(false)
 
   async function execute(action) {
-    loading.value = true
+    acting.value = true
     error.value = ''
     try {
       await action()
@@ -30,36 +32,46 @@ export function useTenantWorkbench() {
       error.value = failure.detail || failure.message || '操作失败，请稍后重试'
     }
     finally {
-      loading.value = false
+      acting.value = false
     }
   }
 
-  async function load() {
-    const [response, directory] = await Promise.all([api.page({
-      keyword: query.keyword.trim(),
-      enabled: query.status === 'all' ? undefined : query.status === 'enabled',
-      pageNo: query.pageNo,
-      pageSize: query.pageSize,
-      sourceId: query.sourceId || undefined,
-    }), api.sources()])
-    workspace.value = response.data
-    sources.value = directory.data
+  async function getData({ pageNo, pageSize }) {
+    querying.value = true
+    error.value = ''
+    try {
+      const [page, directory] = await Promise.all([
+        api.page({
+          keyword: query.keyword?.trim(),
+          enabled: query.status === 'all' ? undefined : query.status === 'enabled',
+          sourceId: query.sourceId || undefined,
+          pageNo,
+          pageSize,
+        }),
+        api.sources(),
+      ])
+      total.value = page.data.total
+      sources.value = directory.data
+      return page
+    }
+    catch (failure) {
+      total.value = 0
+      error.value = failure.detail || failure.message || '租户列表加载失败'
+      throw failure
+    }
+    finally {
+      querying.value = false
+    }
   }
 
   function search() {
-    query.pageNo = 1
-    return execute(load)
+    return tenantList.value?.handleSearch()
   }
 
   function reset() {
     query.keyword = ''
     query.status = 'all'
     return search()
-  }
-
-  function changePage(page) {
-    query.pageNo = page
-    return execute(load)
   }
 
   async function edit(tenant) {
@@ -96,9 +108,8 @@ export function useTenantWorkbench() {
         })
       }
       editorOpen.value = false
-      query.pageNo = 1
       query.sourceId = form.value.sourceId
-      await load()
+      await search()
       $message.success('租户已保存')
     })
   }
@@ -112,7 +123,7 @@ export function useTenantWorkbench() {
       negativeText: '取消',
       onPositiveClick: () => execute(async () => {
         await api.update(tenant.tenantId, { tenantName: tenant.tenantName, enabled: !tenant.enabled })
-        await load()
+        await tenantList.value?.handleSearch(true)
         $message.success(`租户已${action}`)
       }),
     })
@@ -126,8 +137,7 @@ export function useTenantWorkbench() {
       negativeText: '取消',
       onPositiveClick: () => execute(async () => {
         await api.delete(tenant.tenantId)
-        query.pageNo = Math.min(query.pageNo, Math.max(1, Math.ceil((workspace.value.total - 1) / query.pageSize)))
-        await load()
+        await tenantList.value?.handleSearch(true)
         $message.success('租户已删除')
       }),
     })
@@ -174,9 +184,8 @@ export function useTenantWorkbench() {
         ? await api.updateSource(sourceForm.value.sourceId, sourceCommand(sourceForm.value))
         : await api.createSource(sourceCommand(sourceForm.value))
       query.sourceId = response.data.sourceId
-      query.pageNo = 1
       sourceEditorOpen.value = false
-      await load()
+      await search()
       $message.success('数据源已保存')
     })
   }
@@ -210,7 +219,7 @@ export function useTenantWorkbench() {
         await api.deleteSource(source.sourceId)
         if (query.sourceId === source.sourceId)
           query.sourceId = null
-        await load()
+        await tenantList.value?.handleSearch(true)
         $message.success('数据源已删除')
       }),
     })
@@ -218,7 +227,7 @@ export function useTenantWorkbench() {
 
   return {
     query,
-    workspace,
+    total,
     loading,
     error,
     editorOpen,
@@ -226,7 +235,7 @@ export function useTenantWorkbench() {
     form,
     search,
     reset,
-    changePage,
+    getData,
     edit,
     save,
     toggle,

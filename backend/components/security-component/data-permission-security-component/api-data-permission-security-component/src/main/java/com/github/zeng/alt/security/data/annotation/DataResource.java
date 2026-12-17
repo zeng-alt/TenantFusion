@@ -18,6 +18,9 @@ import java.lang.annotation.Target;
 public @interface DataResource {
     String value();
 
+    /** 管理目录中的资源名称，省略时展示资源编码。 */
+    String name() default "";
+
     /** 是否要求所有读取都处于权限作用域。逐个迁移查询的实体可显式保留已有的作用域外读取。 */
     boolean requireScope() default true;
 }

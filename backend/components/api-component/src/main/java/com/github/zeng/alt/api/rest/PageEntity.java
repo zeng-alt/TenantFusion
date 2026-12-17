@@ -38,6 +38,9 @@ public class PageEntity<T> {
      * @return 总页数
      */
     public long getTotalPages() {
+        if (getTotal() == 0L) {
+            return 0L;
+        }
         return getTotal() % getPageSize() == 0 ? getTotal() / getPageSize() : (getTotal() / getPageSize()) + 1;
     }
 }

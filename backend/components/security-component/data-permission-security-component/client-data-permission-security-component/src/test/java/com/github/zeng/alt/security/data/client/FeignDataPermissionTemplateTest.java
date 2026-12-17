@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.data.client;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.data.model.DataPermissionQuery;
@@ -27,7 +28,7 @@ import static org.mockito.Mockito.when;
 class FeignDataPermissionTemplateTest {
     private final DataPermissionFeignClient client = mock(DataPermissionFeignClient.class);
     private final FeignDataPermissionTemplate template = new FeignDataPermissionTemplate(client);
-    private final DataPermissionQueryDto query = new DataPermissionQueryDto("tenant", "resource", "item:list");
+    private final DataPermissionQueryDto query = new DataPermissionQueryDto("tenant", "resource", "resource");
 
     @BeforeEach
     void authenticate() {
@@ -46,27 +47,38 @@ class FeignDataPermissionTemplateTest {
     @Test
     void returnsTheMatchingScope() {
         final var scope = new DataPermissionQuery("tenant", "7", false, false, Set.of(12L));
-        when(client.resolve("tenant", "resource", "item:list")).thenReturn(new DataPermissionScopeDto(query, scope));
-        assertThat(template.resource("resource").permission("item:list").get().get()).isEqualTo(scope);
+        when(client.resolve("tenant", "resource", "resource"))
+                .thenReturn(RestResponse.success(new DataPermissionScopeDto(query, scope)));
+        assertThat(template.resource("resource").get().get()).isEqualTo(scope);
+    }
+
+    @Test
+    void rejectsFailedResponsesEvenWhenTheyContainAMatchingScope() {
+        final var scope = new DataPermissionQuery("tenant", "7", true, false, Set.of());
+        final var response = RestResponse.<DataPermissionScopeDto>fail("拒绝授权")
+                .data(new DataPermissionScopeDto(query, scope));
+        when(client.resolve("tenant", "resource", "resource")).thenReturn(response);
+        assertThat(template.resource("resource").get().isLeft()).isTrue();
     }
 
     @Test
     void rejectsAScopeForAnotherUser() {
         final var scope = new DataPermissionQuery("tenant", "8", true, false, Set.of());
-        when(client.resolve("tenant", "resource", "item:list")).thenReturn(new DataPermissionScopeDto(query, scope));
-        assertThat(template.resource("resource").permission("item:list").get().isLeft()).isTrue();
+        when(client.resolve("tenant", "resource", "resource"))
+                .thenReturn(RestResponse.success(new DataPermissionScopeDto(query, scope)));
+        assertThat(template.resource("resource").get().isLeft()).isTrue();
     }
 
     @Test
     void deniesOnRemoteError() {
-        when(client.resolve("tenant", "resource", "item:list")).thenThrow(new IllegalStateException("unavailable"));
-        assertThat(template.resource("resource").permission("item:list").get().isLeft()).isTrue();
+        when(client.resolve("tenant", "resource", "resource")).thenThrow(new IllegalStateException("unavailable"));
+        assertThat(template.resource("resource").get().isLeft()).isTrue();
     }
 
     @Test
     void rejectsBeforeCallingTheServerWithoutAUser() {
         UserContextHolder.clear();
-        assertThat(template.resource("resource").permission("item:list").get().isLeft()).isTrue();
+        assertThat(template.resource("resource").get().isLeft()).isTrue();
         verifyNoInteractions(client);
     }
 }

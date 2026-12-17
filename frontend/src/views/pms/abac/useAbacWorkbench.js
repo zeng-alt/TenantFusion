@@ -40,7 +40,7 @@ export function useAbacWorkbench(target) {
     try {
       const [{ data: schema }, policy] = await Promise.all([
         api.metadata(params, scope.tenant),
-        scope.id ? api.policy({ ...params, id: scope.id }, scope.tenant) : null,
+        scope.id ? api.policy(scope.id, params, scope.tenant) : null,
       ])
       if (scope !== target.value)
         return

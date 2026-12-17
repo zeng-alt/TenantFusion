@@ -43,14 +43,14 @@ class DataPermissionAutoConfigurationTest {
                 .withConfiguration(AutoConfigurations.of(DataPermissionAutoConfiguration.class))
                 .withBean(DataPermissionSubjectResolver.class, () -> p -> Either.right(
                         new DataPermissionSubject("t1", "7", Option.none(), Set.of(), false)))
-                .withBean(DataPermissionPolicyLoader.class, () -> (r, p, s) -> Either.right(List.of(
+                .withBean(DataPermissionPolicyLoader.class, () -> (r, s) -> Either.right(List.of(
                         new DataPermissionRule("WAREHOUSE_ACCESS", Set.of()), new DataPermissionRule("SELF", Set.of()))))
                 .withBean(DataPermissionDepartmentResolver.class, () -> (t, d) -> Either.right(Set.of(d)));
         runner.run(context -> assertThat(context.getBean(DataPermissionTemplate.class)
-                .resource("warehouse").permission("read").get().getLeft()).contains("WAREHOUSE_ACCESS"));
+                .resource("warehouse").get().getLeft()).contains("WAREHOUSE_ACCESS"));
         runner.withBean(DataPermissionScope.class, WarehouseScope::new).run(context -> {
             final var query = context.getBean(DataPermissionTemplate.class)
-                    .resource("warehouse").permission("read").get().get();
+                    .resource("warehouse").get().get();
             assertThat(query.tenant()).isEqualTo("t1");
             assertThat(query.self()).isTrue();
             assertThat(query.valuesByColumn()).isEqualTo(Map.of("WAREHOUSE", Set.of("7")));
@@ -72,36 +72,31 @@ class DataPermissionAutoConfigurationTest {
     }
 
     @Test
-    void shouldBindResourcesAndApplyCustomizersInOrder() {
+    void shouldApplyAdministratorCustomizersInOrder() {
         new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPermissionAutoConfiguration.class))
                 .withBean(DataPermissionSubjectResolver.class, () -> p -> Either.right(
                         new DataPermissionSubject("t1", "7", Option.none(), Set.of(), false)))
-                .withBean(DataPermissionPolicyLoader.class, () -> (r, p, s) -> Either.right(List.of()))
+                .withBean(DataPermissionPolicyLoader.class, () -> (r, s) -> Either.right(List.of()))
                 .withBean(DataPermissionDepartmentResolver.class, () -> (t, d) -> Either.right(Set.of(d)))
                 .withBean("last", DataPermissionCustomizer.class, () -> new OrderedCustomizer(2, false))
                 .withBean("first", DataPermissionCustomizer.class, () -> new OrderedCustomizer(1, true))
-                .withPropertyValues("security.data-permission.resources.user.entity=java.lang.String",
-                        "security.data-permission.resources.user.tenant=tenant",
-                        "security.data-permission.resources.user.owner=ownerId",
-                        "security.data-permission.resources.user.department=departmentId")
+                .withPropertyValues("security.data-permission.administrator-all=true")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     final var properties = context.getBean(DataPermissionProperties.class);
                     assertThat(properties.isAdministratorAll()).isFalse();
-                    assertThat(properties.getResources().get("user").getEntity()).isEqualTo(String.class);
-                    assertThat(properties.getResources().get("user").getOwner()).isEqualTo("ownerId");
                 });
     }
 
     @Test
-    void shouldRegisterNativeBindingForResourceFields() {
+    void shouldRegisterNativeBindingForAdministratorSetting() {
         try (final var context = new AnnotationConfigApplicationContext()) {
             context.register(PropertiesConfiguration.class);
             final var generation = new DefaultGenerationContext(
                     new ClassNameGenerator(ClassName.get(DataPermissionAutoConfigurationTest.class)),
                     new InMemoryGeneratedFiles());
             new ApplicationContextAotGenerator().processAheadOfTime(context, generation);
-            assertThat(RuntimeHintsPredicates.reflection().onMethod(DataPermissionProperties.Resource.class, "setOwner")
+            assertThat(RuntimeHintsPredicates.reflection().onMethod(DataPermissionProperties.class, "setAdministratorAll")
                     .test(generation.getRuntimeHints())).isTrue();
         }
     }

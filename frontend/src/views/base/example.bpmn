@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_uye82uqzs" name="test1" isExecutable="true" camunda:versionTag="1" camunda:historyTimeToLive="180">
+    <bpmn:startEvent id="StartEvent_1" name="开始">
+      <bpmn:outgoing>Flow_18s9qhg</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:endEvent id="EndEvent_1" name="结束">
+      <bpmn:incoming>Flow_11n216k</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Activity_0awh700" name="审批" camunda:candidateUsers="admin">
+      <bpmn:extensionElements>
+        <camunda:formData>
+          <camunda:formField id="agree" label="同意" type="boolean" defaultValue="true" />
+        </camunda:formData>
+        <camunda:taskListener delegateExpression="${taskLoggingListener}" event="create" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_18s9qhg</bpmn:incoming>
+      <bpmn:outgoing>Flow_1bbke3j</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="Flow_1bbke3j" sourceRef="Activity_0awh700" targetRef="Activity_08ftj2s" />
+    <bpmn:sequenceFlow id="Flow_18s9qhg" sourceRef="StartEvent_1" targetRef="Activity_0awh700" />
+    <bpmn:userTask id="Activity_08ftj2s" name="审批1" camunda:candidateUsers="admin">
+      <bpmn:extensionElements>
+        <camunda:formData>
+          <camunda:formField id="agree" label="同意" type="boolean" defaultValue="true" />
+        </camunda:formData>
+        <camunda:taskListener class="${taskLoggingListener}" event="assignment" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_1bbke3j</bpmn:incoming>
+      <bpmn:outgoing>Flow_11n216k</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="Flow_11n216k" sourceRef="Activity_08ftj2s" targetRef="EndEvent_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_uye82uqzs">
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
+        <dc:Bounds x="156" y="102" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_1_di" bpmnElement="EndEvent_1">
+        <dc:Bounds x="692" y="102" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="699" y="138" width="23" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_0awh700_di" bpmnElement="Activity_0awh700">
+        <dc:Bounds x="260" y="80" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_08ftj2s_di" bpmnElement="Activity_08ftj2s">
+        <dc:Bounds x="430" y="80" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1bbke3j_di" bpmnElement="Flow_1bbke3j">
+        <di:waypoint x="360" y="120" />
+        <di:waypoint x="430" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_18s9qhg_di" bpmnElement="Flow_18s9qhg">
+        <di:waypoint x="192" y="120" />
+        <di:waypoint x="260" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11n216k_di" bpmnElement="Flow_11n216k">
+        <di:waypoint x="530" y="120" />
+        <di:waypoint x="692" y="120" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

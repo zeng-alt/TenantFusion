@@ -8,6 +8,9 @@ export const useDictStore = defineStore('dict', {
     setDictData(code, list) {
       this.dictMap[code] = list
     },
+    invalidateDict(code) {
+      delete this.dictMap[code]
+    },
     clearDicts() {
       this.dictMap = {}
     },

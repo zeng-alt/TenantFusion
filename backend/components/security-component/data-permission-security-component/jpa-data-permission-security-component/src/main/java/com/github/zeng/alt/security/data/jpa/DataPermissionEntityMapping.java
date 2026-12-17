@@ -2,7 +2,7 @@ package com.github.zeng.alt.security.data.jpa;
 
 import com.github.zeng.alt.security.data.annotation.DataColumn;
 import com.github.zeng.alt.security.data.column.DataColumnType;
-import com.github.zeng.alt.security.data.annotation.DataResource;
+import com.github.zeng.alt.security.data.core.DataResourceResolver;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.TenantId;
 import org.hibernate.dialect.Dialect;
@@ -31,9 +31,9 @@ record DataPermissionEntityMapping(
 ) {
     static DataPermissionEntityMapping from(PersistentClass binding, Dialect dialect) {
         final Class<?> entity = binding.getMappedClass();
-        final DataResource annotation = entity.getAnnotation(DataResource.class);
+        final var annotation = DataResourceResolver.require(entity);
         final String resource = annotation.value();
-        if (resource.isBlank() || binding.getJoinClosureSpan() != 0 || binding.isJoinedSubclass()) {
+        if (binding.getJoinClosureSpan() != 0 || binding.isJoinedSubclass()) {
             throw new MappingException("Invalid or multi-table data permission resource: " + entity.getName());
         }
         final Map<String, ColumnDto> columns = new LinkedHashMap<>();

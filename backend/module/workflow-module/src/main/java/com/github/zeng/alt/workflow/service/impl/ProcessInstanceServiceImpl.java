@@ -38,12 +38,11 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
     private final DataPermissionTemplate dataPermission;
 
     @Override
-    @DataPermission(resource = ProcessInstanceVO.class, permission = ProcessInstanceOwnership.LIST_PERMISSION,
-            name = "查询流程实例", applyFilter = false)
+    @DataPermission(resource = ProcessInstanceVO.class, applyFilter = false)
     public PageRestResponse<ProcessInstanceVO> queryInstances(
             com.github.zeng.alt.workflow.model.ProcessInstanceQuery q) {
         final var scope = dataPermission.resource(ProcessInstanceOwnership.RESOURCE)
-                .permission(ProcessInstanceOwnership.LIST_PERMISSION).get().getOrElseThrow(AccessDeniedException::new);
+                .get().getOrElseThrow(AccessDeniedException::new);
         final var conditions = ProcessInstanceOwnership.conditions(scope);
         if ((!scope.all() && conditions.isEmpty())
                 || (StringUtils.hasText(q.getTenantId()) && !scope.tenant().equals(q.getTenantId()))) {

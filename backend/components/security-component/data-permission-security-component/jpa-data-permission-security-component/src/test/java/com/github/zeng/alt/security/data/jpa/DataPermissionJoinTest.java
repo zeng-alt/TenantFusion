@@ -75,11 +75,11 @@ class DataPermissionJoinTest {
 
     @Test
     void keepsTenantIsolationForAllAndLeftRowsForAnEmptyScope() {
-        joinRunner().withBean(DataPermissionTemplate.class, () -> resource -> permission -> () -> Either.right(
+        joinRunner().withBean(DataPermissionTemplate.class, () -> resource -> () -> Either.right(
                 new DataPermissionQuery("t1", "7", true, false, Set.of()))).run(context -> {
             assertThat(context.getBean(JoinQueries.class).association()).containsExactly(1L, 2L, 3L);
         });
-        joinRunner().withBean(DataPermissionTemplate.class, () -> resource -> permission -> () -> Either.right(
+        joinRunner().withBean(DataPermissionTemplate.class, () -> resource -> () -> Either.right(
                 new DataPermissionQuery("t1", "7", false, false, Set.of()))).run(context -> {
             final var queries = context.getBean(JoinQueries.class);
             assertThat(queries.association()).isEmpty();

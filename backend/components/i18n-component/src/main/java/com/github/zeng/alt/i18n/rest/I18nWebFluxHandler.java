@@ -3,6 +3,8 @@ package com.github.zeng.alt.i18n.rest;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.i18n.core.I18nMessageService;
 import com.github.zeng.alt.i18n.entity.SystemI18nMessageDO;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import io.vavr.control.Option;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
@@ -45,6 +47,12 @@ public class I18nWebFluxHandler {
         return ServerResponse.ok().bodyValue(RestResponse.success(list));
     }
 
+    @Log(
+        title = "新增国际化消息",
+        businessType = BusinessType.INSERT,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public Mono<ServerResponse> create(ServerRequest request) {
         return request.bodyToMono(SystemI18nMessageDO.class)
                 .flatMap(message -> {
@@ -57,6 +65,12 @@ public class I18nWebFluxHandler {
                 });
     }
 
+    @Log(
+        title = "修改国际化消息",
+        businessType = BusinessType.UPDATE,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public Mono<ServerResponse> update(ServerRequest request) {
         return request.bodyToMono(SystemI18nMessageDO.class)
                 .flatMap(message -> {
@@ -75,12 +89,24 @@ public class I18nWebFluxHandler {
                 });
     }
 
+    @Log(
+        title = "按 ID 删除国际化消息",
+        businessType = BusinessType.DELETE,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public Mono<ServerResponse> deleteById(ServerRequest request) {
         Long id = Long.parseLong(request.pathVariable("id"));
         i18nMessageService.deleteById(id);
         return ServerResponse.ok().bodyValue(RestResponse.success());
     }
 
+    @Log(
+        title = "按编码和语言删除国际化消息",
+        businessType = BusinessType.DELETE,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public Mono<ServerResponse> deleteByCodeAndLocale(ServerRequest request) {
         String code = request.pathVariable("code");
         String locale = request.pathVariable("locale");

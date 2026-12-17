@@ -52,7 +52,7 @@ public class PermissionJoinFixtures {
      * @author zeng-alt
      * @since 0.0.1-SNAPSHOT
      */
-    @DataPermission(resource = Document.class, permission = "read")
+    @DataPermission(resource = Document.class)
     public static class JoinQueries {
         private final EntityManager entityManager;
         private final Documents documents;

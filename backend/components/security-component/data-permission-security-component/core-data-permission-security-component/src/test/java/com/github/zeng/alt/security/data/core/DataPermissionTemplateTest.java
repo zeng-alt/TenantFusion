@@ -31,7 +31,7 @@ class DataPermissionTemplateTest {
                 new DataPermissionRule(StandardDataPermissionScope.DEPT.code(), Set.of()),
                 new DataPermissionRule(StandardDataPermissionScope.DEPT_TREE.code(), Set.of()),
                 new DataPermissionRule(StandardDataPermissionScope.DEPT_SET.code(), Set.of(30L))));
-        final var query = template.resource("user").permission("read").get().get();
+        final var query = template.resource("user").get().get();
         assertThat(query.self()).isTrue();
         assertThat(query.all()).isFalse();
         assertThat(query.departmentIds()).containsExactlyInAnyOrder(10L, 20L, 30L);
@@ -40,21 +40,21 @@ class DataPermissionTemplateTest {
 
     @Test
     void shouldDenyRowsWhenRulesOrDepartmentAreMissing() {
-        final var query = template(List.of()).resource("user").permission("read").get().get();
+        final var query = template(List.of()).resource("user").get().get();
         assertThat(query.all()).isFalse();
         assertThat(query.self()).isFalse();
         assertThat(query.departmentIds()).isEmpty();
         final var noDepartment = new DataPermissionTemplateImpl(p -> Either.right(new DataPermissionSubject(
                 "t1", "7", Option.none(), Set.of("manager"), false)),
-                (r, p, s) -> Either.right(List.of(new DataPermissionRule(StandardDataPermissionScope.DEPT.code(), Set.of()))),
+                (r, s) -> Either.right(List.of(new DataPermissionRule(StandardDataPermissionScope.DEPT.code(), Set.of()))),
                 (t, d) -> Either.right(Set.of(d)), new DataPermissionProperties());
-        assertThat(noDepartment.resource("user").permission("read").get().get().departmentIds()).isEmpty();
+        assertThat(noDepartment.resource("user").get().get().departmentIds()).isEmpty();
     }
 
     @Test
     void shouldKeepTenantBoundaryForAllGrant() {
         final var query = template(List.of(new DataPermissionRule(StandardDataPermissionScope.ALL.code(), Set.of())))
-                .resource("user").permission("read").get().get();
+                .resource("user").get().get();
         assertThat(query.all()).isTrue();
         assertThat(query.tenant()).isEqualTo("t1");
     }
@@ -62,12 +62,12 @@ class DataPermissionTemplateTest {
     @Test
     void shouldPropagatePermissionAndPolicyFailures() {
         final var denied = new DataPermissionTemplateImpl(p -> Either.left("denied"),
-                (r, p, s) -> Either.right(List.of()), (t, d) -> Either.right(Set.of()), new DataPermissionProperties());
-        assertThat(denied.resource("user").permission("read").get().getLeft()).isEqualTo("denied");
+                (r, s) -> Either.right(List.of()), (t, d) -> Either.right(Set.of()), new DataPermissionProperties());
+        assertThat(denied.resource("user").get().getLeft()).isEqualTo("denied");
         final var failed = new DataPermissionTemplateImpl(p -> Either.right(subject),
-                (r, p, s) -> Either.left("policy unavailable"), (t, d) -> Either.right(Set.of()),
+                (r, s) -> Either.left("policy unavailable"), (t, d) -> Either.right(Set.of()),
                 new DataPermissionProperties());
-        assertThat(failed.resource("user").permission("read").get().isLeft()).isTrue();
+        assertThat(failed.resource("user").get().isLeft()).isTrue();
     }
 
     @Test
@@ -75,26 +75,26 @@ class DataPermissionTemplateTest {
         final var administrator = new DataPermissionSubject("t1", "7", Option.none(), Set.of(), true);
         final var properties = new DataPermissionProperties();
         final var template = new DataPermissionTemplateImpl(p -> Either.right(administrator),
-                (r, p, u) -> Either.right(List.of()), (t, d) -> Either.right(Set.of()), properties);
-        assertThat(template.resource("user").permission("read").get().get().all()).isFalse();
+                (r, u) -> Either.right(List.of()), (t, d) -> Either.right(Set.of()), properties);
+        assertThat(template.resource("user").get().get().all()).isFalse();
         properties.setAdministratorAll(true);
-        assertThat(template.resource("user").permission("read").get().get().all()).isTrue();
+        assertThat(template.resource("user").get().get().all()).isTrue();
         final var failure = new DataPermissionTemplateImpl(p -> Either.right(administrator),
-                (r, p, u) -> Either.left("unsupported restriction"), (t, d) -> Either.right(Set.of()), properties);
-        assertThat(failure.resource("user").permission("read").get().isLeft()).isTrue();
+                (r, u) -> Either.left("unsupported restriction"), (t, d) -> Either.right(Set.of()), properties);
+        assertThat(failure.resource("user").get().isLeft()).isTrue();
     }
 
     @Test
     void shouldPropagateDepartmentResolutionFailure() {
         final var template = new DataPermissionTemplateImpl(p -> Either.right(subject),
-                (r, p, u) -> Either.right(List.of(new DataPermissionRule(StandardDataPermissionScope.DEPT_TREE.code(), Set.of()))),
+                (r, u) -> Either.right(List.of(new DataPermissionRule(StandardDataPermissionScope.DEPT_TREE.code(), Set.of()))),
                 (t, d) -> Either.left("departments unavailable"), new DataPermissionProperties());
-        assertThat(template.resource("user").permission("read").get().getLeft()).isEqualTo("departments unavailable");
+        assertThat(template.resource("user").get().getLeft()).isEqualTo("departments unavailable");
     }
 
     private DataPermissionTemplate template(List<DataPermissionRule> rules) {
         return new DataPermissionTemplateImpl(p -> Either.right(subject),
-                (r, p, s) -> Either.right(rules), (t, d) -> Either.right(Set.of(d, 20L)),
+                (r, s) -> Either.right(rules), (t, d) -> Either.right(Set.of(d, 20L)),
                 new DataPermissionProperties());
     }
 }

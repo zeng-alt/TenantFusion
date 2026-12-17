@@ -31,7 +31,7 @@ public class RolePermissionListener {
     public void invalidateRolePermissions(RolePermission grant) {
         final Object permissionEntity = Hibernate.unproxy(grant.getPermission());
         if (permissionEntity instanceof DataPermissionResource permission) {
-            dataCache.invalidateRule(grant.getTenantBy(), permission.getServiceId(), permission.getCode(),
+            dataCache.invalidateRule(grant.getTenantBy(), permission.getServiceId(), permission.getResourceCode(),
                     grant.getRole().getCode());
         }
         if (permissionEntity instanceof AbacPermissionResource) {

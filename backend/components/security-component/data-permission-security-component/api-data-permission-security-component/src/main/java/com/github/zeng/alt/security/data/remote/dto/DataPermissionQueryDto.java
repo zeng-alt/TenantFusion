@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
  *
  * @param tenant 这次数据查询的租户
  * @param resource 客户端的数据资源编码
- * @param permission 注册的业务权限编码
+ * @param permission 沿用内部接口字段，值与 resource 相同
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */

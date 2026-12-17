@@ -1,5 +1,6 @@
 package com.github.zeng.alt.security.abac.client.remote;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.security.abac.AbacFailure;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQuery;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyQueryService;
@@ -23,7 +24,9 @@ public class FeignAbacPolicyQueryService implements AbacPolicyQueryService {
     public Either<AbacFailure, AbacPolicySnapshotDto> get(AbacPolicyQuery query) {
         return Try.of(() -> client.get(query.tenant(), query.permission(), query.tenant()))
                 .toEither(new AbacFailure("POLICY_REMOTE_FAILED", "远程策略查询失败"))
-                .flatMap(snapshot -> Option.of(snapshot)
+                .flatMap(response -> Option.of(response)
+                        .filter(RestResponse::isSuccess)
+                        .flatMap(wrapper -> Option.of(wrapper.getData()))
                         .toEither(new AbacFailure("POLICY_REMOTE_EMPTY", "远程策略响应为空")));
     }
 }

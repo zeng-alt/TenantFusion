@@ -5,6 +5,7 @@ plugins {
 description = "国际化组件（支持文件/数据库两种模式）"
 
 dependencies {
+    implementation(project(":backend:components:log-component:api-log-component"))
     api(project(":backend:components:api-component"))
     api(project(":backend:components:domain-component"))
     api("org.springframework.boot:spring-boot-starter-data-jpa")

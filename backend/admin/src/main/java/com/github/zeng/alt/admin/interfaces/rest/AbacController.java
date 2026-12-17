@@ -1,28 +1,27 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
 import com.github.zeng.alt.admin.domain.command.AbacPolicyCmd;
-import com.github.zeng.alt.admin.domain.command.AbacPolicyCommandService;
+import com.github.zeng.alt.admin.domain.command.handler.AbacPolicyCommandHandler;
 import com.github.zeng.alt.admin.domain.command.AbacPolicyOrderCmd;
-import com.github.zeng.alt.admin.domain.command.AbacRoleGrantCommandService;
+import com.github.zeng.alt.admin.domain.command.handler.AbacRoleGrantCommandHandler;
 import com.github.zeng.alt.admin.domain.command.RoleOperationCmd;
-import com.github.zeng.alt.admin.domain.model.AbacPermissionCatalogVO;
-import com.github.zeng.alt.admin.domain.model.AbacWorkbenchPolicyVO;
-import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchPolicyVO;
+import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
 import com.github.zeng.alt.admin.query.api.AbacWorkbenchQueryService;
 import com.github.zeng.alt.admin.query.api.dto.AbacPermissionCatalogQuery;
 import com.github.zeng.alt.admin.query.api.dto.AbacPolicyPageQuery;
 import com.github.zeng.alt.admin.query.api.dto.AbacSimulationCmd;
 import com.github.zeng.alt.admin.query.api.dto.AbacSimulationVO;
 import com.github.zeng.alt.api.exception.BaseException;
-import com.github.zeng.alt.api.rest.PageEntity;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.security.abac.method.AbacSchemaDto;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyDto;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
-import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -46,25 +45,22 @@ import java.util.Set;
 @RestController
 @RequestMapping("/v1/abac")
 @RequiredArgsConstructor
-@RegisterReflectionForBinding({AbacPolicyCmd.class, AbacPolicyOrderCmd.class, RoleOperationCmd.class,
-        AbacPermissionCatalogQuery.class, AbacPermissionCatalogVO.class, AbacWorkbenchPolicyVO.class,
-        AbacPolicyPageQuery.class, PageEntity.class, PageRestResponse.class})
 public class AbacController {
     private final AbacWorkbenchQueryService queries;
-    private final AbacPolicyCommandService policyCommands;
-    private final AbacRoleGrantCommandService roleCommands;
+    private final AbacPolicyCommandHandler policyCommands;
+    private final AbacRoleGrantCommandHandler roleCommands;
 
-    @GetMapping(value = "/permissions", params = {"!pageNo", "!view"})
+    @GetMapping("/permissions")
     public RestResponse<List<SecurityOperationVO>> permissions() {
         return RestResponse.success(queries.listPermissions());
     }
 
-    @GetMapping(value = "/permissions", params = "pageNo")
+    @GetMapping("/permissions/page")
     public PageRestResponse<AbacPermissionCatalogVO> pagePermissions(@Valid @ModelAttribute AbacPermissionCatalogQuery query) {
-        return pageResponse(queries.pagePermissions(query));
+        return PageRestResponse.of(queries.pagePermissions(query));
     }
 
-    @GetMapping(value = "/permissions", params = {"view=services", "!pageNo"})
+    @GetMapping("/permissions/services")
     public RestResponse<List<String>> permissionServices() {
         return RestResponse.success(queries.listPermissionServices());
     }
@@ -75,6 +71,7 @@ public class AbacController {
     }
 
     @PutMapping("/role-grants")
+    @Log(title = "更新 ABAC 角色授权", businessType = BusinessType.GRANT)
     public RestResponse<Set<String>> updateRoleGrants(
             @RequestParam String permission, @Valid @RequestBody RoleOperationCmd command
     ) {
@@ -88,19 +85,19 @@ public class AbacController {
         return RestResponse.success(queries.schema(permission, serviceId));
     }
 
-    @GetMapping(value = "/policies", params = {"!pageNo", "!id"})
+    @GetMapping("/policies")
     public RestResponse<List<AbacPolicyDto>> policies(@RequestParam String permission) {
         return RestResponse.success(queries.listPolicies(permission));
     }
 
-    @GetMapping(value = "/policies", params = {"pageNo", "!id"})
+    @GetMapping("/policies/page")
     public PageRestResponse<AbacWorkbenchPolicyVO> pagePolicies(@Valid @ModelAttribute AbacPolicyPageQuery query) {
-        return pageResponse(queries.pagePolicies(query));
+        return PageRestResponse.of(queries.pagePolicies(query));
     }
 
-    @GetMapping(value = "/policies", params = {"id", "!pageNo"})
+    @GetMapping("/policies/{id}")
     public RestResponse<AbacPolicyDto> detail(
-            @RequestParam String serviceId, @RequestParam String permission, @RequestParam Long id
+            @PathVariable Long id, @RequestParam String serviceId, @RequestParam String permission
     ) {
         return RestResponse.success(queries.getPolicy(serviceId, permission, id));
     }
@@ -113,6 +110,7 @@ public class AbacController {
     }
 
     @PostMapping("/policies")
+    @Log(title = "新增 ABAC 策略", businessType = BusinessType.INSERT)
     public RestResponse<AbacPolicyDto> create(
             @Valid @RequestBody AbacPolicyCmd command, @RequestParam(required = false) String serviceId
     ) {
@@ -121,6 +119,7 @@ public class AbacController {
     }
 
     @PutMapping("/policies/{id}")
+    @Log(title = "修改 ABAC 策略", businessType = BusinessType.UPDATE)
     public RestResponse<AbacPolicyDto> update(
             @PathVariable String id, @Valid @RequestBody AbacPolicyCmd command, @RequestParam(required = false) String serviceId
     ) {
@@ -128,25 +127,24 @@ public class AbacController {
                 .getOrElseThrow(failure -> new BaseException(400, failure.message())));
     }
 
-    @PutMapping(value = "/policies/{id}", params = "action=reorder")
+    @PutMapping("/policies/{id}/order")
+    @Log(title = "调整 ABAC 策略顺序", businessType = BusinessType.UPDATE)
     public RestResponse<Boolean> move(@PathVariable Long id, @Valid @RequestBody AbacPolicyOrderCmd command) {
         return RestResponse.success(policyCommands.move(id, command)
                 .getOrElseThrow(failure -> new BaseException(400, failure.message())));
     }
 
     @DeleteMapping("/policies/{id}")
+    @Log(title = "删除 ABAC 策略", businessType = BusinessType.DELETE)
     public RestResponse<Boolean> delete(@PathVariable String id) {
         return RestResponse.success(policyCommands.delete(id)
                 .getOrElseThrow(failure -> new BaseException(400, failure.message())));
     }
 
     @PostMapping("/policies/refresh")
+    @Log(title = "刷新 ABAC 策略缓存", businessType = BusinessType.OTHER)
     public RestResponse<Boolean> refresh(@RequestParam String permission) {
         return RestResponse.success(policyCommands.refresh(permission)
                 .getOrElseThrow(failure -> new BaseException(400, failure.message())));
-    }
-
-    private <T> PageRestResponse<T> pageResponse(Page<T> page) {
-        return PageRestResponse.of(page.getContent(), page.getTotalElements(), page.getSize(), page.getNumber() + 1);
     }
 }

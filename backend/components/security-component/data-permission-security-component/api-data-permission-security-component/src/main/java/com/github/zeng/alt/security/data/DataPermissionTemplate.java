@@ -13,23 +13,9 @@ import io.vavr.control.Either;
 public interface DataPermissionTemplate {
     ResourceQuery resource(String resource);
 
-    /**
-     * 选择受保护资源的查询权限。
-     * @author zeng-alt
-     * @since 0.0.1-SNAPSHOT
-     */
+    /** 解析当前用户对该资源的有效数据范围。 */
     @FunctionalInterface
     interface ResourceQuery {
-        PermissionQuery permission(String permission);
-    }
-
-    /**
-     * 计算数据范围的终结步骤。
-     * @author zeng-alt
-     * @since 0.0.1-SNAPSHOT
-     */
-    @FunctionalInterface
-    interface PermissionQuery {
         Either<String, DataPermissionQuery> get();
     }
 }

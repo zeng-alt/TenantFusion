@@ -2,7 +2,6 @@ package com.github.zeng.alt.security.data.jpa;
 
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.github.zeng.alt.security.data.core.DataPermissionAutoConfiguration;
-import com.github.zeng.alt.security.data.core.DataPermissionProperties;
 import io.vavr.control.Try;
 import jakarta.persistence.EntityManager;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -41,19 +40,15 @@ public class DataPermissionJpaAutoConfiguration {
     public DataPermissionJpaTemplate dataPermissionJpaTemplate(
             EntityManager entityManager,
             DataPermissionTemplate permissions,
-            DataPermissionProperties properties
+            PlatformTransactionManager transactions
     ) {
-        return new DataPermissionJpaTemplate(entityManager, permissions, properties);
+        return new DataPermissionJpaTemplate(entityManager, permissions, transactions);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    DataPermissionMethodInterceptor dataPermissionMethodInterceptor(
-            EntityManager entityManager,
-            DataPermissionTemplate permissions,
-            PlatformTransactionManager transactions
-    ) {
-        return new DataPermissionMethodInterceptor(entityManager, permissions, transactions);
+    DataPermissionMethodInterceptor dataPermissionMethodInterceptor(DataPermissionJpaTemplate template) {
+        return new DataPermissionMethodInterceptor(template);
     }
 
     @Bean

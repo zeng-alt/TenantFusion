@@ -12,8 +12,8 @@ import com.github.zeng.alt.admin.infrastructure.entity.RolePermission;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserResource;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
-import com.github.zeng.alt.admin.domain.model.DataPermissionPageQuery;
-import com.github.zeng.alt.admin.domain.model.DataPermissionRoleOptionsVO.RoleVO;
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionPageQuery;
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionRoleOptionsVO.RoleVO;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
@@ -60,11 +60,12 @@ class DataPermissionRepositoryTest {
             session.createNativeMutationQuery("""
                     insert into main_permission (permission_id, resource_type, code, name, service_id, resource_code,
                         tenant_by, is_enabled, is_deleted, requires_policy)
-                    values (101, 'DATA', 'user:list', '用户列表', 'admin', 'user', 'current', true, false, false),
-                           (102, 'DATA', 'user:list:all', '用户列表', 'admin', 'user', 'current', true, false, false),
-                           (103, 'DATA', 'user:list', '用户列表', 'workflow', 'user', 'current', true, false, false),
-                           (104, 'DATA', 'user:legacy', '旧版权限', 'legacy', 'user', 'current', false, false, false),
-                           (105, 'DATA', 'user:list', '用户列表', 'foreign', 'user', 'other', true, false, false)
+                    values (101, 'DATA', 'user', '用户列表', 'admin', 'user', 'current', true, false, false),
+                           (102, 'DATA', 'user-group', '用户列表', 'admin', 'user-group', 'current', true, false, false),
+                           (103, 'DATA', 'user', '用户列表', 'workflow', 'user', 'current', true, false, false),
+                           (104, 'DATA', 'retired', '旧版权限', 'legacy', 'retired', 'current', false, false, false),
+                           (106, 'DATA', 'user:list', '用户列表', 'old', 'user', 'current', false, false, false),
+                           (105, 'DATA', 'user', '用户列表', 'foreign', 'user', 'other', true, false, false)
                     """).executeUpdate();
             session.createNativeMutationQuery("""
                     insert into main_role (role_id, code, name, tenant_by, is_enabled)
@@ -78,8 +79,13 @@ class DataPermissionRepositoryTest {
                     insert into main_data_permission
                         (data_permission_id, permission_id, role_code, scope_type, tenant_by, is_enabled)
                     values (301, 101, 'operator', 'DEPT', 'current', true),
-                           (302, 103, 'operator', 'SELF', 'current', true),
-                           (303, 101, 'viewer', 'SELF', 'current', true)
+                           (302, 103, 'operator', 'DEPT_SET', 'current', true),
+                           (303, 101, 'viewer', 'SELF', 'current', true),
+                           (304, 106, 'operator', 'ALL', 'current', false)
+                    """).executeUpdate();
+            session.createNativeMutationQuery("""
+                    insert into main_data_permission_department (data_permission_id, dept_id)
+                    values (302, 41), (302, 42)
                     """).executeUpdate();
             transaction.commit();
         }
@@ -101,12 +107,12 @@ class DataPermissionRepositoryTest {
             final var repository = new JpaRepositoryFactory(session).getRepository(BusinessPermissionRepository.class);
             final var byName = repository.pageDataOperations("current", "", "用户列表", PageRequest.of(1, 2));
             assertThat(byName.getTotalElements()).isEqualTo(3);
-            assertThat(byName.getContent()).extracting("serviceId", "code").containsExactly(tuple("workflow", "user:list"));
-            final var byCode = repository.pageDataOperations("current", "admin", "user:list", PageRequest.of(0, 10));
-            assertThat(byCode.getContent()).extracting("code").containsExactly("user:list", "user:list:all");
-            final var exactBeforePrefix = repository.pageDataOperations("current", "", "user:list", PageRequest.of(0, 10));
+            assertThat(byName.getContent()).extracting("serviceId", "code").containsExactly(tuple("workflow", "user"));
+            final var byCode = repository.pageDataOperations("current", "admin", "user", PageRequest.of(0, 10));
+            assertThat(byCode.getContent()).extracting("code").containsExactly("user", "user-group");
+            final var exactBeforePrefix = repository.pageDataOperations("current", "", "user", PageRequest.of(0, 10));
             assertThat(exactBeforePrefix.getContent()).extracting("serviceId", "code").containsExactly(
-                    tuple("admin", "user:list"), tuple("workflow", "user:list"), tuple("admin", "user:list:all"));
+                    tuple("admin", "user"), tuple("workflow", "user"), tuple("admin", "user-group"));
             assertThat(repository.listDataOperationServices("current")).containsExactly("admin", "legacy", "workflow");
             assertThat(repository.pageDataOperations("current", "legacy", "", PageRequest.of(0, 10)).getContent())
                     .extracting("enabled").containsExactly(false);
@@ -114,10 +120,40 @@ class DataPermissionRepositoryTest {
     }
 
     @Test
+    void loadsOnlyCurrentPageRulesWithDepartmentsInTheSameQuery() {
+        try (final var session = factory.openSession()) {
+            final var repository = new JpaRepositoryFactory(session).getRepository(DataPermissionRepository.class);
+            final var rules = repository.listByPermissionIds("current", List.of(103L, 106L));
+            session.clear();
+            assertThat(rules).singleElement().satisfies(rule -> {
+                assertThat(rule.getDataPermissionId()).isEqualTo(302L);
+                assertThat(rule.getDepartmentIds()).containsExactlyInAnyOrder(41L, 42L);
+            });
+            assertThat(repository.listByPermissionIds("other", List.of(101L, 103L))).isEmpty();
+            assertThat(repository.listByPermissionIds("current", List.of(101L)))
+                    .extracting(DataPermissionEntity::getRoleCode).containsExactlyInAnyOrder("operator", "viewer");
+        }
+    }
+
+    @Test
+    void excludesArchivedMethodRulesFromTheWorkbenchAndEdits() {
+        try (final var session = factory.openSession()) {
+            final var repository = new JpaRepositoryFactory(session).getRepository(DataPermissionRepository.class);
+            final var page = repository.page("current", new DataPermissionPageQuery(), "", PageRequest.of(0, 10));
+            assertThat(page.getContent()).extracting("dataPermissionId").containsExactlyInAnyOrder(301L, 302L, 303L);
+            assertThat(repository.findBusinessRule(304L, "current").isEmpty()).isTrue();
+        }
+    }
+
+    @Test
     void filtersRulesByExactServiceAndRoleNameWithinTheCurrentTenant() {
         try (final var session = factory.openSession()) {
             final var repository = new JpaRepositoryFactory(session).getRepository(DataPermissionRepository.class);
-            final var query = new DataPermissionPageQuery("user:list", null, 1, 10, "admin", "主管");
+            final var query = new DataPermissionPageQuery();
+            query.setResource("user");
+            query.setServiceId("admin");
+            query.setRoleKeyword("主管");
+            query.setPageSize(10);
             assertThat(repository.page("current", query, "主管", PageRequest.of(0, 10)).getContent())
                     .extracting(DataPermissionEntity::getDataPermissionId).containsExactly(301L);
             assertThat(repository.page("current", query, "viewer", PageRequest.of(0, 10)).getContent())
@@ -132,8 +168,8 @@ class DataPermissionRepositoryTest {
             final var repositories = new JpaRepositoryFactory(session);
             final var permissions = repositories.getRepository(BusinessPermissionRepository.class);
             final var rules = repositories.getRepository(DataPermissionRepository.class);
-            final Long admin = permissions.findDataPermissionForUpdate("current", "admin", "user:list").get().getId();
-            final Long workflow = permissions.findDataPermissionForUpdate("current", "workflow", "user:list").get().getId();
+            final Long admin = permissions.findDataPermissionForUpdate("current", "admin", "user").get().getId();
+            final Long workflow = permissions.findDataPermissionForUpdate("current", "workflow", "user").get().getId();
 
             assertThat(rules.existsOtherRule("current", admin, "operator", null)).isTrue();
             assertThat(rules.existsOtherRule("current", admin, "operator", 301L)).isFalse();

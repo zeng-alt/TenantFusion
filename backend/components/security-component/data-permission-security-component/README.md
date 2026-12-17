@@ -20,7 +20,7 @@ security:
 ```
 
 客户端启动时收集 `@DataPermission`，AOT 构建生成同格式清单。客户端使用内部 SERVICE 身份发布完整清单，
-Admin 按调用服务名登记查询权限，移除的声明会停用。角色授权和范围规则在 Admin 的数据权限管理页配置。
+Admin 按调用服务名和资源编码登记数据资源，移除的声明会停用。角色授权和范围规则在 Admin 的数据权限管理页配置。
 通过管理端统一预置定义的部署可配置
 `security.data-permission.client.publish-definitions=false`。
 
@@ -30,16 +30,16 @@ Admin 按调用服务名登记查询权限，移除的声明会停用。角色�
 
 ## 本地范围执行
 
-通过实体字段注解和方法注解，把数据权限自动加入 Hibernate 生成的 SQL。普通 Repository 可以沿用现有查询接口。权限按租户、资源、查询权限和有效角色绑定，授权范围取并集，业务条件与租户条件始终取交集。已有 Querydsl Predicate / JPA Specification 门面继续支持显式范围过滤。
+通过实体字段注解和方法注解，把数据权限自动加入 Hibernate 生成的 SQL。普通 Repository 可以沿用现有查询接口。权限按租户、服务、资源和有效角色绑定，授权范围取并集，业务条件与租户条件始终取交集。已有 Querydsl Predicate / JPA Specification 门面继续支持显式范围过滤。
 
 ## 推荐接入：字段注解 + 方法开启
 
 引入 `jpa-data-permission-security-component`。本地模式由宿主提供主体、规则和部门解析 SPI，远程模式使用 Admin 计算的范围。
-实体只需声明一次字段含义，不再重复配置 `security.data-permission.resources`：
+实体通过 `@DataResource`、`@DataColumn` 和 `@TenantId` 声明资源与字段含义。方法拦截和链式查询共用这份映射。
 
 ```java
 @Entity
-@DataResource("user")
+@DataResource(value = "user", name = "用户")
 public class User {
     @Id
     @DataColumn(DataColumnType.OWNER)
@@ -55,28 +55,48 @@ public class User {
 
 也可直接识别已有 `@TenantId`，无需再添加 TENANT 注解。支持 `@MappedSuperclass` 继承和 JPA 属性访问，列名取 Hibernate 实际映射，包括 `@Column` 与命名策略。当前要求 tenant 为 String、owner 为 String/Long、department 为 Long，三种用途各声明一次；缺失、重复、错误类型、公式或跨表字段在启动时拒绝。
 
-方法声明目标实体和权限码，保留普通 Repository 调用：
+如果一个查询类只处理同一资源，可以在类上声明一次。
 
 ```java
-@DataPermission(resource = User.class, permission = "GET:/v1/user")
-public Page<User> page(Pageable pageable) {
-    return userRepository.findAll(pageable);
-}
+@Component
+@RequiredArgsConstructor
+@DataPermission(resource = User.class)
+public class UserQueries {
+    private final UserRepository users;
 
-@DataPermission(resource = User.class, permission = "GET:/v1/user")
-public List<User> list() {
-    return userRepository.findByEnabledTrue();
-}
+    public Page<User> page(Pageable pageable) {
+        return users.findAll(pageable);
+    }
 
-@DataPermission(resource = User.class, permission = "GET:/v1/user")
-public long count() {
-    return userRepository.count();
+    public long count() {
+        return users.count();
+    }
 }
 ```
 
 注解可以标在类、接口方法或实现方法上，通过 Spring Bean 代理调用生效；同类自调用沿用 Spring AOP 的限制。组件在调用前解析一次权限并建立事务作用域，分页内容与 count 使用同一个范围快照。支持派生查询、JPQL/HQL、Specification 和 Querydsl；在数据库中先过滤，再分页。没有范围授权返回空结果，`ALL` 始终受租户条件约束。
 
-组件使用 Hibernate 参数化 Filter，不拼接用户输入或额外增加 JDBC 占位符。方法退出或抛错都恢复上下文。相同实体和相同范围的嵌套调用可复用作用域；同一实体嵌套切换到不同范围会明确拒绝，避免内层放宽外层权限。普通的后续调用重新读取当前规则。
+组件在 Hibernate 构建 SQL AST 时，根据当前权限快照创建查询条件，授权值通过 JDBC 参数绑定。
+方法退出或抛错都会恢复上下文。相同实体和相同范围的嵌套调用可复用作用域。同一实体嵌套切换到不同范围会明确拒绝，避免内层放宽外层权限。
+
+### SQL 条件生成
+
+`DataPermissionMappingContributor` 给受保护的实体和关联集合注册自动启用、适用于主键读取的 Filter 标记。
+Hibernate 据此识别哪些加载计划受权限范围影响。`DataPermissionPersisterResolver` 在实体和集合各自的过滤位置消费标记，
+交给 `DataPermissionPredicateBuilder` 构建 SQL AST。其他 Hibernate Filter 和软删除条件继续由 Hibernate 处理。
+
+以用户表为例，以下仅列出数据权限组件贡献的条件。
+
+| 有效范围 | 条件示例 |
+|---|---|
+| 仅本人 | `tenant_by = ? AND user_id = ?` |
+| 单个部门 | `tenant_by = ? AND dept_id = ?` |
+| 多个部门 | `tenant_by = ? AND dept_id IN (?, ?)` |
+| 本人和部门 | `tenant_by = ? AND (user_id = ? OR dept_id = ?)` |
+| 租户全部 | `tenant_by = ?` |
+| 空范围 | `1=0` |
+
+已有 `@TenantId` 的实体仍保留 Hibernate 自身的租户条件。只有多个有效范围需要取并集时才生成权限相关的 `OR`。
 
 ### 查询边界
 
@@ -85,7 +105,7 @@ public long count() {
 - 数据权限作用域内，以及包含要求作用域的实体的持久化单元内，拒绝原生 SELECT，包括已缓存的执行计划。JdbcTemplate 不经过 Hibernate，不在注解覆盖范围内，禁止把它用作受保护数据的替代读取入口。
 - 这是查询权限功能，不提供写授权。受保护方法中的即时批量写 SQL 会拒绝执行；不得用该注解替代修改、删除、审批等写操作的授权。流式结果必须在方法内消费，不能把未关闭的 Stream 返回到作用域外。
 - 直接懒加载以受保护实体为元素的关联集合会拒绝，避免实体 Filter 未应用到集合加载 SQL。需要这些记录时，使用对应实体的已注解 Repository 查询方法；普通 Repository 返回 List 不受此限制。
-- 受保护实体不允许二级实体缓存，包含受保护资源的持久化单元不允许 Hibernate 查询缓存，启用时在启动阶段拒绝。当前 Hibernate 的查询缓存键不包含 Supplier 延迟解析的 Filter 参数。
+- 受保护实体不允许二级实体缓存，包含受保护资源的持久化单元不允许 Hibernate 查询缓存，启用时在启动阶段拒绝。查询缓存键不包含从当前权限快照生成的 SQL AST 参数。
 - 多表继承/secondary table 的字段映射暂不支持。保持原有租户 StatementInspector，组件的只读检查与其组合，不覆盖已有检查器。
 
 ## JOIN 查询
@@ -93,7 +113,7 @@ public long count() {
 Repository 继续编写普通 JPQL、Specification 或 Querydsl JOIN。方法注解声明本次受保护的实体，Hibernate 根据实际表别名应用该实体的权限范围。例如 User 是受保护资源、Department 是辅助查询表时：
 
 ```java
-@DataPermission(resource = User.class, permission = "GET:/v1/user")
+@DataPermission(resource = User.class)
 public Page<User> page(Pageable pageable) {
     return userRepository.pageWithDepartment(pageable);
 }
@@ -127,23 +147,37 @@ LEFT JOIN 的右侧权限通过 JOIN 条件应用，右侧没有可见记录时�
 - `ALL`：当前租户全部数据；仍应用业务条件和软删除约束。
 - 当前角色非空时只采用该角色；未选角色时合并仍属于用户的有效角色。Admin 按这些角色的业务范围规则过滤数据，HTTP 入口依其资源权限另行鉴权。
 - 基础权限不足返回 403；有基础权限但没有范围规则时列表为空、详情按不存在处理。加载或 SQL 执行故障不会降级成全量查询。
-- 当前阶段不编译已有 SpEL 属性约束。查询权限如果绑定 ABAC 策略或被配置为必需 ABAC 权限，会明确拒绝查询，包括 `ALL` 和管理员。
-- 不缓存授权范围，规则和部门变更在下一次查询生效。基础角色权限继续遵循已有 RBAC 缓存和失效机制。
+- 方法上的 ABAC 授权独立生效。授予数据范围不会授予 HTTP 接口或 ABAC 方法权限。
+- Admin 按租户、服务、资源和角色缓存规则。规则修改提交后，所有使用该资源的查询共享更新后的范围。
 
-## 用户接入
+## 角色与资源
 
-| 接口 | 规则中的 permission |
-| --- | --- |
-| `GET /v1/user` | `user:list` |
-| `GET /v1/user/{id}` | `user:detail` |
-| `GET /v1/user/info` | `user:info` |
-| `POST /v1/user/search` | `user:search` |
+同一租户、同一服务内，每个角色对每个资源可配置一个范围。管理端按服务和资源展示目录，方法签名仅用于定位代码。
+Admin 的 `JpaUserQueryRepository` 在类上声明 `@DataPermission(resource = User.class)`。用户列表、详情、卡片和高级搜索都使用 `user`。卡片仍单独校验 `@AbacAuthorize(permission = "user:info")`。
+`User` 的 `userId` 和 `deptId` 分别表示归属用户和部门，租户列来自继承的 `@TenantId`。
 
-Admin 从 `@DataPermission` 收集业务编码和名称，启动时在各租户的 `main_permission` 登记 `DATA` 权限。
-用户列表从注解取得权限码，并对普通 Repository 分页启用 Hibernate 过滤。`User` 的 `userId` 和 `deptId` 分别表示归属用户和部门，租户列来自继承的 `@TenantId`。
-用户详情、卡片和高级搜索继续通过 `DataPermissionJpaTemplate` 执行过滤，使用 `applyFilter=false` 声明权限。
+保存、筛选数据范围使用 `resource`，原字段名 `permission` 仍可传入资源编码。规则响应保留 `permission` 字段，值为资源编码。例如部门主管角色的一条用户规则如下。
 
-列表保留 `username`、`gender`、`deptId`、`enabled`、`pageNo`、`pageSize`、`sort`、`order`。每页 1–100 条；高级搜索只允许 `userId`、`username`、`gender`、`deptId`、`enabled`，不开放 password、租户或关联实体字段。详情保留原返回包装，范围外或不存在返回 404。用户卡片查询沿用原有不存在错误契约。
+```json
+{
+  "serviceId": "admin-application",
+  "resource": "user",
+  "roleCode": "DEPT_MANAGER",
+  "scope": "DEPT",
+  "departmentIds": [],
+  "enabled": true
+}
+```
+
+### 从方法级规则升级
+
+- Admin 和调用方需同步升级并重新生成 AOT 清单。把展示名称移到 `@DataResource`，移除 `@DataPermission` 的 `permission` 和 `name` 参数。手动查询改为 `dataPermission.resource("workflow-process-instance").get()`。
+- 内部服务登记定义的 `code` 和查询的 `permission` 均使用资源编码。旧方法码不能再作为数据权限码。
+- Liquibase V0032 按租户、服务、资源归并已登记的 DATA 定义，保留其余停用的旧定义。只有同一角色在每个入口都有有效授权，且范围和部门集合完全相同，才沿用启用状态。冲突或不完整的规则保留一条停用记录，管理员需在资源目录中核对范围后再启用。迁移不修改 HTTP 和 ABAC 授权。
+
+列表保留 `username`、`gender`、`deptId`、`enabled`、`pageNo`、`pageSize`、`sort`、`order`。每页 1–100 条。高级搜索只允许 `userId`、`username`、`gender`、`deptId`、`enabled`，不开放 password、租户或关联实体字段。
+
+`GET /v1/user/{id}` 返回 `RestResponse<UserDetailDto>`。用户不存在或不在可见范围内时，统一返回 HTTP 200，业务码为 `600`，提示“用户不存在”，不返回用户数据。缺少接口权限时仍返回 HTTP 403。用户卡片查询沿用原有的错误响应。
 
 高级搜索请求示例（数字条件值采用 jpa-search-helper 的字符串格式）：
 
@@ -224,23 +258,23 @@ DataPermissionScope warehouseScope(WarehouseAccessService warehouseAccess) {
 ```
 
 - 范围编码使用大写字母开头，最多 64 个大写字母、数字或下划线。范围解析端拒绝重复注册编码，新增和编辑规则时校验是否已注册。原有五种编码继续可用。
-- 自定义列支持单表中的 `String` 或 `Long` 字段，使用参数化 `IN` 匹配。多个范围或列条件取并集，最终仍与租户和业务查询条件取交集。工作流实例使用独立的查询执行器，已有映射支持本人和部门范围。
+- 自定义列支持单表中的 `String` 或 `Long` 字段，注解查询中单值使用等号，多值使用参数化 `IN`。多个范围或列条件取并集，最终仍与租户和业务查询条件取交集。工作流实例使用独立的查询执行器，已有映射支持本人和部门范围。
 - 本地模式在业务应用注册策略；远程模式将业务提供的策略配置加入 Admin 的范围解析器所在应用，查询服务声明实际字段映射。跨服务传输解析后的允许值。
 - 要在界面选择新范围，在 `data_permission_scope` 字典加上策略编码及显示名称。需要额外提交部门 ID 的自定义策略可通过接口维护，界面的指定部门控件对应内置 `DEPT_SET`。
 
-Core 解析主体与合并范围，JPA 模块注册 Hibernate 映射、管理方法作用域并执行过滤。链式查询入口通过 `DataPermissionCustomizer` 或 `security.data-permission.resources` 声明实体字段。使用自定义列时，在 `columns` 中配置编码到实体属性的映射。
+Core 解析主体与合并范围，JPA 模块从 Hibernate 实体元数据注册权限映射。方法拦截和链式查询都在只读事务中使用同一套 SQL AST 过滤逻辑，一级缓存校验也复用已解析的列。
+
+迁移旧配置时，将 `security.data-permission.resources` 或 `DataPermissionProperties.resource(...)` 中的资源编码移到实体的 `@DataResource` 上，将字段用途标到对应的属性上，然后删除手动注册。自定义列也直接使用注解。
 
 ```java
-return properties -> properties.resource("stock", Stock.class,
-        fields -> fields.setTenant("tenantBy").setOwner("ownerId").setDepartment("deptId")
-                .setColumns(Map.of(WarehouseColumn.CODE, "warehouseId")));
+@DataColumn(WarehouseColumn.CODE)
+private Long warehouseId;
 ```
 
-单次构建器使用一种查询后端，终结操作重新授权；分页内容与 count 共用一次授权范围快照：
+使用 `DataPermissionJpaTemplate` 的方法可以标注 `@DataPermission(resource = User.class, applyFilter = false)` 登记资源，由链式查询负责开启过滤。每个构建器使用一种查询后端，每次终结操作重新授权，分页内容与 count 共用一次授权范围快照。
 
 ```java
 return permissions.query(User.class)
-        .permission("GET:/v1/user")
         .where(businessPredicate)
         .page(pageable);
 ```
@@ -266,4 +300,11 @@ scripts/verify-security-docker.sh --tests '*Test'
   :backend:components:security-component:data-permission-security-component:jpa-data-permission-security-component:check
 ```
 
-Hibernate 服务加载器的构造器及服务描述符已注册 RuntimeHints。本次新增能力执行 JVM/H2 测试及宿主兼容性检查，未重新构建 native-image。
+### AOT 和原生编译
+
+`DataPermissionRuntimeHints` 注册 Hibernate 服务描述符、服务构造器，以及实体、一对多、多对多三种 Persister 的构造器。
+SQL AST 适配使用了 Hibernate 7.4 的内部类型。升级 Hibernate 时需重新验证参数绑定、主键读取和关联查询，并用宿主应用验证原生构建。
+
+```bash
+./gradlew :backend:admin:compileAotJava :backend:admin:nativeCompile
+```

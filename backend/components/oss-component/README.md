@@ -65,25 +65,26 @@ oss:
 ```java
 @RestController
 @RequestMapping("/demo")
+@RequiredArgsConstructor
 public class OssDemoController {
-
-    @Autowired
-    private OssTemplate ossTemplate;
+    private final OssTemplate ossTemplate;
 
     @PostMapping("/upload")
-    public OssFileInfo upload(@RequestParam("file") MultipartFile file) throws IOException {
-        return ossTemplate.upload(file.getInputStream(), file.getOriginalFilename());
+    public RestResponse<OssFileInfo> upload(@RequestParam("file") MultipartFile file) throws IOException {
+        try (final var stream = file.getInputStream()) {
+            return RestResponse.success(ossTemplate.upload(stream, file.getOriginalFilename()));
+        }
     }
 
-    @GetMapping("/download")
-    public ResponseEntity<Resource> download(@RequestParam String fileName) {
-        InputStream inputStream = ossTemplate.download(fileName);
-        // 封装为 Resource 返回...
+    @GetMapping(value = "/download", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public Resource download(@RequestParam String fileName) {
+        return new InputStreamResource(ossTemplate.download(fileName));
     }
 
     @DeleteMapping("/delete")
-    public void delete(@RequestParam String fileName) {
+    public RestResponse<Void> delete(@RequestParam String fileName) {
         ossTemplate.delete(fileName);
+        return RestResponse.success();
     }
 }
 ```

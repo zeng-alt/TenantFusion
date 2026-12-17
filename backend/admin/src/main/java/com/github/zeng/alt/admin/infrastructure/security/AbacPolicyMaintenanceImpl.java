@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.domain.port.AbacPolicyMaintenance;
+import com.github.zeng.alt.admin.domain.port.security.AbacPolicyMaintenance;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.AbacFailure;
 import com.github.zeng.alt.security.abac.client.cache.CachedAbacPolicyLoader;

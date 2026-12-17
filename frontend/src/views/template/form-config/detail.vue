@@ -31,23 +31,7 @@
           </NDescriptions>
         </AppCard>
 
-        <NCard title="版本列表" size="small" :bordered="true" class="mt-16">
-          <template #header-extra>
-            <NButton size="small" type="primary" text @click="load">
-              <template #icon>
-                <i class="i-material-symbols:refresh text-14" />
-              </template>
-            </NButton>
-          </template>
-          <NDataTable
-            :columns="versionColumns"
-            :data="versions"
-            :row-key="row => row.versionId"
-            :loading="loading"
-            :scroll-x="1000"
-            size="small"
-          />
-        </NCard>
+        <TemplateVersionList :columns="versionColumns" :versions="versions" @refresh="load" />
       </template>
 
       <NEmpty v-else-if="!loading" class="py-40" description="配置表单不存在或已被删除" />
@@ -66,11 +50,12 @@
 </template>
 
 <script setup>
-import { NButton, NCard, NDataTable, NDescriptions, NDescriptionsItem, NEmpty, NSpin, NTag } from 'naive-ui'
+import { NButton, NDescriptions, NDescriptionsItem, NEmpty, NSpin, NTag } from 'naive-ui'
 import { h, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AppCard, CommonPage } from '@/components'
 import { formatDateTime } from '@/utils'
+import TemplateVersionList from '../components/TemplateVersionList.vue'
 import api from './api'
 import FormPreviewRenderer from './components/renderer/FormPreviewRenderer.vue'
 

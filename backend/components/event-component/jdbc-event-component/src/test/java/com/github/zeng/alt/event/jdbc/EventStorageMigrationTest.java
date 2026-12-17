@@ -1,6 +1,12 @@
 package com.github.zeng.alt.event.jdbc;
 
+import io.namastack.outbox.OutboxProcessingScheduler;
+import io.namastack.outbox.instance.OutboxInstanceRegistry;
+import liquibase.change.core.SQLFileChange;
+import liquibase.precondition.core.TableExistsPrecondition;
 import org.junit.jupiter.api.Test;
+import org.springframework.aot.hint.RuntimeHints;
+import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -16,6 +22,28 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @since 0.0.1-SNAPSHOT
  */
 class EventStorageMigrationTest {
+    @Test
+    void nativeImageAllowsOutboxPollingAndHeartbeat() {
+        final var hints = new RuntimeHints();
+        new EventJdbcRuntimeHints().registerHints(hints, getClass().getClassLoader());
+
+        final var reflection = RuntimeHintsPredicates.reflection();
+        assertThat(reflection.onMethodInvocation(OutboxProcessingScheduler.class, "process").test(hints)).isTrue();
+        assertThat(reflection.onMethodInvocation(OutboxInstanceRegistry.class, "performHeartbeatAndCleanup")
+                .test(hints)).isTrue();
+    }
+
+    @Test
+    void nativeImageAllowsLiquibaseToBindSqlFilesAndLegacyTableSchema() {
+        final var hints = new RuntimeHints();
+        new EventJdbcRuntimeHints().registerHints(hints, getClass().getClassLoader());
+
+        final var reflection = RuntimeHintsPredicates.reflection();
+        assertThat(reflection.onMethodInvocation(SQLFileChange.class, "setRelativeToChangelogFile").test(hints)).isTrue();
+        assertThat(reflection.onMethodInvocation(SQLFileChange.class, "setEncoding").test(hints)).isTrue();
+        assertThat(reflection.onMethodInvocation(TableExistsPrecondition.class, "setSchemaName").test(hints)).isTrue();
+    }
+
     @Test
     void preservesFailedOutboxRecordsAndRemovesLegacyCoordinationTables() throws Exception {
         final var source = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");

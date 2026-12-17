@@ -3,6 +3,8 @@ package com.github.zeng.alt.i18n.rest;
 import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.i18n.core.I18nMessageService;
 import com.github.zeng.alt.i18n.entity.SystemI18nMessageDO;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import jakarta.servlet.ServletException;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
@@ -50,6 +52,12 @@ public class I18nMvcHandler {
         return ServerResponse.ok().body(RestResponse.success(list));
     }
 
+    @Log(
+        title = "新增国际化消息",
+        businessType = BusinessType.INSERT,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public ServerResponse create(ServerRequest request) throws IOException, ServletException {
         SystemI18nMessageDO message = request.body(SystemI18nMessageDO.class);
         if (message.getId() != null) {
@@ -59,6 +67,12 @@ public class I18nMvcHandler {
         return ServerResponse.ok().body(RestResponse.success(saved));
     }
 
+    @Log(
+        title = "修改国际化消息",
+        businessType = BusinessType.UPDATE,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public ServerResponse update(ServerRequest request) throws IOException, ServletException {
         SystemI18nMessageDO message = request.body(SystemI18nMessageDO.class);
         return i18nMessageService.findByCodeAndLocale(message.getCode(), message.getLocale())
@@ -71,12 +85,24 @@ public class I18nMvcHandler {
                 .getOrElse(ServerResponse.notFound().build());
     }
 
+    @Log(
+        title = "按 ID 删除国际化消息",
+        businessType = BusinessType.DELETE,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public ServerResponse deleteById(ServerRequest request) {
         Long id = Long.parseLong(request.pathVariable("id"));
         i18nMessageService.deleteById(id);
         return ServerResponse.ok().body(RestResponse.success());
     }
 
+    @Log(
+        title = "按编码和语言删除国际化消息",
+        businessType = BusinessType.DELETE,
+        isSaveRequestData = false,
+        isSaveResponseData = false
+    )
     public ServerResponse deleteByCodeAndLocale(ServerRequest request) {
         String code = request.pathVariable("code");
         String locale = request.pathVariable("locale");

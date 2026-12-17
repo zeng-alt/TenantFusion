@@ -1,11 +1,10 @@
 package com.github.zeng.alt.security.data.jpa;
 
-import com.github.zeng.alt.security.data.annotation.DataColumn;
-import com.github.zeng.alt.security.data.column.DataColumnType;
+import com.github.zeng.alt.security.data.jpa.DataPermissionEntityMapping.ColumnDto;
+import com.github.zeng.alt.security.data.jpa.DataPermissionMappingContributor.ScopeFilter;
 import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import com.github.zeng.alt.security.data.annotation.DataResource;
 import jakarta.persistence.EntityManager;
-import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.spi.BootstrapContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -21,10 +20,8 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.EntityType;
 import org.springframework.security.access.AccessDeniedException;
 
-import java.lang.reflect.AnnotatedElement;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
+import java.util.function.Function;
 
 /**
  * 在主键读取和已有持久化上下文命中时检查权限，避免绕过 SQL 过滤。
@@ -85,33 +82,36 @@ public final class DataPermissionLoadListener implements Integrator, LoadEventLi
 
     private static void validate(Object entity, EntityPersister persister, SharedSessionContractImplementor session) {
         final DataPermissionQuery scope = DataPermissionContext.require(persister.getMappedClass());
-        final var properties = session.getFactory().getJpaMetamodel().entity(persister.getMappedClass()).getAttributes();
-        final Set<String> unmapped = new HashSet<>(scope.valuesByColumn().keySet());
-        boolean tenant = false;
-        boolean visible = scope.all();
-        for (var attribute : properties) {
-            final var member = (AnnotatedElement) attribute.getJavaMember();
-            final var column = member.getAnnotation(DataColumn.class);
-            if (column == null && !member.isAnnotationPresent(TenantId.class)) {
-                continue;
-            }
-            final String role = column == null ? DataColumnType.TENANT : column.value();
-            final Object value = attribute.isCollection() ? null : attribute.getName().equals(persister.getIdentifierPropertyName())
-                    ? persister.getIdentifier(entity, session) : persister.getPropertyValue(entity, attribute.getName());
-            switch (role) {
-                case DataColumnType.TENANT -> tenant = Objects.equals(value, scope.tenant());
-                case DataColumnType.OWNER -> visible |= scope.self() && Objects.equals(String.valueOf(value), scope.userId());
-                case DataColumnType.DEPARTMENT -> visible |= scope.departmentIds().contains(value);
-                default -> {
-                    if (unmapped.remove(role) && value != null) {
-                        visible |= DataPermissionColumnValues.convert(scope.valuesByColumn().get(role),
-                                attribute.getJavaType()).contains(value);
-                    }
-                }
-            }
-        }
-        if (!tenant || !visible || !unmapped.isEmpty()) {
+        final String filter = DataPermissionMappingContributor.PREFIX + persister.getJpaEntityName();
+        final var mapping = ((ScopeFilter) session.getFactory().getFilterDefinition(filter)).mapping;
+        DataPermissionColumnValues.requireMapped(scope, mapping.customColumns().keySet());
+        final Function<ColumnDto, Object> value = column -> column.identifier()
+                ? persister.getIdentifier(entity, session)
+                : persister.getPropertyValue(entity, column.property());
+        if (!Objects.equals(value.apply(mapping.tenant()), scope.tenant()) || !visible(mapping, scope, value)) {
             throw new AccessDeniedException("Existing persistence context contains data outside the permission scope");
         }
+    }
+
+    private static boolean visible(
+            DataPermissionEntityMapping mapping,
+            DataPermissionQuery scope,
+            Function<ColumnDto, Object> value
+    ) {
+        if (scope.all()) {
+            return true;
+        }
+        if (scope.self() && scope.userId().equals(Objects.toString(value.apply(mapping.owner()), null))) {
+            return true;
+        }
+        final Object department = value.apply(mapping.department());
+        if (department != null && scope.departmentIds().contains(department)) {
+            return true;
+        }
+        return scope.valuesByColumn().entrySet().stream().anyMatch(entry -> {
+            final var column = mapping.customColumns().get(entry.getKey());
+            final Object current = value.apply(column);
+            return current != null && DataPermissionColumnValues.convert(entry.getValue(), column.type()).contains(current);
+        });
     }
 }

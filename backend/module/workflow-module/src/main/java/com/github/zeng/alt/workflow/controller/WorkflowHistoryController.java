@@ -35,7 +35,7 @@ public class WorkflowHistoryController {
 
     @Operation(summary = "分页查询历史流程实例")
     @GetMapping("/process-instances")
-    public PageRestResponse<HistoricProcessInstanceVO> listHistoricInstances(HistoricProcessInstanceQuery query) {
+    public PageRestResponse<HistoricProcessInstanceVO> listHistoricInstances(@ModelAttribute HistoricProcessInstanceQuery query) {
         return workflowHistoryService.queryHistoricInstances(query);
     }
 

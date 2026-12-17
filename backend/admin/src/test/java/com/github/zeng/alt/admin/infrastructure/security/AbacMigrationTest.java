@@ -1,9 +1,17 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import liquibase.change.core.RawSQLChange;
+import liquibase.changelog.ChangeLogParameters;
+import liquibase.parser.core.yaml.YamlChangeLogParser;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,6 +25,63 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @since 0.0.1-SNAPSHOT
  */
 class AbacMigrationTest {
+    @Test
+    void splitRoutesInheritTheMenuStatusAndGrantsFromTheirOriginalTenantPermissions() throws Exception {
+        try (final var connection = DriverManager.getConnection("jdbc:h2:mem:abac_route_migration;MODE=PostgreSQL");
+                final var resources = new ClassLoaderResourceAccessor()) {
+            final var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            jdbc.execute("""
+                    CREATE TABLE main_permission (permission_id BIGINT PRIMARY KEY, resource_type VARCHAR(16),
+                    code VARCHAR(100), name VARCHAR(100), method VARCHAR(16), path VARCHAR(100), menu_id BIGINT,
+                    is_enabled BOOLEAN, is_deleted BOOLEAN, tenant_by VARCHAR(50), service_id VARCHAR(100),
+                    created_by VARCHAR(100), created_date TIMESTAMP)
+                    """);
+            jdbc.execute("""
+                    CREATE TABLE main_role_permission (role_permission_id BIGINT PRIMARY KEY, role_id BIGINT,
+                    permission_id BIGINT, tenant_by VARCHAR(50), is_deleted BOOLEAN,
+                    created_by VARCHAR(100), created_date TIMESTAMP, UNIQUE (role_id, permission_id))
+                    """);
+            jdbc.update("""
+                    INSERT INTO main_permission (permission_id, resource_type, code, method, menu_id,
+                    is_enabled, is_deleted, tenant_by, service_id) VALUES
+                    (1, 'HTTP', 'abac:permissions:read', 'GET', 10, TRUE, FALSE, 't001', ''),
+                    (2, 'HTTP', 'abac:policies:read', 'GET', 10, FALSE, FALSE, 't001', ''),
+                    (3, 'HTTP', 'abac:policies:update', 'PUT', 10, TRUE, FALSE, 't001', ''),
+                    (4, 'HTTP', 'abac:permissions:read', 'GET', 20, TRUE, FALSE, 't002', '')
+                    """);
+            jdbc.update("""
+                    INSERT INTO main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
+                    VALUES (1, 100, 1, 't001', FALSE), (2, 100, 2, 't001', FALSE), (3, 101, 3, 't001', TRUE),
+                    (4, 102, 3, 't001', FALSE), (5, 200, 4, 't002', FALSE)
+                    """);
+
+            final var parameters = new ChangeLogParameters();
+            parameters.set("changelogDir", "h2");
+            final var changelog = new YamlChangeLogParser()
+                    .parse("db/changelog/db.changelog-master.yaml", parameters, resources);
+            final var migration = changelog.getChangeSets().stream()
+                    .filter(change -> change.getId().equals("abac-workbench-route-permissions-2026-12-14"))
+                    .findFirst().orElseThrow();
+            final String sql = ((RawSQLChange) migration.getChanges().get(0)).getSql();
+            ScriptUtils.executeSqlScript(connection, new ByteArrayResource(sql.getBytes(StandardCharsets.UTF_8)));
+
+            assertThat(jdbc.queryForList("""
+                    SELECT path FROM main_permission
+                    WHERE permission_id > 4 AND tenant_by = 't001' AND menu_id = 10
+                      AND method = 'GET' AND is_enabled = FALSE
+                    """, String.class)).containsExactlyInAnyOrder("/v1/abac/policies/page", "/v1/abac/policies/{id}");
+            assertThat(jdbc.queryForList("""
+                    SELECT CONCAT(grant_row.role_id, ':', permission.code)
+                    FROM main_role_permission grant_row JOIN main_permission permission
+                      ON grant_row.permission_id = permission.permission_id AND grant_row.tenant_by = permission.tenant_by
+                    WHERE permission.permission_id > 4
+                    """, String.class)).containsExactlyInAnyOrder(
+                    "100:abac:permissions:page", "100:abac:permissions:services", "100:abac:policies:page",
+                    "100:abac:policies:detail", "102:abac:policies:reorder",
+                    "200:abac:permissions:page", "200:abac:permissions:services");
+        }
+    }
+
     @Test
     void backfillsExecutionOrderByIdWithinEachTenantPermissionAndPhase() throws Exception {
         try (final var connection = DriverManager.getConnection("jdbc:h2:mem:abac_order_migration");

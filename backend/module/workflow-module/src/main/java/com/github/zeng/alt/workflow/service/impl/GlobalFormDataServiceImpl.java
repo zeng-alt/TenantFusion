@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -49,11 +48,8 @@ public class GlobalFormDataServiceImpl implements GlobalFormDataService {
         Predicate predicate = buildPredicate(query);
         Sort sort = Sort.by(Sort.Direction.fromOptionalString(query.getOrder()).orElse(Sort.Direction.DESC),
                 query.getSort());
-        Page<GlobalFormDataEntity> pageResult = globalFormDataRepository.findAll(predicate,
-                query.toPage(sort));
-        List<GlobalFormDataVO> vos = pageResult.getContent().stream()
-                .map(entity -> GlobalFormDataVO.from(entity, objectMapper)).toList();
-        return PageRestResponse.of(vos, pageResult.getTotalElements(), query.getPageSize(), query.getPageNo());
+        final Page<GlobalFormDataEntity> page = globalFormDataRepository.findAll(predicate, query.toPage(sort));
+        return PageRestResponse.of(page.map(entity -> GlobalFormDataVO.from(entity, objectMapper)));
     }
 
     private Predicate buildPredicate(GlobalFormDataQuery query) {

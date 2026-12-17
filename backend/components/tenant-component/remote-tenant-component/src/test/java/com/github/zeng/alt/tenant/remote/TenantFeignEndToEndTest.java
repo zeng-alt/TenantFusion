@@ -1,5 +1,6 @@
 package com.github.zeng.alt.tenant.remote;
 
+import com.github.zeng.alt.tenant.api.TenantDataSourceResolver;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -63,11 +64,24 @@ class TenantFeignEndToEndTest {
                     firstOrNull(exchange.getRequestHeaders().get("X-Service-Key")));
             putIfPresent(seenHeaders, "X-Tenant-Id",
                     firstOrNull(exchange.getRequestHeaders().get("X-Tenant-Id")));
-            byte[] body = T001_JSON.getBytes(StandardCharsets.UTF_8);
+            final byte[] body = """
+                    {"code":200,"status":200,"title":"success","time":"2026-12-17 10:00:00","success":true,"data":%s}
+                    """.formatted(T001_JSON).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json;charset=utf-8");
             exchange.sendResponseHeaders(200, body.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(body);
+            }
+        });
+        stub.createContext("/v1/tenants/connections/demo", exchange -> {
+            final byte[] body = """
+                    {"code":200,"status":200,"success":true,
+                     "data":{"url":"jdbc:h2:mem:demo","username":"sa","password":"test","driverClassName":"org.h2.Driver"}}
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (final var output = exchange.getResponseBody()) {
+                output.write(body);
             }
         });
         stub.createContext("/v1/tenants/unknown", exchange -> {
@@ -135,6 +149,11 @@ class TenantFeignEndToEndTest {
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }
+    }
+
+    @Test
+    void readsConnectionFromResponseData(@Autowired TenantDataSourceResolver resolver) {
+        assertThat(resolver.resolve("demo").get().url()).isEqualTo("jdbc:h2:mem:demo");
     }
 
     @Test

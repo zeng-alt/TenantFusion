@@ -1,5 +1,7 @@
 package com.github.zeng.alt.oss.core.management;
 
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.oss.OssConnectionManager;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -40,6 +42,7 @@ public class OssManagementController {
      * 旧连接在所有正在进行的文件操作完成后自动关闭。
      */
     @PostMapping("/refresh")
+    @Log(title = "刷新 OSS 连接", businessType = BusinessType.OTHER)
     public Map<String, Object> refresh() {
         log.info("Manual OSS connection refresh triggered via API");
         connectionManager.refresh();

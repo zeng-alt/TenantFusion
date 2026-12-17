@@ -61,8 +61,7 @@ public class LoginLogController {
         Page<LoginLogEntity> page = predicate == null
                 ? loginLogRepository.findAll(pageable)
                 : loginLogRepository.findAll(predicate, pageable);
-        return PageRestResponse.of(page.getContent(), page.getTotalElements(),
-                pagination.getPageSize(), pagination.getPageNo());
+        return PageRestResponse.of(page);
     }
 
     @Operation(summary = "获取登录日志详情")

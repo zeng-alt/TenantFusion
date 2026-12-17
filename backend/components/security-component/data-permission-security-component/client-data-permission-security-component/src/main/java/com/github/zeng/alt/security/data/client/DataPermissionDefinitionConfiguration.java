@@ -3,8 +3,7 @@ package com.github.zeng.alt.security.data.client;
 import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionDto;
 import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionsCmd;
-import com.github.zeng.alt.security.data.annotation.DataResource;
-import com.github.zeng.alt.security.data.core.DataPermissionProperties;
+import com.github.zeng.alt.security.data.core.DataResourceResolver;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.aot.BeanFactoryInitializationAotProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -23,7 +22,6 @@ import tools.jackson.databind.json.JsonMapper;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -57,7 +55,7 @@ public class DataPermissionDefinitionConfiguration {
             matchIfMissing = true)
     ApplicationRunner dataPermissionDefinitionPublisher(
             ConfigurableListableBeanFactory beans, ResourceLoader resources,
-            DataPermissionProperties properties, DataPermissionFeignClient client
+            DataPermissionFeignClient client
     ) {
         return args -> {
             final var manifest = resources.getResource("classpath:" + MANIFEST);
@@ -69,9 +67,10 @@ public class DataPermissionDefinitionConfiguration {
             } else {
                 declarations = discover(beans);
             }
-            final var definitions = declarations.stream().map(declaration -> definition(declaration, properties))
+            final var definitions = declarations.stream().map(Declaration::definition)
                     .distinct().toList();
-            if (!Boolean.TRUE.equals(client.replace(new DataPermissionDefinitionsCmd(definitions)))) {
+            final var confirmation = client.replace(new DataPermissionDefinitionsCmd(definitions));
+            if (confirmation == null || !confirmation.isSuccess() || !Boolean.TRUE.equals(confirmation.getData())) {
                 throw new IllegalStateException("管理端未确认数据权限登记");
             }
         };
@@ -89,32 +88,23 @@ public class DataPermissionDefinitionConfiguration {
                             return direct == null ? AnnotatedElementUtils.findMergedAnnotation(type, DataPermission.class) : direct;
                         }).values().stream())
                 .map(annotation -> {
-                    final var resource = AnnotatedElementUtils.findMergedAnnotation(annotation.resource(), DataResource.class);
-                    return new Declaration(annotation.permission(), annotation.name(), annotation.resource().getName(),
-                            resource == null ? "" : resource.value());
+                    final var resource = DataResourceResolver.require(annotation.resource());
+                    return new Declaration(resource.name(), annotation.resource().getName(), resource.value());
                 }).distinct().toList();
-    }
-
-    private static DataPermissionDefinitionDto definition(Declaration declaration, DataPermissionProperties properties) {
-        final String resource = StringUtils.hasText(declaration.resource()) ? declaration.resource()
-                : properties.getResources().entrySet().stream()
-                        .filter(entry -> entry.getValue().getEntity().getName().equals(declaration.entity()))
-                        .map(Map.Entry::getKey).findFirst().orElseThrow(() ->
-                                new IllegalArgumentException("未定义数据权限资源 " + declaration.entity()));
-        return new DataPermissionDefinitionDto(declaration.code(),
-                StringUtils.hasText(declaration.name()) ? declaration.name() : declaration.code(), resource);
     }
 
     /**
      * AOT 构建阶段能够直接解析的权限注解信息。
      *
-     * @param code 业务权限编码
      * @param name 显示名称
      * @param entity 实体类名
      * @param resource 注解声明的数据资源
      * @author zeng-alt
      * @since 0.0.1-SNAPSHOT
      */
-    public record Declaration(String code, String name, String entity, String resource) {
+    public record Declaration(String name, String entity, String resource) {
+        DataPermissionDefinitionDto definition() {
+            return new DataPermissionDefinitionDto(resource, StringUtils.hasText(name) ? name : resource, resource);
+        }
     }
 }

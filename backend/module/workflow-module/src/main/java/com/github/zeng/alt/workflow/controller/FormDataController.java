@@ -2,6 +2,8 @@ package com.github.zeng.alt.workflow.controller;
 
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.workflow.model.FormDataCreateCmd;
 import com.github.zeng.alt.workflow.model.FormDataQuery;
 import com.github.zeng.alt.workflow.model.FormDataUpdateCmd;
@@ -15,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,7 +45,7 @@ public class FormDataController {
 
     @Operation(summary = "分页查询表单数据")
     @GetMapping
-    public PageRestResponse<FormDataVO> page(FormDataQuery query) {
+    public PageRestResponse<FormDataVO> page(@ModelAttribute FormDataQuery query) {
         return formDataService.page(query);
     }
 
@@ -54,6 +57,7 @@ public class FormDataController {
 
     @Operation(summary = "创建表单数据")
     @PostMapping
+    @Log(title = "新增表单数据", businessType = BusinessType.INSERT, excludeParamNames = "data")
     public RestResponse<FormDataVO> create(@Valid @RequestBody FormDataCreateCmd cmd) {
         return RestResponse.success(formDataService.create(cmd));
     }
@@ -66,12 +70,14 @@ public class FormDataController {
 
     @Operation(summary = "更新表单数据")
     @PutMapping("/{id}")
+    @Log(title = "修改表单数据", businessType = BusinessType.UPDATE, excludeParamNames = "data")
     public RestResponse<FormDataVO> update(@PathVariable Long id, @Valid @RequestBody FormDataUpdateCmd cmd) {
         return RestResponse.success(formDataService.update(id, cmd));
     }
 
     @Operation(summary = "删除表单数据")
     @DeleteMapping("/{id}")
+    @Log(title = "删除表单数据", businessType = BusinessType.DELETE)
     public RestResponse<Void> delete(@PathVariable Long id) {
         formDataService.delete(id);
         return RestResponse.success();

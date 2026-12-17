@@ -50,9 +50,9 @@
 
 <script setup>
 import { useDark } from '@vueuse/core'
-import { BpmnModelerProcess } from '@zeng-alt/camunda7-ui'
 import { NButton, NSpace, NSpin, NTag } from 'naive-ui'
 import { onMounted, ref } from 'vue'
+import { BpmnModelerProcess } from '@/components/workflow/camunda/modeler'
 import api, { defaultBpmnXml } from '../api'
 
 defineOptions({ name: 'ProcessDesigner' })

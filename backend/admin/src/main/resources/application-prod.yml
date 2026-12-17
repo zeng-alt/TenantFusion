@@ -89,6 +89,11 @@ security:
 
 # 多租户与 dev 保持一致，所有租户均启用行级隔离。
 alt:
+  event:
+    management:
+      sources:
+        workflow:
+          base-url: ${WORKFLOW_EVENT_URL:http://workflow-application:8081}
   log:
     ip2region:
       ipv4-database: ${IP2REGION_IPV4_DATABASE:}
@@ -107,6 +112,10 @@ alt:
       password: ${TENANT_STORE_PASSWORD:}
       driver-class-name: org.postgresql.Driver
       table: main_tenant
+
+config:
+  client:
+    server-addr: ${CONFIG_SERVER_URL:http://config-server:8085}
 
 # 本服务凭据由平台登记后注入，服务名自动使用 spring.application.name。
 feign:

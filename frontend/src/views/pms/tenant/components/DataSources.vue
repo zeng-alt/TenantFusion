@@ -1,6 +1,6 @@
 <template>
-  <aside class="min-h-0 min-w-0 flex-col lg:min-h-480 lg:border-r lg:border-light_border lg:pr-20 dark:lg:border-dark_border" aria-label="数据源目录">
-    <div class="mb-16 flex shrink-0 items-center justify-between gap-12">
+  <aside class="min-h-0 min-w-0 flex-col gap-8 lg:gap-16 lg:border-r lg:border-light_border lg:pr-20 sm:lt-lg:flex-row sm:lt-lg:items-center sm:lt-lg:gap-12 dark:lg:border-dark_border" aria-label="数据源目录">
+    <div class="flex shrink-0 items-center justify-between gap-12">
       <h3 class="m-0 text-15 font-semibold">
         数据源
         <NText depth="3" class="ml-4 text-12 font-normal">
@@ -13,7 +13,7 @@
         </template>
       </NButton>
     </div>
-    <div class="flex items-center gap-8 lg:hidden">
+    <div class="min-w-0 flex items-center gap-8 lg:hidden sm:flex-1">
       <NSelect :value="selectedId || 'all'" :options="options" filterable :disabled="loading" class="min-w-0 flex-1" @update:value="emit('select', $event === 'all' ? null : $event)" />
       <NButton v-if="selectedId" :disabled="loading" aria-label="编辑当前数据源" @click="emit('edit', sources.find(source => source.sourceId === selectedId))">
         <i class="i-fe:settings" />
@@ -51,9 +51,6 @@
           </NDropdown>
         </div>
       </div>
-      <NText depth="3" class="mt-16 shrink-0 text-12 leading-relaxed">
-        选择数据源查看关联租户。支持 PostgreSQL、H2，已有租户保留原连接位置。
-      </NText>
     </div>
   </aside>
 </template>

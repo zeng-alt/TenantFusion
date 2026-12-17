@@ -2,6 +2,12 @@
   port: 8080
 
 spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          businessConfig:
+            url: ${config.client.server-addr}
   modulith:
     events:
       completion-mode: archive
@@ -19,7 +25,8 @@ spring:
   application:
     name: admin-application
   profiles:
-    active: dev
+    # 避免 Spring AOT 将 dev 生成为所有环境都生效的附加配置。
+    default: dev
 
 logging:
   register-shutdown-hook: false
@@ -97,3 +104,4 @@ security:
 config:
   client:
     app-code: admin
+    server-addr: ${CONFIG_SERVER_URL:http://127.0.0.1:8085}

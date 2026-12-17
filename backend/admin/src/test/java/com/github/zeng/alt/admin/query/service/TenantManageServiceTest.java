@@ -8,7 +8,7 @@ import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantStoreTestHelpe
 import io.vavr.control.Either;
 import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
-import com.github.zeng.alt.admin.domain.model.TenantVO;
+import com.github.zeng.alt.admin.domain.port.query.TenantVO;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;

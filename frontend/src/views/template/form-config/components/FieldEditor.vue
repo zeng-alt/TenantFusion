@@ -4,11 +4,7 @@
     <div
       class="h-48 flex shrink-0 items-center gap-10 border-b border-light_border px-12 transition-colors dark:border-dark_border"
     >
-      <span
-        class="h-30 w-30 flex shrink-0 items-center justify-center rounded-8 auto-bg-highlight"
-      >
-        <i class="text-16 text-primary" :class="[FIELD_TYPE_META[field.fieldType]?.icon]" />
-      </span>
+      <i class="shrink-0 text-16 text-primary" :class="FIELD_TYPE_META[field.fieldType]?.icon" aria-hidden="true" />
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-6">
           <span class="truncate text-13 font-600">
@@ -27,6 +23,12 @@
           {{ field.fieldKey || '未设置字段标识' }}
         </div>
       </div>
+      <NButton text type="primary" size="small" @click="emit('settings')">
+        <template #icon>
+          <i class="i-fe:settings" aria-hidden="true" />
+        </template>
+        表单设置
+      </NButton>
     </div>
 
     <!-- 属性编辑区 -->
@@ -37,7 +39,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <div class="w-full flex items-center">
@@ -64,6 +66,7 @@
                 :validation-status="fieldKeyError ? 'error' : undefined"
               >
                 <NInput
+                  ref="fieldKeyInput"
                   v-model:value="field.fieldKey"
                   placeholder="camelCase，用于数据绑定"
                   :status="fieldKeyError ? 'error' : undefined"
@@ -75,6 +78,7 @@
                 :validation-status="errors?.includes('字段标签必填') ? 'error' : undefined"
               >
                 <NInput
+                  ref="fieldLabelInput"
                   v-model:value="field.fieldLabel"
                   placeholder="显示名称"
                   :status="errors?.includes('字段标签必填') ? 'error' : undefined"
@@ -111,7 +115,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">布局</span>
@@ -149,7 +153,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">状态</span>
@@ -187,7 +191,7 @@
             v-if="hasOptions(field.fieldType)"
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <div class="w-full flex items-center">
@@ -245,7 +249,7 @@
             v-if="typeSpecificFields.length"
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">类型属性</span>
@@ -290,7 +294,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">校验规则</span>
@@ -305,7 +309,7 @@
           <NCard
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <span class="text-12 text-gray-600 font-600 dark:text-gray-300">条件渲染</span>
@@ -330,7 +334,7 @@
             v-if="!isComposite(field.fieldType)"
             size="small"
             :bordered="false"
-            class="border border-gray-200 rounded-8 auto-bg-highlight dark:border-dark_border"
+            class="card-border rounded-8"
           >
             <template #header>
               <div class="w-full flex items-center">
@@ -404,7 +408,10 @@ const props = defineProps({
   },
 })
 
+const emit = defineEmits(['settings'])
 const field = computed(() => props.field)
+const fieldKeyInput = ref(null)
+const fieldLabelInput = ref(null)
 
 const siblingFields = computed(() => props.siblings || [])
 
@@ -415,6 +422,13 @@ const invalidCount = computed(() => props.errors?.length || 0)
 
 /** 字段标识相关的结构校验错误（必填/重复） */
 const fieldKeyError = computed(() => props.errors?.find(e => e.includes('字段标识')) || '')
+
+defineExpose({
+  focusBasics() {
+    const input = fieldKeyError.value ? fieldKeyInput.value : fieldLabelInput.value
+    input?.focus()
+  },
+})
 
 /** 类型特定属性（同步回 field.fieldProps JSON） */
 const fieldPropsModel = ref({})
@@ -563,7 +577,7 @@ function removeOption(index) {
 }
 
 .state-chip--active {
-  @apply border-primary/50 bg-primary/5;
+  @apply border-primary/50;
 }
 
 /* 紧凑表单：行间距收紧 */

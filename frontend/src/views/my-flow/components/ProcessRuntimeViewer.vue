@@ -228,7 +228,6 @@
 
 <script setup>
 import { useDark } from '@vueuse/core'
-import { BpmnProcessViewer } from '@zeng-alt/camunda7-ui'
 import { FormRenderer } from '@zeng-alt/formkit-form-builder/renderer'
 import { NButton, NCard, NEllipsis, NEmpty, NIcon, NLayout, NLayoutContent, NLayoutHeader, NLayoutSider, NScrollbar, NSpin, NTabPane, NTabs } from 'naive-ui'
 import { computed, defineAsyncComponent, markRaw, ref, watch } from 'vue'
@@ -260,6 +259,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:approvalCollapsed', 'status'])
+
+const BpmnProcessViewer = defineAsyncComponent(() => import('@/components/workflow/camunda/viewer').then(m => m.BpmnProcessViewer))
 
 const isDark = useDark()
 const formBuilderConfig = createFormBuilderConfig()

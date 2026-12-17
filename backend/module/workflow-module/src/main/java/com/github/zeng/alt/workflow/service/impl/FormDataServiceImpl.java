@@ -68,14 +68,13 @@ public class FormDataServiceImpl implements FormDataService {
         Predicate predicate = buildPredicate(query);
         Sort sort = Sort.by(Sort.Direction.fromOptionalString(query.getOrder()).orElse(Sort.Direction.DESC),
                 query.getSort());
-        Page<FormDataEntity> pageResult = formDataRepository.findAll(predicate,
-                query.toPage(sort));
-        List<FormDataEntity> entities = pageResult.getContent();
-        Map<Long, String> templateNames = resolveTemplateNames(entities);
-        List<FormDataVO> vos = entities.stream()
-                .map(entity -> FormDataVO.from(entity, objectMapper,
-                        templateNames.get(entity.getFormTemplateId()))).toList();
-        return PageRestResponse.of(vos, pageResult.getTotalElements(), query.getPageSize(), query.getPageNo());
+        final Page<FormDataEntity> page = formDataRepository.findAll(predicate, query.toPage(sort));
+        final Map<Long, String> templateNames = resolveTemplateNames(page.getContent());
+        return PageRestResponse.of(page.map(entity -> FormDataVO.from(
+                entity,
+                objectMapper,
+                templateNames.get(entity.getFormTemplateId())
+        )));
     }
 
     @Override

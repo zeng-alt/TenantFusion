@@ -43,11 +43,11 @@ public interface PolicyRuleRepository extends BaseRepository<PolicyRule, Long> {
     List<AbacPermissionResource> lockOrdering(String tenant, Set<Long> permissionIds);
 
     @Query("""
-            select coalesce(max(rule.executionOrder), 0) + 1 from PolicyRule rule
+            select coalesce(max(rule.executionOrder), 0) from PolicyRule rule
             where rule.tenantBy = :tenant and rule.permission.permissionId = :permissionId
               and coalesce(rule.preAuth, false) = :preAuth
             """)
-    int nextExecutionOrder(String tenant, Long permissionId, boolean preAuth);
+    int lastExecutionOrder(String tenant, Long permissionId, boolean preAuth);
 
     @Query("""
             select rule from PolicyRule rule

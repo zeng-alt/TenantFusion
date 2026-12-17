@@ -4,6 +4,8 @@ import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.config.server.model.ConfigCategoryCmd;
 import com.github.zeng.alt.config.server.service.ConfigCategoryService;
 import com.github.zeng.alt.config.storage.model.ConfigCategoryDto;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -35,16 +37,19 @@ public class ConfigCategoryController {
     }
 
     @PostMapping
+    @Log(title = "新增系统参数分类", businessType = BusinessType.INSERT)
     public RestResponse<ConfigCategoryDto> create(@Valid @RequestBody ConfigCategoryCmd command) {
         return service.create(command).fold(RestResponse::fail, RestResponse::success);
     }
 
     @PutMapping("/{id}")
+    @Log(title = "修改系统参数分类", businessType = BusinessType.UPDATE)
     public RestResponse<ConfigCategoryDto> update(@PathVariable Long id, @Valid @RequestBody ConfigCategoryCmd command) {
         return service.update(id, command).fold(RestResponse::fail, RestResponse::success);
     }
 
     @DeleteMapping("/{id}")
+    @Log(title = "删除系统参数分类", businessType = BusinessType.DELETE)
     public RestResponse<Long> delete(@PathVariable Long id) {
         return service.delete(id).fold(RestResponse::fail, RestResponse::success);
     }

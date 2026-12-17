@@ -40,8 +40,8 @@ Vue Naive Admin 2022年2月开始开源，从 1.0 到现在的 2.0，一直秉�
 
 ## 极致的性能
 
-![](https://docs.isme.top/Public/Uploads/2023-11-18/6558568b2b476.png)
-![](https://docs.isme.top/Public/Uploads/2023-11-18/655853caa9ce8.png)
+![Vue Naive Admin 性能测试结果（图一）](https://docs.isme.top/Public/Uploads/2023-11-18/6558568b2b476.png)
+![Vue Naive Admin 性能测试结果（图二）](https://docs.isme.top/Public/Uploads/2023-11-18/655853caa9ce8.png)
 
 ## 2.0 和 1.0 区别
 

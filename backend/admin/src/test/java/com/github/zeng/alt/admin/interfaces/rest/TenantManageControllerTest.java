@@ -5,7 +5,7 @@ import com.github.zeng.alt.admin.infrastructure.security.AdminSecurityExceptionA
 import com.github.zeng.alt.admin.infrastructure.tenantstore.PlatformTenantHelper;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDatabaseTemplate;
-import com.github.zeng.alt.admin.domain.model.TenantPageQuery;
+import com.github.zeng.alt.admin.domain.port.query.TenantPageQuery;
 import com.github.zeng.alt.admin.query.service.TenantManageServiceImpl;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;

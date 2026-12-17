@@ -1,6 +1,8 @@
 package com.github.zeng.alt.workflow.controller;
 
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.workflow.model.BusinessCreateCmd;
 import com.github.zeng.alt.workflow.model.BusinessUpdateCmd;
 import com.github.zeng.alt.workflow.model.BusinessVO;
@@ -58,18 +60,21 @@ public class BusinessController {
 
     @Operation(summary = "创建业务")
     @PostMapping
+    @Log(title = "新增业务", businessType = BusinessType.INSERT)
     public RestResponse<BusinessVO> create(@Valid @RequestBody BusinessCreateCmd cmd) {
         return RestResponse.success(businessService.create(cmd));
     }
 
     @Operation(summary = "更新业务")
     @PutMapping("/{id}")
+    @Log(title = "修改业务", businessType = BusinessType.UPDATE)
     public RestResponse<BusinessVO> update(@PathVariable Long id, @Valid @RequestBody BusinessUpdateCmd cmd) {
         return RestResponse.success(businessService.update(id, cmd));
     }
 
     @Operation(summary = "删除业务")
     @DeleteMapping("/{id}")
+    @Log(title = "删除业务", businessType = BusinessType.DELETE)
     public RestResponse<Void> delete(@PathVariable Long id) {
         businessService.delete(id);
         return RestResponse.success();
@@ -77,6 +82,7 @@ public class BusinessController {
 
     @Operation(summary = "创建配置表单并关联到业务")
     @PostMapping("/{id}/form-config")
+    @Log(title = "创建并关联业务配置表单", businessType = BusinessType.INSERT)
     public RestResponse<BusinessVO> createAndBindFormConfig(
             @PathVariable Long id, @Valid @RequestBody FormConfigCreateCmd cmd) {
         return RestResponse.success(businessService.createAndBindFormConfig(id, cmd));

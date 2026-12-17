@@ -1,6 +1,8 @@
 package com.github.zeng.alt.oss.core.upload;
 
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.oss.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -71,6 +73,7 @@ public class UploadController {
      */
     @PostMapping("/init")
     @Operation(summary = "初始化分片上传")
+    @Log(title = "初始化分片上传", businessType = BusinessType.INSERT)
     public RestResponse<Map<String, Object>> initiateUpload(@RequestBody InitiateUploadRequest request) {
         String uploadId = multipartUploadService.initiateUpload(
                 request.getFileName(),
@@ -98,6 +101,7 @@ public class UploadController {
      */
     @PostMapping("/{uploadId}/parts/{partNumber}")
     @Operation(summary = "上传分片")
+    @Log(title = "上传文件分片", businessType = BusinessType.INSERT)
     public RestResponse<UploadPartInfo> uploadPart(
             @PathVariable String uploadId,
             @PathVariable int partNumber,
@@ -120,6 +124,7 @@ public class UploadController {
      */
     @PostMapping(value = "/{uploadId}/parts/{partNumber}/raw", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     @Operation(summary = "上传分片（二进制流）")
+    @Log(title = "上传二进制文件分片", businessType = BusinessType.INSERT)
     public RestResponse<UploadPartInfo> uploadPartRaw(
             @PathVariable String uploadId,
             @PathVariable int partNumber,
@@ -145,6 +150,7 @@ public class UploadController {
      */
     @PostMapping("/{uploadId}/complete")
     @Operation(summary = "完成分片上传")
+    @Log(title = "完成分片上传", businessType = BusinessType.UPDATE, isSaveResponseData = false)
     public RestResponse<OssFileInfo> completeUpload(
             @PathVariable String uploadId,
             @RequestBody(required = false) CompleteUploadRequest completeRequest) {
@@ -170,6 +176,7 @@ public class UploadController {
      */
     @DeleteMapping("/{uploadId}")
     @Operation(summary = "取消分片上传")
+    @Log(title = "取消分片上传", businessType = BusinessType.DELETE)
     public RestResponse<Void> abortUpload(@PathVariable String uploadId) {
         multipartUploadService.abortUpload(uploadId);
         log.info(LogMessage.format("Upload aborted: uploadId=%s", uploadId));

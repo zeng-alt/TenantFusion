@@ -2,6 +2,7 @@ package com.github.zeng.alt.security.data.jpa;
 
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.engine.query.spi.NativeQueryInterpreter;
+import org.hibernate.persister.spi.PersisterClassResolver;
 import org.hibernate.service.spi.ServiceContributor;
 
 /**
@@ -16,5 +17,6 @@ public final class DataPermissionServiceContributor implements ServiceContributo
         final boolean ignore = Boolean.parseBoolean(String.valueOf(
                 builder.getSettings().getOrDefault("hibernate.query.native.ignore_jdbc_parameters", false)));
         builder.addService(NativeQueryInterpreter.class, new DataPermissionNativeQueryInterpreter(ignore));
+        builder.addService(PersisterClassResolver.class, new DataPermissionPersisterResolver());
     }
 }

@@ -1,5 +1,6 @@
 package com.github.zeng.alt.tenant.remote;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.github.zeng.alt.tenant.api.TenantMode;
 import com.github.zeng.alt.tenant.remote.client.TenantAdminApi;
@@ -33,7 +34,7 @@ class TenantAdminClientTest {
     @DisplayName("正常返回透传，404 归一")
     void delegatesAndMapsNotFound() {
         TenantAdminApi api = mock(TenantAdminApi.class);
-        when(api.findById("t001")).thenReturn(t001);
+        when(api.findById("t001")).thenReturn(RestResponse.success(t001));
         when(api.findById("unknown")).thenThrow(notFound());
         when(api.findAll()).thenReturn(List.of(t001));
 

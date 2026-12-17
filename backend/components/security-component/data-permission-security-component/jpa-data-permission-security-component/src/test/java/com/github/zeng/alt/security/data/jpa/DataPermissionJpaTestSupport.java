@@ -2,7 +2,6 @@ package com.github.zeng.alt.security.data.jpa;
 
 import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
-import com.github.zeng.alt.security.data.core.DataPermissionProperties;
 import com.github.zeng.alt.security.data.jpa.fixture.PermissionJpaFixtures;
 import io.vavr.control.Either;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -32,8 +31,7 @@ final class DataPermissionJpaTestSupport {
                 DataJpaRepositoriesAutoConfiguration.class, TransactionAutoConfiguration.class,
                 DataPermissionJpaAutoConfiguration.class
         )).withUserConfiguration(PermissionJpaFixtures.class)
-                .withBean(DataPermissionProperties.class, DataPermissionProperties::new)
-                .withBean(DataPermissionTemplate.class, () -> resource -> permission -> () -> Either.right(scope()))
+                .withBean(DataPermissionTemplate.class, () -> resource -> () -> Either.right(scope()))
                 .withPropertyValues("spring.datasource.url=jdbc:h2:mem:permission_" + UUID.randomUUID(),
                         "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.open-in-view=false");
     }

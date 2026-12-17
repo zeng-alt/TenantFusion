@@ -14,7 +14,10 @@ public final class DataPermissionRuntimeHints implements RuntimeHintsRegistrar {
     @Override
     public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
         for (Class<?> service : new Class<?>[] {DataPermissionMappingContributor.class,
-                DataPermissionLoadListener.class, DataPermissionServiceContributor.class}) {
+                DataPermissionLoadListener.class, DataPermissionServiceContributor.class,
+                DataPermissionPersisterResolver.ScopedEntityPersister.class,
+                DataPermissionPersisterResolver.ScopedOneToManyPersister.class,
+                DataPermissionPersisterResolver.ScopedManyToManyPersister.class}) {
             hints.reflection().registerType(service, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
         }
         hints.resources().registerPattern("META-INF/services/org.hibernate.boot.spi.AdditionalMappingContributor");

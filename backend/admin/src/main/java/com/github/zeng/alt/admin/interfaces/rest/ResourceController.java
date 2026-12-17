@@ -6,6 +6,8 @@ import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.domain.base.BasePage;
 import com.github.zeng.alt.api.rest.RestResponse;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -36,13 +38,13 @@ public class ResourceController {
         var pageResult = menuId != null
             ? httpResourceRepository.findByMenuId(menuId, pageable)
             : httpResourceRepository.findAll(pageable);
-        return PageRestResponse.of(pageResult.getContent(), pageResult.getTotalElements(),
-                pagination.getPageSize(), pagination.getPageNo());
+        return PageRestResponse.of(pageResult);
     }
 
     @Operation(summary = "批量关联HTTP资源到菜单")
     @PostMapping("/http/associate")
     @Transactional
+    @Log(title = "关联菜单与 HTTP 资源", businessType = BusinessType.UPDATE)
     public RestResponse<Void> associateHttp(@RequestBody List<Map<String, Long>> resources) {
         for (var item : resources) {
             var opt = httpResourceRepository.findById(item.get("id"));
@@ -58,6 +60,7 @@ public class ResourceController {
     @Operation(summary = "取消HTTP资源的菜单关联")
     @PatchMapping("/http/{id}/disconnect")
     @Transactional
+    @Log(title = "解除菜单与 HTTP 资源关联", businessType = BusinessType.UPDATE)
     public RestResponse<Void> disconnectHttp(@PathVariable Long id) {
         var opt = httpResourceRepository.findById(id);
         if (opt.isDefined()) {

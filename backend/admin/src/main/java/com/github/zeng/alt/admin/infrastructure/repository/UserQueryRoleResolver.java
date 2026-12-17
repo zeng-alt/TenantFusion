@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
-import com.github.zeng.alt.admin.domain.model.UserDto;
+import com.github.zeng.alt.admin.domain.port.query.UserDto;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
 import jakarta.persistence.EntityManager;

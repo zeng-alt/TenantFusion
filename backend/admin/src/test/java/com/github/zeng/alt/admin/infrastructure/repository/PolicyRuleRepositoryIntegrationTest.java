@@ -1,6 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
-import com.github.zeng.alt.admin.domain.model.AbacWorkbenchPolicyVO;
+import com.github.zeng.alt.admin.domain.port.query.AbacWorkbenchPolicyVO;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.Department;

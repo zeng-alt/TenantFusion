@@ -33,7 +33,10 @@ public class AdminDataPermissionAuthority implements DataPermissionAuthority {
     @Override
     @Transactional(readOnly = true)
     public Either<String, DataPermissionQuery> resolve(String service, DataPermissionQueryDto query) {
-        return template.resolve(query.resource(), query.permission(),
-                (resource, permission, subject) -> policies.listForService(service, resource, permission, subject));
+        if (!query.resource().equals(query.permission())) {
+            return Either.left("数据权限编码必须与资源编码一致");
+        }
+        return template.resolve(query.resource(),
+                (resource, subject) -> policies.listForService(service, resource, subject));
     }
 }

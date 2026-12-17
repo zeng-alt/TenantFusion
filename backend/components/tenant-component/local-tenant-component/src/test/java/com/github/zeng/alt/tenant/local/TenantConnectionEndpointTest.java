@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -31,15 +32,22 @@ class TenantConnectionEndpointTest {
                 "jdbc:h2:mem:internal", "sa", "private-password", "org.h2.Driver"
         )));
         final var endpoint = new TenantConnectionEndpoint(beans.getBeanProvider(TenantDataSourceResolver.class));
-        assertThat(endpoint.get("managed").getStatusCode().value()).isEqualTo(403);
+        final var anonymous = new MockHttpServletResponse();
+        assertThat(endpoint.get("managed", anonymous).getCode()).isEqualTo(403);
+        assertThat(anonymous.getStatus()).isEqualTo(403);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated("admin", null, List.of())
         );
-        assertThat(endpoint.get("managed").getStatusCode().value()).isEqualTo(403);
+        final var denied = new MockHttpServletResponse();
+        assertThat(endpoint.get("managed", denied).getData()).isNull();
+        assertThat(denied.getStatus()).isEqualTo(403);
         SecurityContextHolder.getContext().setAuthentication(new com.github.zeng.alt.feign.security.ServiceCallAuthentication("workflow",
                 com.github.zeng.alt.feign.api.ServiceCallMode.SERVICE, io.vavr.control.Option.none(),
                 io.vavr.control.Option.none()));
-        assertThat(endpoint.get("managed").getStatusCode().value()).isEqualTo(200);
-        assertThat(endpoint.get("managed").getBody().password()).isEqualTo("private-password");
+        final var response = new MockHttpServletResponse();
+        final var connection = endpoint.get("managed", response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(connection.getCode()).isEqualTo(200);
+        assertThat(connection.getData().password()).isEqualTo("private-password");
     }
 }

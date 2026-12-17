@@ -1,5 +1,8 @@
 @ApplicationModule(
-        allowedDependencies = {"domain :: port", "domain :: model", "domain :: command"}
+        allowedDependencies = {
+                "domain :: command", "domain :: aggregate", "domain :: entity", "domain :: value", "domain :: repository",
+                "domain :: query", "domain :: security", "domain :: event"
+        }
 )
 package com.github.zeng.alt.admin.infrastructure;
 

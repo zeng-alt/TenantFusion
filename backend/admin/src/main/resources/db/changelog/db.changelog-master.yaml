@@ -127,8 +127,8 @@ databaseChangeLog:
       author: zeng-alt
       changes:
         - sqlFile:
-            path: shared/V0028-2026-12-10-data-permission-scope-dict.sql
-            relativeToChangelogFile: true
+            path: db/changelog/shared/V0028-2026-12-10-data-permission-scope-dict.sql
+            relativeToChangelogFile: false
             encoding: UTF-8
 
   - include:
@@ -193,3 +193,59 @@ databaseChangeLog:
               ) AS matched_menu
               ON button.permission_id = matched_menu.permission_id
               WHEN MATCHED THEN UPDATE SET menu_id = matched_menu.menu_id;
+
+  - changeSet:
+      id: abac-workbench-route-permissions-2026-12-14
+      author: zeng-alt
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO main_permission
+                (permission_id, resource_type, code, name, method, path, menu_id,
+                 is_enabled, is_deleted, tenant_by, service_id, created_by, created_date)
+              SELECT 202612140000 + ROW_NUMBER() OVER (ORDER BY source.permission_id, route.code),
+                     'HTTP', route.code, route.name, source.method, route.path, source.menu_id,
+                     source.is_enabled, FALSE, source.tenant_by, source.service_id, 'system', CURRENT_TIMESTAMP
+              FROM main_permission source
+              JOIN (VALUES
+                ('abac:permissions:read', 'abac:permissions:page', '/v1/abac/permissions/page', 'ABAC 权限目录分页'),
+                ('abac:permissions:read', 'abac:permissions:services', '/v1/abac/permissions/services', 'ABAC 服务列表'),
+                ('abac:policies:read', 'abac:policies:page', '/v1/abac/policies/page', 'ABAC 策略分页'),
+                ('abac:policies:read', 'abac:policies:detail', '/v1/abac/policies/{id}', 'ABAC 策略详情'),
+                ('abac:policies:update', 'abac:policies:reorder', '/v1/abac/policies/{id}/order', 'ABAC 策略重排')
+              ) route(source_code, code, path, name) ON source.code = route.source_code
+              WHERE source.resource_type = 'HTTP' AND source.is_deleted = FALSE
+                AND source.service_id IN ('', 'admin-application')
+                AND NOT EXISTS (
+                  SELECT 1 FROM main_permission existing
+                  WHERE existing.tenant_by = source.tenant_by AND existing.service_id = source.service_id
+                    AND existing.resource_type = 'HTTP' AND existing.code = route.code
+                );
+
+              INSERT INTO main_role_permission
+                (role_permission_id, role_id, permission_id, tenant_by, is_deleted, created_by, created_date)
+              SELECT 202612140000 + ROW_NUMBER() OVER (ORDER BY target.permission_id, assignment.role_id),
+                     assignment.role_id, target.permission_id, target.tenant_by, FALSE, 'system', CURRENT_TIMESTAMP
+              FROM main_permission target
+              JOIN (VALUES
+                ('abac:permissions:page', 'abac:permissions:read'),
+                ('abac:permissions:services', 'abac:permissions:read'),
+                ('abac:policies:page', 'abac:policies:read'),
+                ('abac:policies:detail', 'abac:policies:read'),
+                ('abac:policies:reorder', 'abac:policies:update')
+              ) route(code, source_code) ON target.code = route.code
+              JOIN main_permission source ON source.tenant_by = target.tenant_by
+                AND source.service_id = target.service_id AND source.code = route.source_code
+                AND source.resource_type = 'HTTP' AND source.is_deleted = FALSE
+              JOIN main_role_permission assignment ON assignment.permission_id = source.permission_id
+                AND assignment.tenant_by = target.tenant_by AND assignment.is_deleted = FALSE
+              WHERE target.resource_type = 'HTTP' AND target.is_deleted = FALSE
+                AND target.service_id IN ('', 'admin-application')
+                AND NOT EXISTS (
+                  SELECT 1 FROM main_role_permission existing
+                  WHERE existing.role_id = assignment.role_id AND existing.permission_id = target.permission_id
+                );
+
+  - include:
+      file: shared/V0032-2026-12-15-data-resources.sql
+      relativeToChangelogFile: true

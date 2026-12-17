@@ -1,29 +1,31 @@
 package com.github.zeng.alt.admin.query.service.transformation;
 
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionEntity;
-import com.github.zeng.alt.admin.query.api.dto.DataPermissionRuleCmd;
+import com.github.zeng.alt.admin.query.api.dto.DataPermissionMatrixVO;
+import com.github.zeng.alt.admin.query.api.dto.DataPermissionMatrixVO.RuleVO;
 import com.github.zeng.alt.admin.query.api.dto.DataPermissionRuleVO;
-import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
-import org.mapstruct.MappingTarget;
+
+import java.util.Map;
 
 /**
- * 在事务内读取部门集合，并将经过校验的规则表单写入实体。
+ * 在查询事务内将规则及其部门集合映射为展示结果。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */
 @Mapper(componentModel = "spring")
 public interface DataPermissionMapper {
-    @Mapping(target = "permission", source = "rule.permission.code")
+    @Mapping(target = "permission", source = "rule.permission.resourceCode")
     @Mapping(target = "serviceId", source = "rule.permission.serviceId")
     DataPermissionRuleVO toVO(DataPermissionEntity rule, boolean systemAuthorized);
 
-    @BeanMapping(ignoreByDefault = true)
-    @Mapping(target = "roleCode")
-    @Mapping(target = "scope")
-    @Mapping(target = "departmentIds")
-    @Mapping(target = "enabled")
-    void merge(DataPermissionRuleCmd command, @MappingTarget DataPermissionEntity rule);
+    RuleVO toCell(DataPermissionEntity rule);
+
+    @Mapping(target = "id", source = "item.permissionId")
+    @Mapping(target = "resourceName", source = "item.name")
+    @Mapping(target = "rules", source = "rules")
+    DataPermissionMatrixVO toRow(DataPermissionCatalogVO item, Map<String, RuleVO> rules);
 }

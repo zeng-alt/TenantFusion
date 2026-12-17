@@ -1,6 +1,6 @@
 <script setup>
 import { useDark } from '@vueuse/core'
-import { BpmnModelerProcess } from '@zeng-alt/camunda7-ui'
+import { BpmnModelerProcess } from '@/components/workflow/camunda/modeler'
 
 const isDark = useDark()
 const localeMessages = {
@@ -119,16 +119,16 @@ const mockProcessList = [
 ]
 
 const mockDelegateExpressions = [
-  { label: '用户服务委托', value: '${userService}' },
-  { label: '订单服务委托', value: '${orderService}' },
-  { label: '审批服务委托', value: '${approvalService}' },
-  { label: '通知服务委托', value: '${notificationService}' },
-  { label: '邮件服务委托', value: '${mailService}' },
-  { label: '日志服务委托', value: '${logService}' },
-  { label: '缓存服务委托', value: '${cacheService}' },
-  { label: '计算引擎委托', value: '${calculationEngine}' },
-  { label: '工作流引擎委托', value: '${workflowEngine}' },
-  { label: '规则引擎委托', value: '${ruleEngine}' },
+  { label: '用户服务委托', value: `\${userService}` },
+  { label: '订单服务委托', value: `\${orderService}` },
+  { label: '审批服务委托', value: `\${approvalService}` },
+  { label: '通知服务委托', value: `\${notificationService}` },
+  { label: '邮件服务委托', value: `\${mailService}` },
+  { label: '日志服务委托', value: `\${logService}` },
+  { label: '缓存服务委托', value: `\${cacheService}` },
+  { label: '计算引擎委托', value: `\${calculationEngine}` },
+  { label: '工作流引擎委托', value: `\${workflowEngine}` },
+  { label: '规则引擎委托', value: `\${ruleEngine}` },
 ]
 
 async function handlePublish(modeler) {
@@ -145,7 +145,6 @@ async function handlePublish(modeler) {
     window.$message.success('发布成功')
   }
   catch (e) {
-    console.log(`发布失败: ${e?.response?.data?.message || e.message}`)
     window.$message.error(`发布失败: ${e?.response?.data?.message || e.message}`)
   }
 }

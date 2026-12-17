@@ -2,7 +2,7 @@ package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.security.abac.AbacAuthorize;
 import com.github.zeng.alt.security.data.annotation.DataPermission;
-import com.github.zeng.alt.security.data.annotation.DataResource;
+import com.github.zeng.alt.security.data.core.DataResourceResolver;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.MethodIntrospector;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -55,9 +55,9 @@ final class SecurityOperationDeclarations {
                 + String.join(",", Arrays.stream(method.getParameterTypes()).map(Class::getName).toList()) + ")";
         final var declarations = Stream.<Definition>builder();
         if (data != null) {
-            final DataResource resource = AnnotatedElementUtils.findMergedAnnotation(data.resource(), DataResource.class);
-            declarations.add(new Definition(SecurityOperationKind.DATA, data.permission(), data.name(),
-                    data.resource().getName(), resource == null ? "" : resource.value(), signature, false));
+            final var resource = DataResourceResolver.require(data.resource());
+            declarations.add(new Definition(SecurityOperationKind.DATA, resource.value(), resource.name(),
+                    data.resource().getName(), resource.value(), signature, false));
         }
         if (abac != null) {
             declarations.add(new Definition(SecurityOperationKind.ABAC, abac.permission(), abac.name(),

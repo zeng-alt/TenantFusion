@@ -65,6 +65,7 @@
 
       <ProDataTable
         v-show="!$slots.card || viewMode === 'table'"
+        :size="size"
         :remote="remote"
         :loading="loading"
         :scroll-x="visibleScrollX"
@@ -97,7 +98,6 @@ import { useEventListener } from '@vueuse/core'
 import { NButton } from 'naive-ui'
 import { ProDataTable } from 'pro-naive-ui'
 import { h, onDeactivated, useSlots } from 'vue'
-import { utils, writeFile } from 'xlsx'
 import ColumnSettings from './ColumnSettings.vue'
 import { useColumnPreferences } from './useColumnPreferences'
 
@@ -118,6 +118,11 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  defaultPageSize: {
+    type: Number,
+    default: 10,
+  },
+  size: String,
   scrollX: {
     type: Number,
     default: 1200,
@@ -162,7 +167,7 @@ const props = defineProps({
   /**
    * ! 约定接口入参出参
    * 分页模式需约定分页接口入参
-   *    @pageSize 分页参数：一页展示多少条，默认10
+   *    @pageSize 分页参数：每页条数，初始值由 defaultPageSize 决定
    *    @pageNo   分页参数：页码，默认1
    * 需约定接口出参
    *    @pageData 分页模式必须,非分页模式如果没有pageData则取上一层data
@@ -200,7 +205,7 @@ const loadError = ref(null)
 let latestQuery = 0
 const initQuery = { ...props.queryItems }
 const tableData = ref([])
-const viewMode = ref('table')
+const viewMode = defineModel('viewMode', { type: String, default: 'table' })
 const container = ref()
 const isMaximized = ref(false)
 const maximizedInModal = ref(false)
@@ -209,7 +214,7 @@ const fillsHeight = computed(() => isMaximized.value || props.flexHeight)
 const contentMaxHeight = computed(() => isMaximized.value ? undefined : props.maxHeight)
 const pagination = reactive({
   page: 1,
-  pageSize: 10,
+  pageSize: props.defaultPageSize,
   prefix({ itemCount }) {
     return `共 ${itemCount} 条数据`
   },
@@ -240,7 +245,8 @@ const visibleColumns = computed(() => {
   const current = configurableColumns.value
   const ordered = columnSettings.value.values()
   return props.columns.flatMap((column) => {
-    if (!current.has(column.key))
+    // 拖拽手柄与排序值列可以共用字段，只有参与列设置的列才消耗排序项。
+    if (current.get(column.key) !== column)
       return [column]
     const entry = ordered.next().value
     return entry.visible ? [current.get(entry.key)] : []
@@ -415,26 +421,38 @@ const dragColumn = computed(() =>
 async function onDragEnd({ newIndex, oldIndex }) {
   if (newIndex === oldIndex || !props.batchSort)
     return
-  if (!props.batchSort) {
-    throw new Error('没有传入batchSort方法')
-  }
   if (!dragColumn.value?.key) {
     throw new Error(`${props.dragSort?.columnPath} 行没有定义key`)
   }
-  const data = [...tableData.value]
+  const previousData = tableData.value
+  const data = [...previousData]
   const [moved] = data.splice(oldIndex, 1)
   data.splice(newIndex, 0, moved)
   tableData.value = data
-  await props.batchSort({
-    data,
-    oldIndex,
-    newIndex,
-    rowKey: props.rowKey,
-    sortKey: dragColumn.value?.key,
-    pageNo: pagination.page,
-    pageSize: pagination.pageSize,
-  })
-  await handleQuery()
+  loading.value = true
+  try {
+    const saved = await props.batchSort({
+      data,
+      previousData,
+      oldIndex,
+      newIndex,
+      rowKey: props.rowKey,
+      sortKey: dragColumn.value.key,
+      pageNo: pagination.page,
+      pageSize: pagination.pageSize,
+    })
+    if (saved === false)
+      tableData.value = previousData
+    else
+      await handleQuery()
+  }
+  catch {
+    // 请求拦截器展示错误，恢复拖拽前的顺序。
+    tableData.value = previousData
+  }
+  finally {
+    loading.value = false
+  }
 }
 
 async function handleReset() {
@@ -458,9 +476,10 @@ function onChecked(rowKeys) {
     emit('onChecked', rowKeys)
   }
 }
-function handleExport(columns = props.columns, data = tableData.value) {
+async function handleExport(columns = props.columns, data = tableData.value) {
   if (!data?.length)
     return $message.warning('没有数据')
+  const { utils, writeFile } = await import('xlsx')
   const columnsData = columns.filter(item => !!item.title && !item.hideInExcel)
   const thKeys = columnsData.map(item => item.key)
   const thData = columnsData.map(item => item.title)

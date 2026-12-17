@@ -9,6 +9,8 @@ import com.github.zeng.alt.event.jdbc.EventKind;
 import com.github.zeng.alt.event.jdbc.EventPageQuery;
 import com.github.zeng.alt.event.jdbc.EventRecordVO;
 import com.github.zeng.alt.event.jdbc.EventSourceVO;
+import com.github.zeng.alt.log.BusinessType;
+import com.github.zeng.alt.log.Log;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +71,7 @@ public class EventManageController {
     }
 
     @PostMapping("/{source}/{kind}/{id}/retry")
+    @Log(title = "重试事件", businessType = BusinessType.OTHER)
     public RestResponse<Boolean> retry(
             @PathVariable String source, @PathVariable EventKind kind, @PathVariable String id
     ) {

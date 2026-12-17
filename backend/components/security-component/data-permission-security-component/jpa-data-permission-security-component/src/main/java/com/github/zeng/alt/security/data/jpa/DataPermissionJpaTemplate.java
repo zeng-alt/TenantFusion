@@ -1,15 +1,22 @@
 package com.github.zeng.alt.security.data.jpa;
 
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
-import com.github.zeng.alt.security.data.core.DataPermissionProperties;
+import com.github.zeng.alt.security.data.jpa.DataPermissionMappingContributor.ScopeFilter;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
+import io.vavr.control.Either;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.metamodel.SingularAttribute;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * 持有受保护资源映射的查询门面，未注册实体不能执行授权查询。
+ * 方法拦截与链式查询共用 Hibernate 在启动时解析的资源映射及只读授权作用域。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
@@ -17,54 +24,55 @@ import java.util.stream.Collectors;
 public final class DataPermissionJpaTemplate {
     private final EntityManager entityManager;
     private final DataPermissionTemplate permissions;
-    private final Map<Class<?>, DataPermissionMapping> mappings;
+    private final TransactionTemplate transaction;
+    private final Map<Class<?>, DataPermissionEntityMapping> mappings;
 
     public DataPermissionJpaTemplate(
             EntityManager entityManager,
             DataPermissionTemplate permissions,
-            DataPermissionProperties properties
+            PlatformTransactionManager transactions
     ) {
         this.entityManager = entityManager;
         this.permissions = permissions;
-        this.mappings = properties.getResources().entrySet().stream()
-                .map(entry -> mapping(entry.getKey(), entry.getValue()))
-                .collect(Collectors.toUnmodifiableMap(DataPermissionMapping::entity, mapping -> mapping));
+        transaction = new TransactionTemplate(transactions);
+        transaction.setReadOnly(true);
+        final var factory = entityManager.getEntityManagerFactory().unwrap(SessionFactoryImplementor.class);
+        mappings = factory.getAutoEnabledFilters().stream()
+                .filter(ScopeFilter.class::isInstance)
+                .map(filter -> ((ScopeFilter) filter).mapping)
+                .collect(Collectors.toUnmodifiableMap(DataPermissionEntityMapping::entity, Function.identity()));
     }
 
     public <T> DataPermissionJpaBuilder<T> query(Class<T> entity) {
+        final var mapping = requireMapping(entity);
+        if (!entityManager.getMetamodel().entity(entity).hasSingleIdAttribute()) {
+            throw new IllegalArgumentException("Data permissions require a single entity ID: " + mapping.resource());
+        }
+        return new DataPermissionJpaBuilder<>(entityManager, entity, this, mapping);
+    }
+
+    DataPermissionEntityMapping requireMapping(Class<?> entity) {
         final var mapping = mappings.get(entity);
         if (mapping == null) {
             throw new IllegalArgumentException("Entity is not registered for data permissions: " + entity.getName());
         }
-        return new DataPermissionJpaBuilder<>(entityManager, entity, permissions, mapping);
+        return mapping;
     }
 
-    private DataPermissionMapping mapping(String name, DataPermissionProperties.Resource resource) {
-        final var entity = entityManager.getMetamodel().entity(resource.getEntity());
-        if (!entity.hasSingleIdAttribute()) {
-            throw new IllegalArgumentException("Data permissions require a single entity ID: " + name);
-        }
-        requireType(entity.getSingularAttribute(resource.getTenant()), String.class);
-        final var owner = entity.getSingularAttribute(resource.getOwner());
-        if (owner.getJavaType() != Long.class && owner.getJavaType() != String.class) {
-            throw new IllegalArgumentException("Owner field must be Long or String: " + name);
-        }
-        requireType(entity.getSingularAttribute(resource.getDepartment()), Long.class);
-        final var customColumns = resource.getColumns().entrySet().stream()
-                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
-                    final var attribute = entity.getSingularAttribute(entry.getValue());
-                    if (!DataPermissionColumnValues.supports(entry.getKey(), attribute.getJavaType())) {
-                        throw new IllegalArgumentException("Invalid data permission field: " + entry.getKey());
-                    }
-                    return new DataPermissionMapping.Field(attribute.getName(), attribute.getJavaType());
-                }));
-        return new DataPermissionMapping(name, resource.getEntity(), resource.getTenant(),
-                resource.getOwner(), resource.getDepartment(), customColumns);
+    <R> Either<String, R> execute(DataPermissionEntityMapping mapping, Supplier<R> query) {
+        return DataPermissionContext.readPolicy(() -> permissions.resource(mapping.resource()).get())
+                .map(scope -> execute(mapping.entity(), scope, query));
     }
 
-    private void requireType(SingularAttribute<?, ?> attribute, Class<?> type) {
-        if (attribute.getJavaType() != type) {
-            throw new IllegalArgumentException("Invalid data permission field type: " + attribute.getName());
+    private <R> R execute(Class<?> entity, DataPermissionQuery scope, Supplier<R> query) {
+        if (scope.tenant() == null || scope.tenant().isBlank() || scope.userId() == null || scope.userId().isBlank()) {
+            throw new AccessDeniedException("Data permission subject requires a tenant and user ID");
+        }
+        try (final var ignored = DataPermissionContext.open(entity, scope)) {
+            return transaction.execute(status -> {
+                DataPermissionLoadListener.validateManaged(entityManager);
+                return query.get();
+            });
         }
     }
 }

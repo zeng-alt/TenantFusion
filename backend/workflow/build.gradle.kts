@@ -1,19 +1,60 @@
-description = "admin-application"
+description = "workflow-application"
 
 plugins {
     id("java")
     id("org.springframework.boot")
     id("org.hibernate.orm")
+    id("org.graalvm.buildtools.native")
 }
 
 group = "com.github.zeng.alt"
 version = "0.0.1-SNAPSHOT"
+
+graalvmNative {
+    binaries.named("main") {
+        javaLauncher.set(javaToolchains.launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(25))
+            vendor.set(JvmVendorSpec.GRAAL_VM)
+        })
+        buildArgs.addAll(
+            "--install-exit-handlers",
+            "--enable-url-protocols=http,https",
+            "-H:+AddAllCharsets",
+            "-Dfile.encoding=UTF-8",
+            "--initialize-at-run-time=io.netty,org.slf4j,ch.qos.logback,org.apache.commons.logging.LogFactory",
+            // Operaton 和 GraalJS 的分析结果长期驻留在老年代，避免生成镜像时频繁 Full GC。
+            "-J-XX:NewRatio=7",
+            "--parallelism=4"
+        )
+    }
+    metadataRepository {
+        enabled.set(true)
+        val metadataVersion = rootProject.libs.versions.graalvm.metadata.get()
+        version.set(metadataVersion)
+        uri("https://repo.maven.apache.org/maven2/org/graalvm/buildtools/graalvm-reachability-metadata/" +
+                "$metadataVersion/graalvm-reachability-metadata-$metadataVersion-repository.zip")
+        moduleToConfigVersion.put("io.netty:netty-common", "4.2.1.Final")
+        moduleToConfigVersion.put("io.netty:netty-transport", "4.2.1.Final")
+        moduleToConfigVersion.put("io.netty:netty-resolver", "4.1.80.Final")
+        moduleToConfigVersion.put("io.netty:netty-codec", "4.1.105.Final")
+    }
+}
+
+tasks.withType<JavaExec>().configureEach {
+    if (name == "processAot" || name == "processTestAot") {
+        systemProperty("spring.aot.jpa.repositories.enabled", "false")
+        // 避免 Feign 把构建机地址写入生成的 Bean，启动时从客户端配置读取。
+        systemProperty("alt.tenant.remote.base-url", "")
+        systemProperty("security.data-permission.client.base-url", "")
+    }
+}
 
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     outputs.upToDateWhen { false }
 }
 
 dependencies {
+    runtimeOnly(project(":backend:components:log-component:jpa-log-component"))
     implementation(project(":backend:components:event-component:jdbc-event-component"))
     // Web管理平台
     implementation(project(":backend:components:security-component:jwt-auth-security-component"))

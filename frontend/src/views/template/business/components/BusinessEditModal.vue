@@ -1,86 +1,58 @@
 <template>
-  <MeModal ref="modalRef">
+  <MeModal ref="modalRef" width="min(640px, calc(100vw - 32px))">
     <n-form
       ref="modalFormRef"
-      label-placement="left"
-      require-mark-placement="left"
-      :label-width="100"
+      label-placement="top"
+      require-mark-placement="right"
       :model="modalForm"
+      :disabled="okLoading"
     >
-      <n-grid :cols="24" :x-gap="24">
-        <n-form-item-gi :span="12" path="parentId" label="上级业务">
-          <NTreeSelect
-            v-model:value="modalForm.parentId"
-            :options="parentOptions"
-            label-field="name"
-            key-field="businessId"
-            :disabled="parentDisabled"
-            placeholder="根业务"
-            clearable
-            :default-expand-all="true"
-          />
-        </n-form-item-gi>
-        <n-form-item-gi :span="12" path="name" :rule="required">
-          <template #label>
-            业务名称
-          </template>
+      <div class="grid gap-x-16 sm:grid-cols-2">
+        <n-form-item label="业务名称" path="name" :rule="required">
           <NInput v-model:value="modalForm.name" placeholder="请输入业务名称" />
-        </n-form-item-gi>
-        <n-form-item-gi :span="12" path="code" :rule="required">
-          <template #label>
-            业务编码
-          </template>
+        </n-form-item>
+        <n-form-item label="业务编码" path="code" :rule="required">
           <NInputGroup>
-            <NInput
-              v-model:value="modalForm.code"
-              :disabled="modalAction === 'edit'"
-              placeholder="如：leave"
-            />
-            <NButton :disabled="modalAction === 'edit'" type="primary" ghost @click="generateCode">
-              <template #icon>
-                <i class="i-carbon:renew text-14" />
-              </template>
+            <NInput v-model:value="modalForm.code" :disabled="modalAction === 'edit'" placeholder="如：leave" />
+            <NButton :disabled="modalAction === 'edit'" secondary @click="generateCode">
               生成
             </NButton>
           </NInputGroup>
-        </n-form-item-gi>
-        <n-form-item-gi
-          :span="12"
-          path="sortOrder"
-          label="排序"
-          :rule="{
-            type: 'number',
-            message: '此为必填项',
-            trigger: ['blur', 'change'],
-          }"
+        </n-form-item>
+        <n-form-item path="parentId" label="上级业务">
+          <NTreeSelect
+            v-model:value="modalForm.parentId" :options="parentOptions"
+            label-field="name" key-field="businessId" placeholder="根业务"
+            :disabled="parentDisabled" clearable filterable default-expand-all
+          />
+        </n-form-item>
+        <n-form-item
+          path="sortOrder" label="排序"
+          :rule="{ type: 'number', message: '此为必填项', trigger: ['blur', 'change'] }"
         >
-          <NInputNumber v-model:value="modalForm.sortOrder" placeholder="0" />
-        </n-form-item-gi>
-        <n-form-item-gi :span="24" path="formConfigId" label="关联配置表单">
+          <NInputNumber v-model:value="modalForm.sortOrder" class="w-full" placeholder="0" />
+        </n-form-item>
+        <n-form-item path="formConfigId" label="关联配置表单" class="sm:col-span-2">
           <NSelect
-            v-model:value="modalForm.formConfigId"
-            :options="formConfigOptions"
-            label-field="name"
-            value-field="formConfigId"
-            placeholder="选择关联的配置表单"
-            clearable
-            filterable
+            v-model:value="modalForm.formConfigId" :options="formConfigOptions"
+            label-field="name" value-field="formConfigId" placeholder="选择关联的配置表单"
+            clearable filterable
           >
             <template #option="{ option }">
-              <div class="flex items-center justify-between">
-                <span>{{ option.name }}</span>
-                <span class="text-12 font-mono opacity-50">{{ option.code }}</span>
+              <div class="min-w-0 flex items-center justify-between gap-8">
+                <span class="truncate">{{ option.name }}</span>
+                <span class="text-12 font-mono opacity-60">{{ option.code }}</span>
               </div>
             </template>
           </NSelect>
-        </n-form-item-gi>
-        <n-form-item-gi :span="24" path="description" label="描述">
+        </n-form-item>
+        <n-form-item path="description" label="描述" class="sm:col-span-2">
           <NInput v-model:value="modalForm.description" type="textarea" :rows="2" />
-        </n-form-item-gi>
-        <n-form-item-gi :span="24" path="remark" label="备注">
+        </n-form-item>
+        <n-form-item path="remark" label="备注" class="sm:col-span-2">
           <NInput v-model:value="modalForm.remark" type="textarea" :rows="2" />
-        </n-form-item-gi>
-      </n-grid>
+        </n-form-item>
+      </div>
     </n-form>
   </MeModal>
 </template>
@@ -165,15 +137,12 @@ async function onSave() {
     const payload = { ...modalForm.value }
     delete payload.children
     delete payload.formConfigName
-    if (modalAction.value === 'add') {
-      await api.create(payload)
-    }
-    else {
-      await api.update(payload.businessId, payload)
-    }
+    const { data } = await (modalAction.value === 'add'
+      ? api.create(payload)
+      : api.update(payload.businessId, payload))
     okLoading.value = false
     $message.success('保存成功')
-    emit('refresh', modalAction.value === 'add' ? null : modalForm.value)
+    emit('refresh', data?.businessId ?? payload.businessId)
   }
   catch (error) {
     console.error(error)

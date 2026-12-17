@@ -14,19 +14,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 /**
- * 服务端 HTTP 协议与实际 HTTP/ProblemDetail 状态一致性回归。
+ * 验证策略查询响应包装和 HTTP 错误状态。
  *
  * @author zeng-alt
  * @since 0.0.1-SNAPSHOT
  */
 class AbacPolicyControllerTest {
     @Test
-    void returnsSnapshotDirectlyWithoutWrappingExpressionObjects() throws Exception {
+    void returnsPolicySnapshotInResponseData() throws Exception {
         final MockMvc mvc = standaloneSetup(new AbacPolicyController(query -> Either.right(
                 new AbacPolicySnapshotDto(query.tenant(), query.permission(), "empty", List.of())))).build();
         mvc.perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "update"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.tenant").value("t001"))
-                .andExpect(jsonPath("$.revision").value("empty")).andExpect(jsonPath("$.policies").isEmpty());
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.tenant").value("t001"))
+                .andExpect(jsonPath("$.data.revision").value("empty"))
+                .andExpect(jsonPath("$.data.policies").isEmpty());
     }
 
     @Test
@@ -34,7 +36,8 @@ class AbacPolicyControllerTest {
         final MockMvc mvc = standaloneSetup(new AbacPolicyController(query ->
                 Either.left(new AbacFailure("TENANT_MISMATCH", "租户不一致")))).build();
         mvc.perform(get("/internal/abac/policies").param("tenant", "t002").param("permission", "update"))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.status").value(403));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.title").value("租户不一致"));
     }
 
     @Test
@@ -42,6 +45,7 @@ class AbacPolicyControllerTest {
         final MockMvc mvc = standaloneSetup(new AbacPolicyController(query ->
                 Either.left(new AbacFailure("POLICY_QUERY_FAILED", "数据库查询失败")))).build();
         mvc.perform(get("/internal/abac/policies").param("tenant", "t001").param("permission", "update"))
-                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.status").value(500));
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.success").value(false));
     }
 }

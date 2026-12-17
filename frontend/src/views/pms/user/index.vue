@@ -35,7 +35,7 @@
       </MeQueryItem>
 
       <MeQueryItem label="性别" :label-width="50">
-        <n-select v-model:value="queryItems.gender" clearable :options="genders" />
+        <DictSelect v-model:value="queryItems.gender" code="sys_gender" clearable />
       </MeQueryItem>
 
       <MeQueryItem label="部门" :label-width="50">
@@ -51,14 +51,7 @@
       </MeQueryItem>
 
       <MeQueryItem label="状态" :label-width="50">
-        <n-select
-          v-model:value="queryItems.enable"
-          clearable
-          :options="[
-            { label: '启用', value: 1 },
-            { label: '停用', value: 0 },
-          ]"
-        />
+        <NSelect v-model:value="queryItems.enabled" clearable :options="enabledOptions" />
       </MeQueryItem>
 
       <template #card="{ row }">
@@ -111,14 +104,12 @@
               </dd>
             </template>
 
-            <template v-if="row.createTime">
-              <dt class="opacity-65">
-                创建时间
-              </dt>
-              <dd class="m-0 break-words">
-                {{ formatDateTime(row.createTime) }}
-              </dd>
-            </template>
+            <dt class="opacity-65">
+              创建时间
+            </dt>
+            <dd class="m-0 break-words">
+              {{ row.createdDate ? formatDateTime(row.createdDate) : '—' }}
+            </dd>
           </dl>
 
           <footer class="mt-auto border-t border-light_border pt-12 dark:border-dark_border">
@@ -204,9 +195,10 @@
 <script setup>
 import { NAvatar, NButton, NSwitch, NTag, NTreeSelect } from 'naive-ui'
 import { h, onMounted, ref } from 'vue'
-import { DictTag, EnableSwitch, MeCrud, MeModal, MeQueryItem } from '@/components'
+import { DictSelect, DictTag, EnableSwitch, MeCrud, MeModal, MeQueryItem } from '@/components'
 import { useCrud } from '@/composables'
 import { formatDateTime, isSuperAdmin } from '@/utils'
+import { enabledOptions } from '../options.js'
 import api from './api'
 
 defineOptions({ name: 'UserMgt' })
@@ -219,10 +211,6 @@ onMounted(() => {
   $table.value?.handleSearch()
 })
 
-const genders = [
-  { label: '男', value: 1 },
-  { label: '女', value: 2 },
-]
 const roles = ref([])
 api.getAllRoles().then(({ data = [] }) => (roles.value = data))
 
@@ -408,17 +396,17 @@ const columns = [
   },
   {
     title: '状态',
-    key: 'enable',
+    key: 'enabled',
     width: 120,
     render: row => h(UserStatus, { row }),
   },
   { title: '邮箱', key: 'email', width: 150, ellipsis: { tooltip: true } },
   {
     title: '创建时间',
-    key: 'createDate',
+    key: 'createdDate',
     width: 180,
     render(row) {
-      return h('span', formatDateTime(row.createTime))
+      return row.createdDate ? formatDateTime(row.createdDate) : '—'
     },
   },
   {

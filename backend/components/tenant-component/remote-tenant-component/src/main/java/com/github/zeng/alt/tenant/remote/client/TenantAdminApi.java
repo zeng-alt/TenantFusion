@@ -1,5 +1,6 @@
 package com.github.zeng.alt.tenant.remote.client;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.feign.api.ServiceCall;
 import com.github.zeng.alt.feign.api.ServiceCallMode;
 import com.github.zeng.alt.tenant.api.TenantConnectionDto;
@@ -30,7 +31,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 public interface TenantAdminApi {
 
     @GetMapping("/connections/{key}")
-    TenantConnectionDto getConnection(@PathVariable("key") String key);
+    RestResponse<TenantConnectionDto> getConnection(@PathVariable("key") String key);
 
     /**
      * 单租户查询，缺席时对端返回 404。
@@ -39,7 +40,7 @@ public interface TenantAdminApi {
      * @return 元数据
      */
     @GetMapping("/{tenantId}")
-    TenantMetadata findById(@PathVariable("tenantId") String tenantId);
+    RestResponse<TenantMetadata> findById(@PathVariable("tenantId") String tenantId);
 
     /**
      * 全量启用租户，用于启动校验与预热。

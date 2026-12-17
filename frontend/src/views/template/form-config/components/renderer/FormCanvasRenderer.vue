@@ -10,14 +10,13 @@
     >
       <NEmpty
         size="large"
-        description="暂无字段，请从左侧字段库添加"
+        description="从字段库添加字段，或选择下方的常用字段"
       >
         <template #icon>
-          <i class="i-material-symbols:add-box text-48 text-gray-300 dark:text-gray-600" />
+          <i class="i-fe:plus-square text-36 opacity-65" aria-hidden="true" />
         </template>
       </NEmpty>
       <div class="flex flex-wrap items-center justify-center gap-6">
-        <span class="text-12 text-gray-400 dark:text-gray-500">快速添加：</span>
         <NButton
           v-for="type in QUICK_TYPES"
           :key="type"
@@ -39,7 +38,7 @@
       v-else
       class="h-full"
     >
-      <div class="p-10">
+      <div class="p-12 sm:p-16">
         <FormRenderer
           :fields="fields"
           mode="design"

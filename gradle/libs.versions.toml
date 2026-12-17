@@ -4,6 +4,7 @@ spring-dependency-management = "1.1.7"
 hibernate-orm = "7.4.15.Final"
 graalvm-native = "1.1.14"
 graalvm-metadata = "1.1.18"
+graalvm-polyglot = "25.4.4.1.1"
 spring-modulith = "2.1.2"
 # 与 spring-modulith-starter-namastack 2.1.2 带入的运行时保持一致。
 namastack = "1.7.3"

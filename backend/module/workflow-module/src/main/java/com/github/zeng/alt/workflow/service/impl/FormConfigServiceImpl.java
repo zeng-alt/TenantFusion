@@ -61,9 +61,8 @@ public class FormConfigServiceImpl implements FormConfigService {
     @Transactional(readOnly = true)
     public PageRestResponse<FormConfigVO> page(FormConfigQuery query) {
         Predicate predicate = buildPredicate(query);
-        Page<FormConfigEntity> pageResult = formConfigRepository.findAll(predicate, query.toPage());
-        List<FormConfigVO> vos = pageResult.getContent().stream().map(formConfigMapper::toVO).toList();
-        return PageRestResponse.of(vos, pageResult.getTotalElements(), query.getPageSize(), query.getPageNo());
+        final Page<FormConfigEntity> page = formConfigRepository.findAll(predicate, query.toPage());
+        return PageRestResponse.of(page.map(formConfigMapper::toVO));
     }
 
     @Override

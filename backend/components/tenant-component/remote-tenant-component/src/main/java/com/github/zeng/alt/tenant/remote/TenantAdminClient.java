@@ -1,8 +1,10 @@
 package com.github.zeng.alt.tenant.remote;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.github.zeng.alt.tenant.remote.client.TenantAdminApi;
 import feign.FeignException;
+import io.vavr.control.Option;
 
 import java.util.List;
 
@@ -28,7 +30,10 @@ public class TenantAdminClient implements TenantRemoteSource {
     @Override
     public TenantMetadata findById(String tenantId) {
         try {
-            return api.findById(tenantId);
+            return Option.of(api.findById(tenantId))
+                    .filter(RestResponse::isSuccess)
+                    .flatMap(response -> Option.of(response.getData()))
+                    .getOrElseThrow(() -> new IllegalStateException("远程租户元数据响应无效"));
         } catch (FeignException.NotFound e) {
             return null;
         }

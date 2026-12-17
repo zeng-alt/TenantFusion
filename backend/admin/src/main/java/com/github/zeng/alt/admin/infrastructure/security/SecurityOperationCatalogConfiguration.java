@@ -1,7 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.domain.model.SecurityOperationVO;
-import com.github.zeng.alt.security.data.core.DataPermissionProperties;
+import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
@@ -52,7 +51,7 @@ public class SecurityOperationCatalogConfiguration {
     @Bean
     ApplicationRunner securityOperationCatalogSync(
             ConfigurableListableBeanFactory beans, ResourceLoader resources,
-            DataPermissionProperties properties, SecurityOperationCatalog catalog,
+            SecurityOperationCatalog catalog,
             ObjectProvider<TenantMetadataProvider> tenantMetadata
     ) {
         return arguments -> {
@@ -65,7 +64,7 @@ public class SecurityOperationCatalogConfiguration {
             } else {
                 definitions = SecurityOperationDeclarations.discover(beans);
             }
-            forEachTenant(catalog.defaultTenantId(), tenantMetadata, ignored -> catalog.synchronize(definitions, properties));
+            forEachTenant(catalog.defaultTenantId(), tenantMetadata, ignored -> catalog.synchronize(definitions));
         };
     }
 

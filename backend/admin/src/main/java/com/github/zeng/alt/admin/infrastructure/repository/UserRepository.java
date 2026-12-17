@@ -1,7 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
 import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.domain.model.UserDto;
+import com.github.zeng.alt.admin.domain.port.query.UserDto;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import com.github.zeng.alt.rest.annotation.CrudRest;
 import io.vavr.control.Option;

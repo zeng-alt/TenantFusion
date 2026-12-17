@@ -1,8 +1,8 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
-import com.github.zeng.alt.admin.domain.model.UserDetailDto;
-import com.github.zeng.alt.admin.domain.model.UserDto;
-import com.github.zeng.alt.admin.domain.model.UserInfoDto;
+import com.github.zeng.alt.admin.domain.port.query.UserDetailDto;
+import com.github.zeng.alt.admin.domain.port.query.UserDto;
+import com.github.zeng.alt.admin.domain.port.query.UserInfoDto;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
 import io.vavr.control.Option;
@@ -22,6 +22,7 @@ import java.util.Optional;
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public interface UserQueryMapper {
     @Mapping(target = "userRoles", source = "memberships")
+    @Mapping(target = "createdDate", expression = "java(toOption(user.getCreatedDate()).getOrNull())")
     UserDto toDto(User user, List<UserDto.UserRoleDto> memberships);
 
     UserDto.UserRoleDto toRoleDto(UserRole membership);

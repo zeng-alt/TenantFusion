@@ -13,16 +13,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.cloud.openfeign.FeignAutoConfiguration;
+import org.springframework.cloud.openfeign.FeignClientFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -42,6 +48,50 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @since 0.0.1-SNAPSHOT
  */
 class EventManagementAuthorizationTest {
+    @ParameterizedTest
+    @CsvSource({
+            "dev,http://127.0.0.1:8081,http://127.0.0.1:8085",
+            "prod,http://workflow-application:8081,http://config-server:8085"
+    })
+    void feignTargetsUseTheProfileUnlessOverridden(String profile, String workflow, String config) throws Exception {
+        final var environment = new MockEnvironment();
+        final var loader = new YamlPropertySourceLoader();
+        loader.load(profile, new ClassPathResource("application-" + profile + ".yml"))
+                .forEach(environment.getPropertySources()::addLast);
+        loader.load("common", new ClassPathResource("application.yml"))
+                .forEach(environment.getPropertySources()::addLast);
+        assertThat(environment.getProperty("spring.profiles.active")).isNull();
+        assertThat(environment.getProperty("spring.profiles.default")).isEqualTo("dev");
+        final String eventUrl = "alt.event.management.sources.workflow.base-url";
+        final String configUrl = "spring.cloud.openfeign.client.config.businessConfig.url";
+        assertThat(environment.getProperty(eventUrl)).isEqualTo(workflow);
+        assertThat(environment.getProperty(configUrl)).isEqualTo(config);
+        environment.setProperty("WORKFLOW_EVENT_URL", "https://workflow.svc.example");
+        environment.setProperty("CONFIG_SERVER_URL", "https://config.svc.example");
+        assertThat(environment.getProperty(eventUrl)).isEqualTo("https://workflow.svc.example");
+        assertThat(environment.getProperty(configUrl)).isEqualTo("https://config.svc.example");
+    }
+
+    @Test
+    void configuredSourcesShareAFeignContextKnownAtBuildTime() {
+        runner().withConfiguration(AutoConfigurations.of(FeignAutoConfiguration.class))
+                .withPropertyValues(
+                        "alt.event.management.sources.workflow.name=Workflow",
+                        "alt.event.management.sources.workflow.service-id=workflow-application",
+                        "alt.event.management.sources.workflow.base-url=http://localhost:8081",
+                        "alt.event.management.sources.billing.name=Billing",
+                        "alt.event.management.sources.billing.service-id=billing-application",
+                        "alt.event.management.sources.billing.base-url=http://localhost:8082")
+                .run(context -> {
+                    final var factory = context.getBean(FeignClientFactory.class);
+                    assertThat(factory.getContextNames()).hasSize(1);
+                    assertThat(factory.getConfigurations().keySet()).containsAll(factory.getContextNames());
+                    final var clients = context.getBean(EventRemoteTemplate.class);
+                    assertThat(clients.execute("workflow", Object::toString).get()).contains("http://localhost:8081");
+                    assertThat(clients.execute("billing", Object::toString).get()).contains("http://localhost:8082");
+                });
+    }
+
     @Test
     void keepsTheSharedPageEnvelopeAndDoesNotDoubleWrapRemoteResponses() {
         runner().run(context -> {
