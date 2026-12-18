@@ -1,11 +1,11 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import tools.jackson.databind.ObjectMapper;
 import com.github.zeng.alt.admin.AdminApplication;
-import com.github.zeng.alt.admin.domain.command.handler.AbacPolicyCommandHandler;
 import com.github.zeng.alt.admin.domain.command.AbacPolicyOrderCmd;
+import com.github.zeng.alt.admin.domain.command.handler.AbacPolicyCommandHandler;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
+import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
 import com.github.zeng.alt.security.abac.client.cache.CachedAbacPolicyLoader;
 import com.github.zeng.alt.security.abac.policy.AbacPolicyDto;
@@ -14,18 +14,19 @@ import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
 import com.github.zeng.alt.security.abac.server.AbacPolicyService;
 import com.github.zeng.alt.security.api.LoginHelper;
 import com.github.zeng.alt.security.api.SecurityUser;
-import com.github.zeng.alt.security.cookie.CookieAuthenticationFilter;
 import com.github.zeng.alt.security.cookie.CookieAuthProperties;
+import com.github.zeng.alt.security.cookie.CookieAuthenticationFilter;
 import com.github.zeng.alt.security.cookie.CookieLoginHelper;
 import com.github.zeng.alt.security.cookie.SessionManager;
 import com.github.zeng.alt.security.jwt.JwtStorage;
 import com.github.zeng.alt.security.jwt.JwtTokenProvider;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.resource.jdbc.spi.StatementInspector;
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import com.github.zeng.alt.storage.StorageTemplate;
-import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.servlet.http.Cookie;
+import javax.sql.DataSource;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,23 +41,22 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import jakarta.servlet.http.Cookie;
-import org.springframework.web.servlet.view.xslt.XsltView;
-import org.springframework.web.servlet.view.xslt.XsltViewResolver;
-import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.springframework.util.ClassUtils;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.ClassUtils;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.springframework.web.servlet.view.xslt.XsltView;
+import org.springframework.web.servlet.view.xslt.XsltViewResolver;
+import tools.jackson.databind.ObjectMapper;
 
-import javax.sql.DataSource;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -189,8 +189,8 @@ class AdminSecurityDockerTest {
                 + "&pageNo=1&pageSize=10";
         assertThat(send("GET", path, access, "").statusCode()).isEqualTo(403);
         assertThat(jdbc.update("""
-                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                select 901020, 900010, permission_id, tenant_by, false from main_permission
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                select 901020, 900010, permission_id, tenant_by from main_permission
                 where tenant_by = 'master' and resource_type = 'HTTP' and code = 'abac:policies:page'
                 """)).isOne();
         try {
@@ -361,7 +361,7 @@ class AdminSecurityDockerTest {
                 .path("accessToken").asText();
         jdbc.update("update main_user set is_enabled = false where user_id = 900001");
         final var user = context.getBean(UserRepository.class).findById(900001L).get();
-        context.getBean(UserSecurityService.class).update(user.getId(), Boolean.FALSE.equals(user.getEnabled()));
+        context.getBean(UserSecurityService.class).revokeSessions(List.of(user.getId()));
         assertThat(send("PATCH", "/v1/user/profile/900001", access, """
                 {"nickName":"must-not-save"}
                 """).statusCode()).isEqualTo(401);
@@ -408,8 +408,8 @@ class AdminSecurityDockerTest {
                 values (900003, 'HTTP', 'review:write', 'master', true, false) on conflict do nothing
                 """);
         jdbc.update("""
-                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                values (900004, 900002, 900003, 'master', false) on conflict do nothing
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                values (900004, 900002, 900003, 'master') on conflict do nothing
                 """);
         assertThat(rbac.findRolePermission(List.of("review-a", "review-b"), "900001", "master"))
                 .containsExactlyInAnyOrder("review:read", "review:write");
@@ -459,14 +459,14 @@ class AdminSecurityDockerTest {
                 values (900011, 900001, 900010, 'master', false)
                 """);
         jdbc.update("""
-                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                select 901010 + row_number() over (order by permission_id), 900010, permission_id, 'master', false
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                select 901010 + row_number() over (order by permission_id), 900010, permission_id, 'master'
                 from main_permission where tenant_by = 'master' and is_enabled = true and is_deleted = false and (
                     (resource_type = 'HTTP' and code in ('abac:policies:create', 'abac:policies:delete')) or
                     (resource_type = 'HTTP' and method = 'PATCH' and path = '/v1/user/{id}') or
                     (resource_type = 'ABAC' and service_id = 'admin-application' and code = 'user:update')
                 )
-                on conflict (role_permission_id) do update set is_deleted = false
+                on conflict (role_id, permission_id) do nothing
                 """);
         context.getBean(AbacAuthorizationCache.class).invalidateRole("master", "security-review-role");
     }

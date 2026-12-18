@@ -1,6 +1,5 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.domain.command.PatchUserCmd;
 import com.github.zeng.alt.admin.domain.command.handler.UserCommandHandler;
 import com.github.zeng.alt.admin.domain.command.handler.UserRoleCommandHandler;
@@ -8,6 +7,7 @@ import com.github.zeng.alt.admin.domain.model.aggregate.UserAccount;
 import com.github.zeng.alt.admin.domain.port.repository.UserAccountRepository;
 import com.github.zeng.alt.admin.domain.port.security.UserAccountSecurity;
 import com.github.zeng.alt.admin.domain.port.security.UserResourceResolver;
+import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.security.abac.AbacPolicy;
 import com.github.zeng.alt.security.abac.AbacTemplate;
@@ -83,7 +83,7 @@ class UserAbacAuthorizationTest {
         assertThat(proxy.patchUser(42L, PATCH).get()).isEqualTo(42L);
         verify(users).save(user.changeDetails(new UserAccount.Details(PATCH.username(), PATCH.enabled(), PATCH.deptId())));
         verify(roles).replaceRoles(42L, Set.of(12L));
-        verify(security).update(42L, false);
+        verify(security).revokeSessions(List.of(42L));
     }
 
     private UserCommandHandler proxied(long subjectDeptId, long resourceDeptId) {

@@ -3,7 +3,7 @@ plugins { id("java-library") }
 description = "数据权限定义和角色规则缓存"
 dependencies {
     api(project(":backend:components:security-component:data-permission-security-component:api-data-permission-security-component"))
-    implementation(project(":backend:components:storage-component:api-storage-component"))
+    api(project(":backend:components:security-component:cache-security-component"))
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework:spring-tx")
     implementation("org.slf4j:slf4j-api")

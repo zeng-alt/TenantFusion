@@ -8,9 +8,9 @@ import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionEntity;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.repository.DataPermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.RoleRepository;
-import com.github.zeng.alt.admin.infrastructure.security.AdminAbacService;
 import com.github.zeng.alt.admin.infrastructure.security.DataPermissionAccessService;
 import com.github.zeng.alt.admin.infrastructure.security.SecurityOperationCatalog;
+import com.github.zeng.alt.admin.infrastructure.security.SecuritySubjectResolver;
 import com.github.zeng.alt.admin.query.service.transformation.DataPermissionMapper;
 import com.github.zeng.alt.security.api.AuthHelper;
 import com.github.zeng.alt.security.api.AuthorityResolver;
@@ -47,7 +47,7 @@ import static org.mockito.Mockito.when;
  */
 class DataPermissionQueryServiceImplTest {
     private final DataPermissionRepository rules = mock(DataPermissionRepository.class);
-    private final AdminAbacService users = mock(AdminAbacService.class);
+    private final SecuritySubjectResolver users = mock(SecuritySubjectResolver.class);
     private final AuthHelper auth = mock(AuthHelper.class);
     private final RoleRepository roles = mock(RoleRepository.class);
     private final SecurityProperties security = new SecurityProperties();
@@ -133,6 +133,7 @@ class DataPermissionQueryServiceImplTest {
         final var query = new DataPermissionPageQuery();
         final var rule = new DataPermissionEntity();
         rule.setPermission(new DataPermissionResource());
+        rule.setDataPermissionId(303L);
         rule.setRoleCode("CONFIGURED-ADMIN");
         when(rules.page(eq("current"), eq(query), eq(""), any())).thenReturn(new PageImpl<>(List.of(rule)));
 

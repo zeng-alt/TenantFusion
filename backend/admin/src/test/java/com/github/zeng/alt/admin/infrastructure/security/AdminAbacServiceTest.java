@@ -38,6 +38,7 @@ class AdminAbacServiceTest {
     private final RolePermissionRepository operationGrants = mock(RolePermissionRepository.class);
     private final SecurityOperationCatalog catalog = mock(SecurityOperationCatalog.class);
     private AdminAbacService service;
+    private SecuritySubjectResolver subjects;
     private Authentication authentication;
 
     @BeforeEach
@@ -46,7 +47,8 @@ class AdminAbacServiceTest {
         authentication = authentication("7");
         UserContextHolder.setAuthentication(authentication);
         final var cache = new AbacAuthorizationCache(new GuavaCacheStringOperations(), Duration.ofMinutes(5));
-        service = new AdminAbacService(properties, operationGrants, catalog, cache);
+        subjects = new SecuritySubjectResolver(properties);
+        service = new AdminAbacService(subjects, operationGrants, catalog, cache);
         when(catalog.serviceId()).thenReturn("admin-application");
         when(catalog.isAbacEnabled("t001", "user:update")).thenReturn(true);
     }
@@ -117,7 +119,7 @@ class AdminAbacServiceTest {
 
     @Test
     void shouldValidatePrincipalWithoutLoadingPermissionsOrAttributes() {
-        assertThat(service.getAuthenticatedUser(authentication).get().getId()).isEqualTo("7");
+        assertThat(subjects.getAuthenticatedUser(authentication).get().getId()).isEqualTo("7");
         verifyNoInteractions(catalog, operationGrants);
     }
 
@@ -126,7 +128,7 @@ class AdminAbacServiceTest {
         final SecurityUser user = (SecurityUser) authentication.getPrincipal();
         user.setIdentityDepartment(19L);
 
-        assertThat(service.resolvePrincipal().get()).isEqualTo(new AbacUserDto(7L, "t001", Option.of(19L), true));
+        assertThat(subjects.resolvePrincipal().get()).isEqualTo(new AbacUserDto(7L, "t001", Option.of(19L), true));
         verifyNoInteractions(catalog, operationGrants);
     }
 
@@ -135,17 +137,17 @@ class AdminAbacServiceTest {
         final var user = SecurityUser.builder().id("7").username("user7").tenant("t001").build();
         UserContextHolder.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
 
-        assertThat(service.resolvePrincipal().getLeft()).isEqualTo("当前认证上下文缺少用户属性");
+        assertThat(subjects.resolvePrincipal().getLeft()).isEqualTo("当前认证上下文缺少用户属性");
 
         user.setIdentityDepartment(null);
-        assertThat(service.resolvePrincipal().get().deptId()).isEqualTo(Option.none());
+        assertThat(subjects.resolvePrincipal().get().deptId()).isEqualTo(Option.none());
         verifyNoInteractions(catalog, operationGrants);
     }
 
     @Test
     void shouldRejectPrincipalFromAnotherTenant() {
         TenantContextHolder.setTenantId("t002");
-        assertThat(service.getAuthenticatedUser(authentication).getLeft()).isEqualTo("认证租户与当前数据租户不一致");
+        assertThat(subjects.getAuthenticatedUser(authentication).getLeft()).isEqualTo("认证租户与当前数据租户不一致");
         verifyNoInteractions(catalog, operationGrants);
     }
 
@@ -153,7 +155,7 @@ class AdminAbacServiceTest {
     void shouldRejectDisabledPrincipal() {
         final var user = (SecurityUser) authentication.getPrincipal();
         user.setEnabled(false);
-        assertThat(service.getAuthenticatedUser(authentication).getLeft()).isEqualTo("当前用户未登录或已禁用");
+        assertThat(subjects.getAuthenticatedUser(authentication).getLeft()).isEqualTo("当前用户未登录或已禁用");
         verifyNoInteractions(catalog, operationGrants);
     }
 

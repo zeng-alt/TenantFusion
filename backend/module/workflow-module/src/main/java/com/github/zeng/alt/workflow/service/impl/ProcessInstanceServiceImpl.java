@@ -8,8 +8,9 @@ import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceQuery;
 import com.github.zeng.alt.camunda.engine.api.process.StartByDefinitionCmd;
 import com.github.zeng.alt.camunda.engine.api.process.StartProcessApi;
 import com.github.zeng.alt.security.api.UserContextHolder;
-import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
+import com.github.zeng.alt.security.data.annotation.DataPermission;
+import com.github.zeng.alt.security.data.model.DataPermissionQuery;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.workflow.model.ProcessInstanceVO;
 import com.github.zeng.alt.workflow.model.StartProcessCmd;
@@ -41,8 +42,7 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
     @DataPermission(resource = ProcessInstanceVO.class, applyFilter = false)
     public PageRestResponse<ProcessInstanceVO> queryInstances(
             com.github.zeng.alt.workflow.model.ProcessInstanceQuery q) {
-        final var scope = dataPermission.resource(ProcessInstanceOwnership.RESOURCE)
-                .get().getOrElseThrow(AccessDeniedException::new);
+        final var scope = scope();
         final var conditions = ProcessInstanceOwnership.conditions(scope);
         if ((!scope.all() && conditions.isEmpty())
                 || (StringUtils.hasText(q.getTenantId()) && !scope.tenant().equals(q.getTenantId()))) {
@@ -62,8 +62,30 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
     }
 
     @Override
+    @DataPermission(resource = ProcessInstanceVO.class, applyFilter = false)
     public ProcessInstanceVO getInstance(String id) {
-        return toVO(processInstanceApi.get(id));
+        return toVO(requireVisibleInstance(id));
+    }
+
+    private DataPermissionQuery scope() {
+        return dataPermission.resource(ProcessInstanceOwnership.RESOURCE)
+                .get().getOrElseThrow(AccessDeniedException::new);
+    }
+
+    private ProcessInstanceInfo requireVisibleInstance(String id) {
+        final var scope = scope();
+        final var conditions = ProcessInstanceOwnership.conditions(scope);
+        if (!StringUtils.hasText(id) || (!scope.all() && conditions.isEmpty())) {
+            throw new AccessDeniedException("流程实例不存在或不可见");
+        }
+        final var query = ProcessInstanceQuery.builder()
+                .processInstanceId(id)
+                .tenantId(scope.tenant())
+                .anyVariableMatches(conditions)
+                .pageSize(1)
+                .build();
+        return processInstanceApi.query(query).getData().getPageData().stream().findFirst()
+                .orElseThrow(() -> new AccessDeniedException("流程实例不存在或不可见"));
     }
 
     @Override
@@ -99,8 +121,9 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
     }
 
     @Override
+    @DataPermission(resource = ProcessInstanceVO.class, applyFilter = false)
     public Map<String, Object> getVariables(String id) {
-        return processInstanceApi.getVariables(id);
+        return processInstanceApi.getVariables(requireVisibleInstance(id).getId());
     }
 
     @Override

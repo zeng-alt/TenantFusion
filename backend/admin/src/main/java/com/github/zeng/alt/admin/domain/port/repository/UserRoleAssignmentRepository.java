@@ -16,7 +16,7 @@ public interface UserRoleAssignmentRepository {
     boolean existsRole(Long roleId);
 
     /** 仅为当前租户中存在的角色创建关联。 */
-    void add(Long userId, Set<Long> roleIds);
+    boolean add(Long userId, Set<Long> roleIds);
 
     void remove(Long userId, Set<Long> roleIds);
 }

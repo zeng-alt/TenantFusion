@@ -7,7 +7,6 @@ import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
 import com.github.zeng.alt.security.data.cache.DataPermissionCache;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.PostRemove;
-import jakarta.persistence.PostUpdate;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
@@ -26,7 +25,6 @@ public class RolePermissionListener {
 
     /** 根据授权涉及的权限类型清理对应角色的缓存。 */
     @PostPersist
-    @PostUpdate
     @PostRemove
     public void invalidateRolePermissions(RolePermission grant) {
         final Object permissionEntity = Hibernate.unproxy(grant.getPermission());

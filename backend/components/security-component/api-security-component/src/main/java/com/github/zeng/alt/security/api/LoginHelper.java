@@ -64,6 +64,11 @@ public interface LoginHelper {
         logout(String.valueOf(id));
     }
 
+    /** 使用户的旧身份快照失效。支持续签的实现保留刷新凭证，其他实现撤销会话。 */
+    default void invalidateIdentity(String id) {
+        logout(id);
+    }
+
     /** 撤销用户全部凭证；实现不支持时明确失败，避免调用方误认为已撤销。 */
     default void logout(String id) {
         throw new UnsupportedOperationException(name() + " does not support user-wide logout");

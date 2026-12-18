@@ -1,13 +1,13 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.domain.port.query.AbacPermissionCatalogVO;
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogQuery;
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO;
 import com.github.zeng.alt.admin.domain.port.query.SecurityOperationVO;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.BusinessPermission;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
-import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogQuery;
-import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO;
 import com.github.zeng.alt.security.data.cache.DataPermissionCache;
 import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionDto;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
@@ -19,13 +19,17 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Admin 在各租户的权限主表登记和读取当前服务的业务权限。
@@ -112,36 +116,63 @@ public class SecurityOperationCatalog {
         return permissions.findDataPermissionForUpdate(tenant, selectedService, operation);
     }
 
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
-            rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void synchronizeData(String serviceId, List<DataPermissionDefinitionDto> definitions) {
         final String tenant = TenantContextHolder.getTenantId();
         final var registered = permissions.findByTenantByAndServiceId(tenant, serviceId).stream()
-                .filter(permission -> SecurityOperationKind.DATA.name().equals(permission.getResourceType()))
-                .collect(Collectors.toMap(BusinessPermission::getCode, permission -> permission));
-        definitions.forEach(definition -> {
-            final var operation = new SecurityOperationVO(definition.code(), definition.name(), definition.resource(),
-                    List.of(), false, serviceId);
-            save(tenant, SecurityOperationKind.DATA, operation, registered.remove(definition.code()));
-        });
-        registered.values().forEach(permission -> permission.setEnabled(false));
+                .filter(permission -> SecurityOperationKind.DATA.name().equals(permission.getResourceType())).toList();
+        final var operations = definitions.stream().map(definition -> new SecurityOperationVO(
+                definition.code(), definition.name(), definition.resource(), List.of(), false, serviceId)).toList();
+        replace(tenant, registered, Map.of(SecurityOperationKind.DATA, operations));
         dataCache.invalidateService(tenant, serviceId);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void synchronize(List<SecurityOperationDeclarations.Definition> definitions) {
         final String tenant = TenantContextHolder.getTenantId();
-        final var registered = permissions.findByTenantByAndServiceId(tenant, service).stream().collect(
-                Collectors.toMap(permission -> permission.getResourceType() + ":" + permission.getCode(), permission -> permission));
         final var byKind = definitions.stream().collect(Collectors.groupingBy(
                 SecurityOperationDeclarations.Definition::kind,
                 Collectors.groupingBy(SecurityOperationDeclarations.Definition::code, TreeMap::new, Collectors.toList())));
-        byKind.forEach((kind, group) -> group.forEach((code, methods) -> {
-            final var operation = operation(methods);
-            save(tenant, kind, operation, registered.remove(kind.name() + ":" + code));
-        }));
-        registered.values().forEach(permission -> permission.setEnabled(false));
+        final var operations = new EnumMap<SecurityOperationKind, List<SecurityOperationVO>>(SecurityOperationKind.class);
+        byKind.forEach((kind, group) -> operations.put(kind, group.values().stream().map(this::operation).toList()));
+        replace(tenant, permissions.findByTenantByAndServiceId(tenant, service), operations);
         dataCache.invalidateService(tenant, service);
+    }
+
+    /** 只读取启用的定义。角色、授权关系和策略均留在原租户。 */
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public Map<SecurityOperationKind, List<SecurityOperationVO>> definitions() {
+        return Map.of(SecurityOperationKind.ABAC, list(TenantContextHolder.getTenantId(), SecurityOperationKind.ABAC),
+                SecurityOperationKind.DATA, listDataOperations());
+    }
+
+    /** 在新租户的业务事务中按服务和权限编码登记定义。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void synchronizeTenant(Map<SecurityOperationKind, List<SecurityOperationVO>> definitions) {
+        final String tenant = TenantContextHolder.getTenantId();
+        final var registered = permissions.findByTenantBy(tenant).stream()
+                .filter(item -> service.equals(item.getServiceId()) || item instanceof DataPermissionResource).toList();
+        replace(tenant, registered, definitions);
+        Stream.concat(registered.stream().map(BusinessPermission::getServiceId),
+                        definitions.values().stream().flatMap(List::stream).map(SecurityOperationVO::serviceId))
+                .distinct().forEach(serviceId -> dataCache.invalidateService(tenant, serviceId));
+    }
+
+    private void replace(
+            String tenant,
+            List<BusinessPermission> registered,
+            Map<SecurityOperationKind, List<SecurityOperationVO>> definitions
+    ) {
+        final var previous = registered.stream().collect(Collectors.toMap(
+                item -> new OperationKey(item.getServiceId(), item.getResourceType(), item.getCode()), item -> item));
+        definitions.forEach((kind, operations) -> operations.forEach(operation -> {
+            final var key = new OperationKey(operation.serviceId(), kind.name(), operation.code());
+            save(tenant, kind, operation, previous.remove(key));
+        }));
+        previous.values().forEach(permission -> permission.setEnabled(false));
+    }
+
+    private record OperationKey(String service, String kind, String code) {
     }
 
     private void save(String tenant, SecurityOperationKind kind, SecurityOperationVO operation, BusinessPermission existing) {

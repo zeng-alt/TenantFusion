@@ -1,29 +1,28 @@
 package com.github.zeng.alt.admin.interfaces.rest;
 
+import com.github.zeng.alt.admin.domain.port.query.TenantPageQuery;
 import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
 import com.github.zeng.alt.admin.infrastructure.security.AdminSecurityExceptionAdvice;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.PlatformTenantHelper;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDatabaseTemplate;
-import com.github.zeng.alt.admin.domain.port.query.TenantPageQuery;
 import com.github.zeng.alt.admin.query.service.TenantManageServiceImpl;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import static org.mockito.ArgumentMatchers.anyInt;
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -48,7 +47,7 @@ class TenantManageControllerTest {
     void setUp() {
         final var service = new TenantManageServiceImpl(
                 repository, mock(TenantRoutingRegistry.class), mock(TenantConnectionTemplate.class),
-                mock(TenantDatabaseTemplate.class), new PlatformTenantHelper()
+                mock(TenantDatabaseTemplate.class), new PlatformTenantHelper(), mock(ApplicationEventPublisher.class)
         );
         mvc = MockMvcBuilders.standaloneSetup(new TenantManageController(service))
                 .setControllerAdvice(new AdminSecurityExceptionAdvice()).build();

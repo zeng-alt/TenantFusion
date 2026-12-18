@@ -3,7 +3,6 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 import com.github.zeng.alt.admin.infrastructure.entity.RolePermission;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.Modifying;
 
 import java.util.List;
 import java.util.Set;
@@ -15,13 +14,6 @@ public interface RolePermissionRepository extends BaseRepository<RolePermission,
     void deleteByRoleIdIn(Iterable<Long> ids);
 
     boolean existsByTenantByAndRoleRoleIdAndPermissionPermissionId(String tenant, Long roleId, Long permissionId);
-
-    @Modifying
-    @Query(value = """
-            update main_role_permission set is_deleted = false, last_modified_date = current_timestamp
-            where tenant_by = :tenant and role_id = :roleId and permission_id = :permissionId and is_deleted = true
-            """, nativeQuery = true)
-    int reactivateBusinessGrant(String tenant, Long roleId, Long permissionId);
 
     @Query("""
             select grant from RolePermission grant join fetch grant.role role

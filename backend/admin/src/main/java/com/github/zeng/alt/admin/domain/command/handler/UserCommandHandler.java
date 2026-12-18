@@ -16,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -51,9 +52,18 @@ public class UserCommandHandler {
         return users.findById(id).toEither(MISSING_USER).map(account -> {
             final var details = new UserAccount.Details(dto.username(), dto.enabled(), dto.deptId());
             final var saved = users.save(account.changeDetails(details));
-            dto.roleIds().forEach(roleIds -> roles.replaceRoles(id,
-                    roleIds.stream().filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet())));
-            security.update(id, saved.isDisabled());
+            final boolean rolesChanged = dto.roleIds()
+                    .map(ids -> ids.stream().filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet()))
+                    .map(ids -> roles.replaceRoles(id, ids)).getOrElse(false);
+            final var before = account.details();
+            final var after = saved.details();
+            if (!before.username().equals(after.username()) || !before.enabled().equals(after.enabled())) {
+                security.revokeSessions(List.of(id));
+                return id;
+            }
+            if (rolesChanged || !before.deptId().equals(after.deptId())) {
+                security.invalidateIdentity(List.of(id));
+            }
             return id;
         });
     }

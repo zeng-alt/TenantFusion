@@ -25,15 +25,21 @@ final class AbacExpressionHelper {
     private static final Set<String> OPERATORS = Set.of("OpAnd", "OpOr", "OperatorNot", "OpEQ", "OpNE",
             "OpGT", "OpGE", "OpLT", "OpLE", "Ternary", "Elvis", "InlineList");
 
-    boolean valid(SpelNode node, Set<String> functions) {
+    boolean valid(SpelNode node, Map<String, AbacFunctionResolver> functions) {
+        if (node instanceof Literal literal && !(literal.getLiteralValue().getValue() instanceof Boolean)) {
+            return false;
+        }
+        return validNode(node, functions);
+    }
+
+    private boolean validNode(SpelNode node, Map<String, AbacFunctionResolver> functions) {
         if (node instanceof PropertyOrFieldReference property) {
             return !Set.of("class", "classLoader", "declaringClass").contains(property.getName());
         }
         if (node instanceof Indexer && (node.getChildCount() != 1 || !(node.getChild(0) instanceof Literal))) {
             return false;
         }
-        if (node instanceof MethodReference method && !functions.contains(method.getName())
-                && !AbacValueMethodResolver.METHODS.contains(method.getName())) {
+        if (node instanceof MethodReference method && !validMethod(method, functions)) {
             return false;
         }
         if (!(node instanceof Literal || node instanceof VariableReference || node instanceof CompoundExpression
@@ -45,7 +51,21 @@ final class AbacExpressionHelper {
                 && compound.getChild(0) instanceof PropertyOrFieldReference root && !ROOTS.contains(root.getName())) {
             return false;
         }
-        return IntStream.range(0, node.getChildCount()).allMatch(index -> valid(node.getChild(index), functions));
+        return IntStream.range(0, node.getChildCount()).allMatch(index -> validNode(node.getChild(index), functions));
+    }
+
+    private boolean validMethod(MethodReference method, Map<String, AbacFunctionResolver> functions) {
+        final var resolver = functions.get(method.getName());
+        if (resolver == null) {
+            return AbacValueMethodResolver.METHODS.contains(method.getName());
+        }
+        if (!(resolver instanceof AbacSecurityFunctionResolver)) {
+            return true;
+        }
+        return AbacSecurityFunctionResolver.acceptsCount(method.getName(), method.getChildCount())
+                && IntStream.range(0, method.getChildCount()).mapToObj(method::getChild)
+                .filter(Literal.class::isInstance).map(Literal.class::cast)
+                .allMatch(argument -> argument.getLiteralValue().getValue() instanceof String);
     }
 
     void references(SpelNode node, List<String> references) {

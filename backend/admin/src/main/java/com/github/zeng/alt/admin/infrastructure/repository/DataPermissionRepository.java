@@ -1,7 +1,7 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
-import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionEntity;
 import com.github.zeng.alt.admin.domain.port.query.DataPermissionPageQuery;
+import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionEntity;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import io.vavr.control.Option;
 import org.jspecify.annotations.Nullable;
@@ -10,6 +10,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 按当前租户和受管理资源访问持久化的数据权限规则。
@@ -18,6 +19,18 @@ import java.util.List;
  * @since 0.0.1-SNAPSHOT
  */
 public interface DataPermissionRepository extends BaseRepository<DataPermissionEntity, Long> {
+    void deleteByTenantByAndRoleCodeIn(String tenant, Set<String> roleCodes);
+
+    @Query("""
+            select rule.dataPermissionId from DataPermissionEntity rule
+            where rule.tenantBy = :tenant and rule.dataPermissionId in :ids
+              and rule.enabled = true and rule.permission.enabled = true
+              and exists (select 1 from RolePermission assignment join assignment.role role
+                where assignment.tenantBy = :tenant and role.tenantBy = :tenant and role.enabled = true
+                  and role.code = rule.roleCode and assignment.permission.permissionId = rule.permission.permissionId)
+            """)
+    Set<Long> listEffectiveRuleIds(String tenant, List<Long> ids);
+
     @Query("""
             select rule from DataPermissionEntity rule join fetch rule.permission operation
             where rule.tenantBy = :tenant and operation.tenantBy = :tenant

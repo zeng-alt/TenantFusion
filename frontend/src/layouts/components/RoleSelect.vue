@@ -52,11 +52,12 @@ import { useAuthStore, useUserStore } from '@/store'
 const userStore = useUserStore()
 const authStore = useAuthStore()
 
-const roles = ref(userStore.roles || [])
-const roleCode = ref(userStore.currentRole?.code ?? roles.value[0]?.code ?? '')
+const roles = computed(() => userStore.roles)
+const roleCode = ref('')
 
 const [modalRef, okLoading] = useModal()
 function open(options) {
+  roleCode.value = userStore.currentRole?.code ?? roles.value[0]?.code ?? ''
   modalRef.value?.open({
     ...options,
   })

@@ -2,26 +2,23 @@ package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
 import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
 import com.github.zeng.alt.admin.query.api.TenantManageService;
-import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.admin.query.service.TenantManageServiceImpl;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
 import com.github.zeng.alt.tenant.core.TenantProperties;
 import io.vavr.control.Either;
-import java.nio.file.Path;
-import java.util.Map;
-import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.core.env.MapPropertySource;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -30,11 +27,15 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 双数据源下租户服务写入及回滚使用独立租户库事务。
@@ -112,7 +113,8 @@ class TenantManagementIntegrationTest {
                     mock(TenantRoutingRegistry.class),
                     connections,
                     databases,
-                    new PlatformTenantHelper()
+                    new PlatformTenantHelper(),
+                    mock(ApplicationEventPublisher.class)
             );
         }
     }

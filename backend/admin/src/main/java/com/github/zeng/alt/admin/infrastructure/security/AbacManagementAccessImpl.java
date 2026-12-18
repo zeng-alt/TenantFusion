@@ -19,7 +19,7 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class AbacManagementAccessImpl implements AbacManagementAccess {
     private final AuthHelper auth;
-    private final AdminAbacService users;
+    private final SecuritySubjectResolver users;
     private final SecurityOperationCatalog catalog;
 
     @Override

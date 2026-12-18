@@ -36,6 +36,9 @@ public class EmbeddedProcessInstanceApi implements ProcessInstanceApi {
     @Override
     public PageRestResponse<ProcessInstanceInfo> query(ProcessInstanceQuery q) {
         org.operaton.bpm.engine.runtime.ProcessInstanceQuery camundaQuery = runtimeService.createProcessInstanceQuery();
+        if (q.getProcessInstanceId() != null) {
+            camundaQuery.processInstanceId(q.getProcessInstanceId());
+        }
         if (StringUtils.hasText(q.getProcessDefinitionKey())) {
             camundaQuery.processDefinitionKey(q.getProcessDefinitionKey());
         }

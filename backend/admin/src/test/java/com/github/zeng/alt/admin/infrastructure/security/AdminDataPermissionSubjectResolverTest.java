@@ -1,7 +1,5 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
-import com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository;
-import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.core.properties.SecurityProperties;
@@ -13,7 +11,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 /**
  * 验证数据范围使用可信主体及其有效角色。
@@ -22,9 +19,8 @@ import static org.mockito.Mockito.mock;
  * @since 0.0.1-SNAPSHOT
  */
 class AdminDataPermissionSubjectResolverTest {
-    private final AdminAbacService abac = new AdminAbacService(new SecurityProperties(),
-            mock(RolePermissionRepository.class), mock(SecurityOperationCatalog.class), mock(AbacAuthorizationCache.class));
-    private final AdminDataPermissionSubjectResolver resolver = new AdminDataPermissionSubjectResolver(abac);
+    private final AdminDataPermissionSubjectResolver resolver =
+            new AdminDataPermissionSubjectResolver(new SecuritySubjectResolver(new SecurityProperties()));
 
     @AfterEach
     void clearContext() {

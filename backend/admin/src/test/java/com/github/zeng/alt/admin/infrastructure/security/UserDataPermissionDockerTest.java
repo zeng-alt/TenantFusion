@@ -1,33 +1,30 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.AdminApplication;
 import com.github.zeng.alt.admin.domain.command.DataPermissionRuleCmd;
 import com.github.zeng.alt.admin.domain.command.handler.DataPermissionRuleCommandHandler;
-import com.github.zeng.alt.feign.api.ServiceCallHeaders;
-import com.github.zeng.alt.feign.api.ServiceCallMode;
-import com.github.zeng.alt.feign.api.UserTicketTemplate;
-import com.github.zeng.alt.feign.api.VerifiedUserSession;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.repository.JpaUserQueryRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.RolePermissionRepository;
 import com.github.zeng.alt.api.rest.RestResponse;
-import com.github.zeng.alt.security.api.UserContextHolder;
+import com.github.zeng.alt.feign.api.ServiceCallHeaders;
+import com.github.zeng.alt.feign.api.ServiceCallMode;
+import com.github.zeng.alt.feign.api.UserTicketTemplate;
+import com.github.zeng.alt.feign.api.VerifiedUserSession;
 import com.github.zeng.alt.security.abac.client.cache.AbacAuthorizationCache;
 import com.github.zeng.alt.security.abac.server.AbacPolicyCreateCmd;
 import com.github.zeng.alt.security.abac.server.AbacPolicyService;
+import com.github.zeng.alt.security.api.SecurityUser;
+import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.cache.DataPermissionCache;
-import com.github.zeng.alt.tenant.api.TenantContextHolder;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import java.time.Duration;
-import java.time.Instant;
-
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import com.github.zeng.alt.admin.AdminApplication;
-import com.github.zeng.alt.security.api.SecurityUser;
+import com.github.zeng.alt.security.data.remote.dto.DataPermissionDefinitionDto;
 import com.github.zeng.alt.security.jwt.JwtStorage;
 import com.github.zeng.alt.security.jwt.JwtTokenProvider;
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
+import com.github.zeng.alt.tenant.api.TenantContextHolder;
+import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,11 +36,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -51,11 +50,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -225,6 +225,8 @@ class UserDataPermissionDockerTest {
         assertThat(send("GET", "/v1/user/info?userId=810001", access, "").statusCode()).isEqualTo(200);
         assertThat(send("GET", grants, administrator, "").body()).contains("DP_SELF");
         assertThat(send("PUT", grants, administrator, "{\"roleCodes\":[]}").statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select count(*) from main_role_permission where role_permission_id = 865000",
+                Long.class)).isZero();
         assertThat(send("GET", "/v1/user/info?userId=810001", access, "").statusCode()).isEqualTo(403);
         assertThat(send("GET", "/v1/user?username=dp-", access, "").statusCode()).isEqualTo(200);
         assertThat(send("PUT", grants, administrator, "{\"roleCodes\":[\"DP_SELF\"]}").statusCode()).isEqualTo(200);
@@ -266,6 +268,7 @@ class UserDataPermissionDockerTest {
         final var rules = row.path("rules");
         assertThat(rules.has("DP_EMPTY")).isFalse();
         assertThat(rules.path("DP_SELF").path("scope").asString()).isEqualTo("SELF");
+        assertThat(rules.path("DP_SELF").path("enabled").asBoolean()).isTrue();
         assertThat(rules.path("DP_SET").path("id").asLong()).isEqualTo(870030L);
         assertThat(rules.path("DP_SET").path("departmentIds").get(0).asLong()).isEqualTo(830030L);
     }
@@ -298,7 +301,7 @@ class UserDataPermissionDockerTest {
         final var httpPermissionIds = jdbc.queryForList("""
                 select assignment.permission_id from main_role_permission assignment
                 join main_permission permission on permission.permission_id = assignment.permission_id
-                where assignment.role_id = 840006 and permission.resource_type = 'HTTP' and assignment.is_deleted = false
+                where assignment.role_id = 840006 and permission.resource_type = 'HTTP'
                 """, Long.class);
         final String roleEdit = context.getBean(ObjectMapper.class).writeValueAsString(Map.of("permissionIds", httpPermissionIds));
         assertThat(json(send("PATCH", "/v1/role/840006", administrator, roleEdit)).path("code").asInt()).isEqualTo(200);
@@ -310,7 +313,7 @@ class UserDataPermissionDockerTest {
         final Long grantId = jdbc.queryForObject("""
                 select grant_row.role_permission_id from main_role_permission grant_row
                 join main_permission permission on permission.permission_id = grant_row.permission_id
-                where grant_row.role_id = 840006 and grant_row.is_deleted = false and permission.resource_type = 'DATA'
+                where grant_row.role_id = 840006 and permission.resource_type = 'DATA'
                   and permission.tenant_by = 'master' and permission.service_id = 'admin-application'
                   and permission.code = 'user'
                 """, Long.class);
@@ -320,8 +323,16 @@ class UserDataPermissionDockerTest {
         } finally {
             TenantContextHolder.clear();
         }
+        assertThat(jdbc.queryForObject("select count(*) from main_role_permission where role_permission_id = ?",
+                Long.class, grantId)).isZero();
         assertThat(json(send("GET", "/v1/user?username=dp-", access, "")).path("data").path("total").asInt())
                 .isZero();
+        final var page = json(send("POST", "/v1/data-permissions/matrix/search", administrator, """
+                {"serviceId":"admin-application","keyword":"user","pageNo":1,"pageSize":10}
+                """)).path("data");
+        final var cell = page.path("pageData").get(0).path("rules").path("DP_EMPTY");
+        assertThat(cell.path("id").asLong()).isPositive();
+        assertThat(cell.path("enabled").asBoolean()).isFalse();
     }
 
     @Test
@@ -474,7 +485,8 @@ class UserDataPermissionDockerTest {
             assertThat(json(send("PATCH", role, administrator, "{\"enabled\":true}")).path("code").asInt())
                     .isEqualTo(200);
         }
-        assertThat(json(send("GET", list, access, "")).path("data").path("total").asInt()).isEqualTo(1);
+        assertThat(send("GET", list, access, "").statusCode()).isEqualTo(401);
+        assertThat(json(send("GET", list, token("DP_SELF"), "")).path("data").path("total").asInt()).isEqualTo(1);
     }
 
     @Test
@@ -603,9 +615,16 @@ class UserDataPermissionDockerTest {
         final var renamed = send("PATCH", path, administrator, "{\"username\":\"role-write-renamed\"}");
         assertThat(json(renamed).path("code").asInt()).as(renamed.body()).isEqualTo(200);
         assertThat(assignedRoles(id)).containsExactly(840001L);
+        final var self = new SimpleGrantedAuthority("DP_SELF");
+        final var user = SecurityUser.withUsername("role-write-renamed").id(id.toString()).tenant("master")
+                .password("unused").roles(self).currentRole(self).build();
+        final String access = token(user);
+        final String refresh = refreshToken(user);
         final var updated = send("PATCH", path, administrator, "{\"roleIds\":[840002,840003]}");
         assertThat(json(updated).path("code").asInt()).as(updated.body()).isEqualTo(200);
         assertThat(assignedRoles(id)).containsExactlyInAnyOrder(840002L, 840003L);
+        assertThat(identity(renewAccess(access, refresh)).getRoles()).extracting("authority")
+                .containsExactlyInAnyOrder("DP_DEPT", "DP_TREE");
 
         final String members = "{\"userIds\":[" + id + "]}";
         assertThat(json(send("PATCH", "/v1/role/users/add/840001", administrator, members)).path("code").asInt()).isEqualTo(200);
@@ -623,19 +642,154 @@ class UserDataPermissionDockerTest {
     }
 
     @Test
+    void activatingTenantRegistersLocalAndRemoteDefinitionsWithoutGrants() throws Exception {
+        final var metadata = context.getBean("tenantStoreJdbcTemplate", JdbcTemplate.class);
+        metadata.update("""
+                insert into main_tenant (tenant_id, tenant_name, isolation_mode, is_row_isolated, is_enabled, is_deleted)
+                values ('scope_new', 'Scope test', 'ROW', true, false, false)
+                """);
+        TenantContextHolder.setTenantId("master");
+        try {
+            context.getBean(SecurityOperationCatalog.class).synchronizeData("onboarding-workflow",
+                    List.of(new DataPermissionDefinitionDto("instance", "流程实例", "instance")));
+        } finally {
+            TenantContextHolder.clear();
+        }
+        final var response = send("PATCH", "/v1/tenant/scope_new", adminToken(), """
+                {"tenantName":"Scope test","enabled":true}
+                """);
+        assertThat(json(response).path("code").asInt()).as(response.body()).isEqualTo(200);
+        assertThat(jdbc.queryForList("""
+                select code from main_permission where tenant_by='scope_new' and resource_type in ('ABAC','DATA')
+                    and is_enabled=true
+                """, String.class)).contains("user:update", "user", "instance");
+        assertThat(jdbc.queryForObject("select count(*) from main_role_permission where tenant_by='scope_new'",
+                Long.class)).isZero();
+    }
+
+    @Test
+    void switchesRoleUsingFreshDatabaseIdentity() throws Exception {
+        final var self = new SimpleGrantedAuthority("DP_SELF");
+        final var user = SecurityUser.withUsername("dp-reader").id("810001").tenant("master").password("unused")
+                .roles(self).currentRole(self).build();
+        user.setIdentityDepartment(830030L);
+        final String old = token(user);
+        final var response = send("POST", "/v1/auth/current-role/switch/DP_DEPT/false", old, "");
+        assertThat(response.statusCode()).isEqualTo(200);
+        final String access = json(response).path("data").path("accessToken").asString();
+        final var refreshed = identity(access);
+        assertThat(refreshed.selectedRoleCodes()).containsExactly("DP_DEPT");
+        assertThat(refreshed.getIdentityDepartmentId()).isEqualTo(830010L);
+        assertThat(send("GET", "/v1/user/detail", old, "").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void changingRoleStatusAndDeletingRoleRefreshesMembersAndRemovesItsScopes() throws Exception {
+        final String administrator = adminToken();
+        jdbc.update("""
+                insert into main_role (role_id, code, name, tenant_by, is_enabled, is_deleted)
+                values (841500, 'DP_DELETE', 'Delete test', 'master', true, false)
+                """);
+        jdbc.update("""
+                insert into main_user_role (user_role_id, user_id, role_id, tenant_by, is_deleted)
+                values (851500, 810001, 841500, 'master', false)
+                """);
+        final String access = token("DP_SELF");
+        final String refresh = refreshToken(testUser("DP_SELF"));
+        final String path = "/v1/role/841500";
+        assertThat(json(send("PATCH", path, administrator, "{\"enabled\":false}")).path("code").asInt()).isEqualTo(200);
+        final String disabled = renewAccess(access, refresh);
+        assertThat(identity(disabled).getRoles()).extracting("authority").doesNotContain("DP_DELETE");
+        assertThat(json(send("PATCH", path, administrator, "{\"enabled\":true}")).path("code").asInt()).isEqualTo(200);
+        final String enabled = renewAccess(disabled, refresh);
+        assertThat(identity(enabled).getRoles()).extracting("authority").contains("DP_DELETE");
+        final var scope = send("POST", "/v1/data-permissions", administrator, """
+                {"resource":"user","roleCode":"DP_DELETE","scope":"SELF","departmentIds":[],"enabled":true}
+                """);
+        assertThat(json(scope).path("code").asInt()).isEqualTo(200);
+        assertThat(json(send("DELETE", path, administrator, "")).path("code").asInt()).isEqualTo(200);
+        assertThat(identity(renewAccess(enabled, refresh)).getRoles()).extracting("authority").doesNotContain("DP_DELETE");
+        assertThat(jdbc.queryForObject("select count(*) from main_data_permission where role_code='DP_DELETE'",
+                Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from main_role_permission where role_id=841500",
+                Long.class)).isZero();
+    }
+
+    @Test
+    void deletesHttpGrantsBeforeAssigningThemAgain() throws Exception {
+        final String administrator = adminToken();
+        final String role = "/v1/role/840006";
+        final String httpGrants = """
+                select a.permission_id from main_role_permission a join main_permission p on p.permission_id=a.permission_id
+                where a.role_id=840006 and p.resource_type='HTTP'
+                """;
+        final var permissions = jdbc.queryForList(httpGrants, Long.class);
+        assertThat(permissions).isNotEmpty();
+        final String reassign = context.getBean(ObjectMapper.class).writeValueAsString(Map.of("permissionIds", permissions));
+        assertThat(json(send("PATCH", role, administrator, "{\"permissionIds\":[]}")).path("code").asInt()).isEqualTo(200);
+        assertThat(jdbc.queryForList(httpGrants, Long.class)).isEmpty();
+        assertThat(json(send("PATCH", role, administrator, reassign)).path("code").asInt()).isEqualTo(200);
+        assertThat(jdbc.queryForList(httpGrants, Long.class)).containsExactlyInAnyOrderElementsOf(permissions);
+    }
+
+    @Test
+    void refreshesRoleMembershipWithoutSigningOutAndPreservesNoOpEdits() throws Exception {
+        final String administrator = adminToken();
+        final String reader = token("DP_SELF");
+        final String refresh = refreshToken(testUser("DP_SELF"));
+        final String path = "/v1/user/810001";
+        final String detail = "/v1/user/detail";
+        final String members = "{\"userIds\":[810001]}";
+        final String add = "/v1/role/users/add/840001";
+        final String remove = "/v1/role/users/remove/840001";
+
+        assertThat(json(send("PATCH", add, administrator, members)).path("code").asInt()).isEqualTo(200);
+        assertThat(json(send("PATCH", path, administrator, "{\"deptId\":830010}")).path("code").asInt()).isEqualTo(200);
+        assertThat(send("GET", detail, reader, "").statusCode()).isEqualTo(200);
+        assertThat(json(send("PATCH", remove, administrator, members)).path("code").asInt()).isEqualTo(200);
+        assertThat(send("GET", detail, reader, "").statusCode()).isEqualTo(401);
+        final String replacement = renewAccess(reader, refresh);
+        assertThat(identity(replacement).getRoles()).extracting("authority").doesNotContain("DP_SELF");
+        assertThat(identity(replacement).selectedRoleCodes()).doesNotContain("DP_SELF");
+        assertThat(json(send("PATCH", add, administrator, members)).path("code").asInt()).isEqualTo(200);
+        assertThat(identity(renewAccess(replacement, refresh)).getRoles()).extracting("authority").contains("DP_SELF");
+        assertThat(send("GET", detail, administrator, "").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void refreshesDepartmentAndUsesItsDataScopeWithoutChangingTheSelectedRole() throws Exception {
+        final String access = token("DP_DEPT");
+        final String refresh = refreshToken(testUser("DP_DEPT"));
+        try {
+            final var update = send("PATCH", "/v1/user/810001", adminToken(), "{\"deptId\":830030}");
+            assertThat(json(update).path("code").asInt()).isEqualTo(200);
+            final String renewed = renewAccess(access, refresh);
+            assertThat(identity(renewed).getIdentityDepartmentId()).isEqualTo(830030L);
+            assertThat(identity(renewed).selectedRoleCodes()).containsExactly("DP_DEPT");
+            final var page = send("GET", "/v1/user?username=dp-", renewed, "");
+            assertThat(page.body()).contains("dp-selected").doesNotContain("dp-peer");
+        } finally {
+            jdbc.update("update main_user set dept_id = 830010 where user_id = 810001");
+        }
+    }
+
+    @Test
     void shouldRollBackUserAndRolesWhenPostAuthorizationDenies() throws Exception {
         final String administrator = adminToken();
         final var policies = context.getBean(AbacPolicyService.class);
         TenantContextHolder.setTenantId("master");
+        final String peer = token(SecurityUser.withUsername("dp-peer").id("810002").tenant("master")
+                .password("unused").build());
         final var policy = policies.create(new AbacPolicyCreateCmd("master", "user:update", "returnObject == 0", false)).get();
         try {
             final var denied = send("PATCH", "/v1/user/810002", administrator, """
-                    {"username":"rollback-user-change","roleIds":[840002]}
+                    {"username":"rollback-user-change","enabled":false,"roleIds":[840002]}
                     """);
             assertThat(denied.statusCode()).as(denied.body()).isEqualTo(403);
             assertThat(jdbc.queryForObject("select username from main_user where user_id = 810002", String.class))
                     .isEqualTo("dp-peer");
             assertThat(assignedRoles(810002L)).containsExactly(840001L);
+            assertThat(send("GET", "/v1/user/detail", peer, "").statusCode()).isEqualTo(200);
         } finally {
             policies.delete("master", policy.id()).get();
             TenantContextHolder.clear();
@@ -707,6 +861,35 @@ class UserDataPermissionDockerTest {
         final String access = provider.createToken(user);
         context.getBean(JwtStorage.class).setAccessToken(provider.getAccessCacheKey(access), user.getUsername());
         return access;
+    }
+
+    private String refreshToken(SecurityUser user) {
+        final var provider = context.getBean(JwtTokenProvider.class);
+        final String refresh = provider.createRefreshToken(user);
+        context.getBean(JwtStorage.class).setRefreshToken(provider.getRefreshCacheKey(refresh), user.getUsername());
+        return refresh;
+    }
+
+    private String renewAccess(String access, String refresh) throws Exception {
+        final var tokens = context.getBean(JwtTokenProvider.class);
+        final var storage = context.getBean(JwtStorage.class);
+        assertThat(storage.hasToken(tokens.getAccessCacheKey(access))).isFalse();
+        assertThat(storage.hasToken(tokens.getRefreshCacheKey(refresh))).isTrue();
+        final var request = HttpRequest.newBuilder(URI.create(address + "/v1/user/detail"))
+                .header("Authorization", "Bearer " + access)
+                .header("Cookie", "refresh_token=" + refresh).build();
+        final var response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json(response).path("code").asInt()).isEqualTo(200);
+        final String renewed = response.headers().firstValue("X-New-Access-Token").orElseThrow();
+        assertThat(storage.hasToken(tokens.getAccessCacheKey(renewed))).isTrue();
+        assertThat(storage.hasToken(tokens.getRefreshCacheKey(refresh))).isTrue();
+        return renewed;
+    }
+
+    private SecurityUser identity(String access) {
+        final var provider = context.getBean(JwtTokenProvider.class);
+        return provider.getUserFromClaims(provider.parseAccessToken(access).jwt());
     }
 
     private HttpResponse<String> send(String method, String path, String token, String body) throws Exception {

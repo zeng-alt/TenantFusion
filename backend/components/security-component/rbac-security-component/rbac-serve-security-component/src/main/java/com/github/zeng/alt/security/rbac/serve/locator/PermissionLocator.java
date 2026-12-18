@@ -3,14 +3,10 @@ package com.github.zeng.alt.security.rbac.serve.locator;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import com.github.zeng.alt.tenant.api.TenantDetail;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -20,7 +16,6 @@ import java.util.Set;
  * 根据认证主体的角色信息，从 {@link RbacResourceService} 查询用户拥有的全部权限标识集合。
  * 优先使用 {@link SecurityUser#getCurrentRole()}（当前激活角色），否则使用全部角色。</p>
  */
-@Slf4j
 public class PermissionLocator {
 
     private final RbacResourceService rbacResourceService;
@@ -36,36 +31,15 @@ public class PermissionLocator {
      * @return 权限标识集合
      */
     public Set<String> findPermissions(Object principal) {
-        if (principal == null) {
-            log.trace("Principal is null, returning empty permissions");
-            return new HashSet<>();
+        final String tenant = principal instanceof TenantDetail detail ? detail.getTenantName() : "";
+        if (principal instanceof SecurityUser user) {
+            return rbacResourceService.findRolePermission(user.selectedRoleCodes(), user.getId(), tenant);
         }
-        String tenantName = "";
-        List<String> authorities = new ArrayList<>();
-        if (principal instanceof TenantDetail tenantDetail) {
-            tenantName = tenantDetail.getTenantName();
+        if (principal instanceof UserDetails user) {
+            final var roles = user.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
+            return rbacResourceService.findRolePermission(roles, null, tenant);
         }
-        String userId = null;
-        if (principal instanceof SecurityUser securityUser) {
-            if (securityUser.getCurrentRole() != null) {
-                authorities = List.of(securityUser.getCurrentRole().getAuthority());
-            } else {
-                authorities = securityUser.getRoles().stream().map(GrantedAuthority::getAuthority).toList();
-            }
-            userId = securityUser.getId();
-        } else if (principal instanceof UserDetails userDetails) {
-            authorities = userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
-        }
-        log.debug("Finding permissions for tenant '{}' with {} authorities", tenantName, authorities.size());
-        return rbacResourceService.findRolePermission(authorities, userId, tenantName);
-    }
-
-    private Object getAuthorizationPrincipal(Authentication authentication) {
-        return authentication.getPrincipal();
-    }
-
-    private boolean isNotAnonymous(Authentication authentication) {
-        return authentication.isAuthenticated();
+        return Set.of();
     }
 
     /**
@@ -75,9 +49,9 @@ public class PermissionLocator {
      * @return 用户拥有的权限标识集合
      */
     public Set<String> load(Authentication authentication) {
-        if (!isNotAnonymous(authentication)) {
-            return new HashSet<>();
+        if (!authentication.isAuthenticated()) {
+            return Set.of();
         }
-        return findPermissions(getAuthorizationPrincipal(authentication));
+        return findPermissions(authentication.getPrincipal());
     }
 }

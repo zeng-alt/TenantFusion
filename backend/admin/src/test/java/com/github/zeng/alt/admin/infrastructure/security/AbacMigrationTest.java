@@ -26,6 +26,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class AbacMigrationTest {
     @Test
+    void keepsOnlyActiveGrantsWhenRemovingTheSoftDeleteColumn() throws Exception {
+        try (final var connection = DriverManager.getConnection("jdbc:h2:mem:role_permission_migration")) {
+            final var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            jdbc.execute("""
+                    CREATE TABLE main_role_permission (role_permission_id BIGINT PRIMARY KEY, role_id BIGINT,
+                        permission_id BIGINT, is_deleted BOOLEAN, UNIQUE (role_id, permission_id))
+                    """);
+            jdbc.update("INSERT INTO main_role_permission VALUES (1, 10, 20, FALSE), (2, 10, 21, TRUE), (3, 10, 22, NULL)");
+
+            ScriptUtils.executeSqlScript(connection,
+                    new ClassPathResource("db/changelog/shared/V0033-2026-12-18-role-permission-hard-delete.sql"));
+
+            assertThat(jdbc.queryForList("SELECT role_permission_id FROM main_role_permission", Long.class))
+                    .containsExactly(1L);
+            assertThat(jdbc.update("INSERT INTO main_role_permission VALUES (4, 10, 21)")).isOne();
+        }
+    }
+
+    @Test
     void splitRoutesInheritTheMenuStatusAndGrantsFromTheirOriginalTenantPermissions() throws Exception {
         try (final var connection = DriverManager.getConnection("jdbc:h2:mem:abac_route_migration;MODE=PostgreSQL");
                 final var resources = new ClassLoaderResourceAccessor()) {

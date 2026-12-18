@@ -1,7 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.domain.port.security.UserDataPermission;
-
 import com.github.zeng.alt.security.rbac.serve.repository.RbacResourceService;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -39,10 +38,10 @@ final class UserDataPermissionTestHelper {
                 values (858888, 810002, 840001, 'master', false) on conflict (user_role_id) do nothing
                 """);
         jdbc.update("""
-                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                select 880001, 840006, permission_id, 'master', false from main_permission
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                select 880001, 840006, permission_id, 'master' from main_permission
                 where method='GET' and path='/v1/role' and tenant_by='master'
-                on conflict (role_permission_id) do nothing
+                on conflict (role_id, permission_id) do nothing
                 """);
         rbac.removeUserRole(List.of("810001"), "master");
         rbac.removeRolePermission(ROLES, "master");
@@ -86,7 +85,7 @@ final class UserDataPermissionTestHelper {
                     """, roleId, ROLES.get(index), ROLES.get(index));
             jdbc.update("""
                     insert into main_user_role (user_role_id, user_id, role_id, tenant_by, is_deleted)
-                    values (?, 810001, ?, 'master', false) on conflict (user_role_id) do nothing
+                    values (?, 810001, ?, 'master', false) on conflict (user_id, role_id) do nothing
                     """, 850001L + index, roleId);
             seedRoleScopes(index, roleId);
         });
@@ -97,16 +96,16 @@ final class UserDataPermissionTestHelper {
             return;
         }
         jdbc.update("""
-                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                select ?, ?, permission_id, 'master', false from main_permission
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                select ?, ?, permission_id, 'master' from main_permission
                 where tenant_by = 'master' and service_id = 'admin-application'
                   and resource_type = 'ABAC' and code = 'user:info'
                 """, 865000L + index, roleId);
         final List<Long> ids = List.of(10049L, 10050L, 20261112001L, 20261112002L);
         IntStream.range(0, ids.size()).forEach(operation -> {
             jdbc.update("""
-                    insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                    values (?, ?, ?, 'master', false) on conflict (role_permission_id) do nothing
+                    insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                    values (?, ?, ?, 'master') on conflict (role_id, permission_id) do nothing
                     """, 860000L + index * 10 + operation, roleId, ids.get(operation));
         });
         if (index >= 5) {
@@ -120,8 +119,8 @@ final class UserDataPermissionTestHelper {
                   and resource_type = 'DATA' and code = ?
                 """, Long.class, UserDataPermission.RESOURCE);
         jdbc.update("""
-                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                values (?, ?, ?, 'master', false)
+                insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                values (?, ?, ?, 'master')
                 """, 864000L + index * 10, roleId, permissionId);
         jdbc.update("""
                 insert into main_data_permission

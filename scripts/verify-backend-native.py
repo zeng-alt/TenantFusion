@@ -169,8 +169,8 @@ try:
         VALUES (900010,'native-review-role','master',true,false);
         INSERT INTO main_user_role (user_role_id,user_id,role_id,tenant_by,is_deleted)
         VALUES (900011,900001,900010,'master',false);
-        INSERT INTO main_role_permission (role_permission_id,role_id,permission_id,tenant_by,is_deleted)
-        VALUES (900012,900010,10054,'master',false);
+        INSERT INTO main_role_permission (role_permission_id,role_id,permission_id,tenant_by)
+        VALUES (900012,900010,10054,'master');
         """)
     expect(
         "missing_captcha_denied",

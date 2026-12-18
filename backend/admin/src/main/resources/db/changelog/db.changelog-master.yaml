@@ -249,3 +249,7 @@ databaseChangeLog:
   - include:
       file: shared/V0032-2026-12-15-data-resources.sql
       relativeToChangelogFile: true
+
+  - include:
+      file: shared/V0033-2026-12-18-role-permission-hard-delete.sql
+      relativeToChangelogFile: true

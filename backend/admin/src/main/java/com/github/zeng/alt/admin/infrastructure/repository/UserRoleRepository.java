@@ -13,6 +13,9 @@ public interface UserRoleRepository extends BaseRepository<UserRole, Long> {
 
     List<UserRole> findByRoleId(Long roleId);
 
+    @Query("select distinct m.user.userId from UserRole m where m.role.roleId in :roleIds")
+    List<Long> listMemberIds(List<Long> roleIds);
+
     void deleteByUserIdAndRoleId(Long userId, Long roleId);
 
     void deleteByUserIdAndRoleIdIn(Long userId, Set<Long> roleIds);

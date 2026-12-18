@@ -33,6 +33,7 @@ export const usePermissionStore = defineStore('permission', {
       this.admin = admin
     },
     setPermissions(permissions) {
+      this.accessRoutes = []
       this.permissions = permissions
       this.menus = this.permissions
         .filter(item => item.type === 'MENU')

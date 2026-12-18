@@ -132,6 +132,12 @@ public class JwtLoginHelper implements LoginHelper {
         cleanRefreshTokens(request);
     }
 
+    /** 让下一次请求用原刷新凭证读取最新角色和部门。 */
+    @Override
+    public void invalidateIdentity(String id) {
+        jwtStorage.removeAllToken(jwtTokenProvider.getAccessCachePrefix(id));
+    }
+
     /**
      * 撤销当前租户下该用户的所有登录会话。
      * 同时删除 Access Token 和 Refresh Token 的缓存键，避免旧会话通过自动刷新重新建立。
@@ -140,10 +146,8 @@ public class JwtLoginHelper implements LoginHelper {
      */
     @Override
     public void logout(String id) {
-        String accessCachePrefix = jwtTokenProvider.getAccessCachePrefix(id);
-        String refreshCachePrefix = jwtTokenProvider.getRefreshCachePrefix(id);
-        jwtStorage.removeAllToken(accessCachePrefix);
-        jwtStorage.removeAllToken(refreshCachePrefix);
+        invalidateIdentity(id);
+        jwtStorage.removeAllToken(jwtTokenProvider.getRefreshCachePrefix(id));
     }
 
     private void cleanRefreshTokens(HttpServletRequest request) {

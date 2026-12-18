@@ -19,17 +19,23 @@ public class AbacSecurityFunctionResolver implements AbacFunctionResolver {
         return Set.of("hasRole", "hasAnyRole", "hasAuthority", "hasAnyAuthority", "isAuthenticated", "isAnonymous");
     }
 
+    static boolean acceptsCount(String name, int count) {
+        return switch (name) {
+            case "isAuthenticated", "isAnonymous" -> count == 0;
+            case "hasRole", "hasAuthority" -> count == 1;
+            default -> count > 0;
+        };
+    }
+
     @Override
     public Either<AbacFailure, Boolean> evaluate(String name, List<Object> arguments, AbacContext context) {
         final var authentication = context.invocation().authentication();
         final boolean authenticated = Boolean.TRUE.equals(authentication.get("authenticated"));
-        if (name.equals("isAuthenticated") || name.equals("isAnonymous")) {
-            return arguments.isEmpty() ? Either.right(name.equals("isAuthenticated") == authenticated)
-                    : Either.left(new AbacFailure("FUNCTION_ARGUMENTS", "认证函数不接受参数"));
+        if (!acceptsCount(name, arguments.size()) || arguments.stream().anyMatch(value -> !(value instanceof String))) {
+            return Either.left(new AbacFailure("FUNCTION_ARGUMENTS", "认证函数参数数量或类型不正确"));
         }
-        if (arguments.isEmpty() || arguments.stream().anyMatch(value -> !(value instanceof String))
-                || ((name.equals("hasRole") || name.equals("hasAuthority")) && arguments.size() != 1)) {
-            return Either.left(new AbacFailure("FUNCTION_ARGUMENTS", "角色/权限函数需要字符串参数"));
+        if (arguments.isEmpty()) {
+            return Either.right(name.equals("isAuthenticated") == authenticated);
         }
         final Object values = authentication.get(name.contains("Role") ? "roles" : "authorities");
         return Either.right(authenticated && values instanceof List<?> available

@@ -95,6 +95,7 @@ public class UserServiceImpl implements UserService {
                 .filter(Objects::nonNull)
                 .map(UserRole::getRole)
                 .filter(Objects::nonNull)
+                .filter(role -> Boolean.TRUE.equals(role.getEnabled()))
                 .map(role -> BeanHelper.copyToObject(role, RoleDto.class))
                 .toList();
 

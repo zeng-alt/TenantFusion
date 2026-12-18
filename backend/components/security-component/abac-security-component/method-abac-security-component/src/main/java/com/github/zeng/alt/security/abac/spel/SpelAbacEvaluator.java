@@ -93,7 +93,7 @@ public final class SpelAbacEvaluator implements AbacEvaluator {
             final SpelExpression expression = parser.parseRaw(condition);
             final List<String> references = new ArrayList<>();
             expressions.references(expression.getAST(), references);
-            return new CachedCondition(expression, expressions.valid(expression.getAST(), functions.keySet()),
+            return new CachedCondition(expression, expressions.valid(expression.getAST(), functions),
                     references.stream().distinct().toList());
         })).toEither(new AbacFailure("INVALID_EXPRESSION", "策略表达式语法错误"));
     }

@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 @NamedInterface("security")
 @RequiredArgsConstructor
 public class DataPermissionAccessService implements DataPermissionRuleAccess {
-    private final AdminAbacService users;
+    private final SecuritySubjectResolver users;
     private final AuthHelper auth;
     private final SecurityProperties security;
     private final DataPermissionProperties properties;

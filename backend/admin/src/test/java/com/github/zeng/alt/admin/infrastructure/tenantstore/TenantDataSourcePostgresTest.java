@@ -1,14 +1,15 @@
 package com.github.zeng.alt.admin.infrastructure.tenantstore;
 
-import com.github.zeng.alt.admin.infrastructure.repository.TenantDataSourceRepository;
-import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
 import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.admin.domain.command.TenantDataSourceCmd;
+import com.github.zeng.alt.admin.infrastructure.repository.TenantDataSourceRepository;
+import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
 import com.github.zeng.alt.admin.query.service.TenantDataSourceServiceImpl;
 import com.github.zeng.alt.admin.query.service.TenantManageServiceImpl;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
+import com.github.zeng.alt.tenant.api.TenantRouting;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
 import com.github.zeng.alt.tenant.core.TenantDialectTemplate;
 import com.github.zeng.alt.tenant.core.TenantProperties;
@@ -17,21 +18,22 @@ import com.github.zeng.alt.tenant.liquibase.TenantLiquibaseProperties;
 import com.github.zeng.alt.tenant.liquibase.TenantLiquibaseRunner;
 import com.github.zeng.alt.tenant.pg.PostgresTenantDialect;
 import com.github.zeng.alt.tenant.schema.SchemaConnectionCustomizer;
-import com.github.zeng.alt.tenant.api.TenantRouting;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -105,8 +107,13 @@ class TenantDataSourcePostgresTest {
                 mock(TenantRoutingRegistry.class), metadata, dialect, new DefaultResourceLoader(), key -> metadata);
         final var beans = new StaticListableBeanFactory();
         beans.addBean("runner", runner);
-        return new TenantManageServiceImpl(new TenantManageRepository(new JdbcTemplate(metadata)),
-                mock(TenantRoutingRegistry.class), connections,
-                new TenantDatabaseTemplate(beans.getBeanProvider(TenantLiquibaseRunner.class)), new PlatformTenantHelper());
+        return new TenantManageServiceImpl(
+                new TenantManageRepository(new JdbcTemplate(metadata)),
+                mock(TenantRoutingRegistry.class),
+                connections,
+                new TenantDatabaseTemplate(beans.getBeanProvider(TenantLiquibaseRunner.class)),
+                new PlatformTenantHelper(),
+                mock(ApplicationEventPublisher.class)
+        );
     }
 }

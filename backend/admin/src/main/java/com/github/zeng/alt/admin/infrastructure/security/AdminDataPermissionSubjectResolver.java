@@ -19,14 +19,14 @@ import java.util.Set;
 @Component
 @RequiredArgsConstructor
 public class AdminDataPermissionSubjectResolver implements DataPermissionSubjectResolver {
-    private final AdminAbacService abac;
+    private final SecuritySubjectResolver subjects;
 
     @Override
     public Either<String, DataPermissionSubject> resolve(String resource) {
-        return abac.resolvePrincipal().map(subject -> {
+        return subjects.resolvePrincipal().map(subject -> {
             final var user = UserContextHolder.getSecurityUser();
             return new DataPermissionSubject(TenantContextHolder.getTenantId(), user.getId(),
-                    subject.deptId(), Set.copyOf(abac.selectedRoles(user)), abac.hasAdmin(user));
+                    subject.deptId(), Set.copyOf(subjects.selectedRoles(user)), subjects.hasAdmin(user));
         });
     }
 }

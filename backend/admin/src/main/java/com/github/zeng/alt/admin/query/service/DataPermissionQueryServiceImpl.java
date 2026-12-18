@@ -11,7 +11,6 @@ import com.github.zeng.alt.admin.infrastructure.security.DataPermissionAccessSer
 import com.github.zeng.alt.admin.infrastructure.security.SecurityOperationCatalog;
 import com.github.zeng.alt.admin.query.api.DataPermissionQueryService;
 import com.github.zeng.alt.admin.query.api.dto.DataPermissionMatrixVO;
-import com.github.zeng.alt.admin.query.api.dto.DataPermissionMatrixVO.RuleVO;
 import com.github.zeng.alt.admin.query.api.dto.DataPermissionRuleVO;
 import com.github.zeng.alt.admin.query.service.transformation.DataPermissionMapper;
 import io.vavr.control.Option;
@@ -24,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -69,12 +69,13 @@ public class DataPermissionQueryServiceImpl implements DataPermissionQueryServic
         final String tenant = access.requireTenant();
         final var resources = catalog.pageDataOperations(query);
         final List<Long> permissionIds = resources.stream().map(DataPermissionCatalogVO::permissionId).toList();
-        final Map<Long, Map<String, RuleVO>> rulesByPermissionId = permissionIds.isEmpty()
-                ? Map.of()
-                : rules.listByPermissionIds(tenant, permissionIds).stream().collect(Collectors.groupingBy(
-                        rule -> rule.getPermission().getPermissionId(),
-                        Collectors.toUnmodifiableMap(DataPermissionEntity::getRoleCode, mapper::toCell)
-                ));
+        final List<DataPermissionEntity> entries = permissionIds.isEmpty()
+                ? List.of() : rules.listByPermissionIds(tenant, permissionIds);
+        final var effective = effectiveIds(tenant, entries);
+        final var rulesByPermissionId = entries.stream().collect(Collectors.groupingBy(
+                rule -> rule.getPermission().getPermissionId(),
+                Collectors.toUnmodifiableMap(DataPermissionEntity::getRoleCode,
+                        rule -> mapper.toCell(rule, effective.contains(rule.getDataPermissionId())))));
         return resources.map(item -> mapper.toRow(item, rulesByPermissionId.getOrDefault(item.permissionId(), Map.of())));
     }
 
@@ -85,7 +86,15 @@ public class DataPermissionQueryServiceImpl implements DataPermissionQueryServic
         final var pageable = query.toPage(Sort.by(Sort.Direction.DESC, "dataPermissionId"));
         final String roleKeyword = Option.of(query.getRoleKeyword()).map(String::strip)
                 .map(value -> value.toLowerCase(Locale.ROOT)).getOrElse("");
-        return rules.page(tenant, query, roleKeyword, pageable)
-                .map(rule -> mapper.toVO(rule, access.isSystemAuthorized(rule.getRoleCode())));
+        final var page = rules.page(tenant, query, roleKeyword, pageable);
+        final var effective = effectiveIds(tenant, page.getContent());
+        return page.map(rule -> mapper.toVO(rule, access.isSystemAuthorized(rule.getRoleCode()),
+                effective.contains(rule.getDataPermissionId())));
+    }
+
+    private Set<Long> effectiveIds(String tenant, List<DataPermissionEntity> entries) {
+        final var ids = entries.stream().filter(DataPermissionEntity::isEnabled)
+                .map(DataPermissionEntity::getDataPermissionId).toList();
+        return ids.isEmpty() ? Set.of() : rules.listEffectiveRuleIds(tenant, ids);
     }
 }

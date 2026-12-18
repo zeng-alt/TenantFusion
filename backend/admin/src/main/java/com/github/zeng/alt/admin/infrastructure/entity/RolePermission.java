@@ -4,24 +4,22 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.github.zeng.alt.admin.infrastructure.listener.RolePermissionListener;
 import com.github.zeng.alt.tenant.row.TenantBaseEntity;
 import com.github.zeng.alt.domain.key.SnowflakeId;
-import jakarta.persistence.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import lombok.Getter;
-import lombok.Setter;
-import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.SQLRestriction;
-import org.hibernate.annotations.SoftDelete;
+import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "main_role_permission")
 @EntityListeners(RolePermissionListener.class)
-@Getter @Setter
-@SQLDelete(sql = """
-    update main_role_permission
-    set is_deleted=true
-    where role_permission_id=?
-""")
-@SQLRestriction("is_deleted=false")
+@Getter
+@NoArgsConstructor
 public class RolePermission extends TenantBaseEntity<Long> {
 
     @Id @SnowflakeId
@@ -35,8 +33,11 @@ public class RolePermission extends TenantBaseEntity<Long> {
     @JoinColumn(name = "permission_id")
     private Permission permission;
 
-    @Column(name = "is_deleted")
-    private Boolean deleted = false;
+    public RolePermission(String tenant, Role role, Permission permission) {
+        setTenantBy(tenant);
+        this.role = role;
+        this.permission = permission;
+    }
 
     @Override
     @JsonIgnore

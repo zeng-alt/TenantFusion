@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 class AbacManagementAccessImplTest {
     private final AuthHelper auth = mock(AuthHelper.class);
     private final SecurityOperationCatalog catalog = mock(SecurityOperationCatalog.class);
-    private final AbacManagementAccessImpl access = new AbacManagementAccessImpl(auth, mock(AdminAbacService.class), catalog);
+    private final AbacManagementAccessImpl access = new AbacManagementAccessImpl(auth, mock(SecuritySubjectResolver.class), catalog);
 
     @BeforeEach
     void authenticate() {

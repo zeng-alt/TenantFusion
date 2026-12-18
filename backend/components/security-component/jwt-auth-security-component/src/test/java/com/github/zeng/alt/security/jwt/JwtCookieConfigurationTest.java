@@ -26,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
@@ -123,6 +124,14 @@ class JwtCookieConfigurationTest {
         new JwtLoginHelper(mock(AuthenticationManager.class), tokens, storage, properties).logout("7");
         verify(storage).removeAllToken("jwt:token:t001:7");
         verify(storage).removeAllToken("jwt:refresh:t001:7");
+    }
+
+    @Test
+    void invalidatesOnlyAccessTokensInTheSelectedTenant() {
+        TenantContextHolder.setTenantId("t002");
+        new JwtLoginHelper(mock(AuthenticationManager.class), tokens, storage, properties).invalidateIdentity("7");
+        verify(storage).removeAllToken("jwt:token:t002:7");
+        verifyNoMoreInteractions(storage);
     }
 
     @Test

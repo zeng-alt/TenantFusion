@@ -1,18 +1,20 @@
 package com.github.zeng.alt.admin.query.service;
 
-import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
-import com.github.zeng.alt.admin.query.api.TenantManageService;
 import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
 import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
-import com.github.zeng.alt.admin.domain.port.query.TenantVO;
+import com.github.zeng.alt.admin.domain.event.TenantActivatedEvent;
 import com.github.zeng.alt.admin.domain.port.query.TenantPageQuery;
+import com.github.zeng.alt.admin.domain.port.query.TenantVO;
+import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.PlatformTenantHelper;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDatabaseTemplate;
+import com.github.zeng.alt.admin.query.api.TenantManageService;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
 import io.vavr.control.Either;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,7 @@ public class TenantManageServiceImpl implements TenantManageService {
     private final TenantConnectionTemplate connections;
     private final TenantDatabaseTemplate databases;
     private final PlatformTenantHelper authorization;
+    private final ApplicationEventPublisher events;
 
     @Override
     public Page<TenantVO> page(TenantPageQuery query) {
@@ -55,7 +58,7 @@ public class TenantManageServiceImpl implements TenantManageService {
         return connections.getSelection(command.sourceId(), command.databaseName())
                 .flatMap(selection -> databases.create(command, selection))
                 .map(selection -> repository.create(command, selection, UserContextHolder.getUsername()))
-                .peek(tenant -> routing.evict(tenant.tenantId()));
+                .peek(tenant -> refreshTenant(tenant, false));
     }
 
     @Override
@@ -66,8 +69,18 @@ public class TenantManageServiceImpl implements TenantManageService {
             return Either.left("内置 master 租户不能停用");
         }
         return repository.findById(tenantId).toEither("租户不存在")
-                .map(tenant -> repository.update(tenantId, command, UserContextHolder.getUsername()))
-                .peek(tenant -> routing.evict(tenantId));
+                .map(previous -> {
+                    final var updated = repository.update(tenantId, command, UserContextHolder.getUsername());
+                    refreshTenant(updated, previous.enabled());
+                    return updated;
+                });
+    }
+
+    private void refreshTenant(TenantVO tenant, boolean previouslyEnabled) {
+        routing.evict(tenant.tenantId());
+        if (tenant.enabled() && !previouslyEnabled) {
+            events.publishEvent(new TenantActivatedEvent(tenant.tenantId()));
+        }
     }
 
     @Override

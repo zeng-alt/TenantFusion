@@ -70,19 +70,19 @@ VALUES
 ON CONFLICT (user_role_id) DO NOTHING;
 
 INSERT INTO main_role_permission
-(role_permission_id, role_id, permission_id, is_deleted, tenant_by, created_by, created_date)
-VALUES (862050, 862010, 862020, FALSE, 't001', 'abac-demo', CURRENT_TIMESTAMP)
-ON CONFLICT (role_permission_id) DO NOTHING;
+(role_permission_id, role_id, permission_id, tenant_by, created_by, created_date)
+VALUES (862050, 862010, 862020, 't001', 'abac-demo', CURRENT_TIMESTAMP)
+ON CONFLICT (role_id, permission_id) DO NOTHING;
 
 -- 前端登录后的 /v1/auth/admin 资格检查使用独立基础权限。
 -- 不授予管理员角色或其他业务接口权限。
 INSERT INTO main_role_permission
-(role_permission_id, role_id, permission_id, is_deleted, tenant_by, created_by, created_date)
-SELECT 862051, 862010, permission_id, FALSE, 't001', 'abac-demo', CURRENT_TIMESTAMP
+(role_permission_id, role_id, permission_id, tenant_by, created_by, created_date)
+SELECT 862051, 862010, permission_id, 't001', 'abac-demo', CURRENT_TIMESTAMP
 FROM main_permission
 WHERE tenant_by = 't001' AND resource_type = 'HTTP' AND method = 'GET'
   AND path = '/v1/auth/admin' AND is_deleted = FALSE
-ON CONFLICT (role_permission_id) DO NOTHING;
+ON CONFLICT (role_id, permission_id) DO NOTHING;
 
 -- 专用策略管理员仅管理 ABAC，不授予 user:update。
 INSERT INTO main_role
@@ -120,8 +120,8 @@ WITH RECURSIVE menu_ids AS (
     ) AND is_deleted = FALSE
 )
 INSERT INTO main_role_permission
-(role_permission_id, role_id, permission_id, is_deleted, tenant_by, created_by, created_date)
-SELECT 862060 + ROW_NUMBER() OVER (ORDER BY permission_id), 862011, permission_id, FALSE,
+(role_permission_id, role_id, permission_id, tenant_by, created_by, created_date)
+SELECT 862060 + ROW_NUMBER() OVER (ORDER BY permission_id), 862011, permission_id,
        't001', 'abac-demo', CURRENT_TIMESTAMP FROM grants
 ON CONFLICT DO NOTHING;
 

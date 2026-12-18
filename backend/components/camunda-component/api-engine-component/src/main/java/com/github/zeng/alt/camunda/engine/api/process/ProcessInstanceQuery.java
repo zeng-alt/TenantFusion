@@ -16,6 +16,7 @@ import java.util.Map;
 @Builder
 public class ProcessInstanceQuery implements Serializable {
 
+    private String processInstanceId;
     private String processDefinitionKey;
     private String businessKey;
     private Boolean suspended;

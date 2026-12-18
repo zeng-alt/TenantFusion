@@ -13,6 +13,8 @@ dependencies {
     api(project(":backend:components:security-component:core-security-component"))
     implementation(project(":backend:components:storage-component:api-storage-component"))
     implementation("org.springframework.boot:spring-boot-http-converter")
+    // classpath 已包含 Pageable，OpenFeign 的分页编码器还需要 DataWebProperties。
+    runtimeOnly("org.springframework.boot:spring-boot-data-commons")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework:spring-webmvc")
     implementation("tools.jackson.core:jackson-databind")

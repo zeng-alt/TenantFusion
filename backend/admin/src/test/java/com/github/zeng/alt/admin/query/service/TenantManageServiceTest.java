@@ -1,25 +1,27 @@
 package com.github.zeng.alt.admin.query.service;
 
+import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
+import com.github.zeng.alt.admin.domain.event.TenantActivatedEvent;
+import com.github.zeng.alt.admin.domain.port.query.TenantVO;
 import com.github.zeng.alt.admin.infrastructure.repository.TenantManageRepository;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.PlatformTenantHelper;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantConnectionTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantDatabaseTemplate;
 import com.github.zeng.alt.admin.infrastructure.tenantstore.TenantStoreTestHelper;
-import io.vavr.control.Either;
-import com.github.zeng.alt.admin.domain.command.TenantCreateCmd;
-import com.github.zeng.alt.admin.domain.command.TenantUpdateCmd;
-import com.github.zeng.alt.admin.domain.port.query.TenantVO;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.tenant.api.TenantRoutingRegistry;
+import io.vavr.control.Either;
 import io.vavr.control.Option;
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,8 +44,9 @@ class TenantManageServiceTest {
     private final TenantRoutingRegistry routing = mock(TenantRoutingRegistry.class);
     private final TenantConnectionTemplate connections = mock(TenantConnectionTemplate.class);
     private final TenantDatabaseTemplate databases = mock(TenantDatabaseTemplate.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final TenantManageServiceImpl service = new TenantManageServiceImpl(
-            repository, routing, connections, databases, new PlatformTenantHelper()
+            repository, routing, connections, databases, new PlatformTenantHelper(), events
     );
 
     @AfterEach
@@ -73,6 +76,19 @@ class TenantManageServiceTest {
         when(repository.create(command, selection, "admin")).thenReturn(tenant("tenant_new", true));
         assertThat(service.create(command).isRight()).isTrue();
         verify(routing).evict("tenant_new");
+        verify(events).publishEvent(new TenantActivatedEvent("tenant_new"));
+    }
+
+    @Test
+    void publishesActivationOnceWhenReenablingTenant() {
+        authenticate("master", "1");
+        final var command = new TenantUpdateCmd("租户", true);
+        when(repository.findById("t001")).thenReturn(Option.of(tenant("t001", false)))
+                .thenReturn(Option.of(tenant("t001", true)));
+        when(repository.update(eq("t001"), eq(command), any())).thenReturn(tenant("t001", true));
+        assertThat(service.update("t001", command).isRight()).isTrue();
+        assertThat(service.update("t001", command).isRight()).isTrue();
+        verify(events).publishEvent(new TenantActivatedEvent("t001"));
     }
 
     @Test

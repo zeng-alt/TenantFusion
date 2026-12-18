@@ -1,9 +1,9 @@
 package com.github.zeng.alt.admin.infrastructure.repository;
 
+import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.BusinessPermission;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
-import com.github.zeng.alt.admin.domain.port.query.DataPermissionCatalogVO;
 import com.github.zeng.alt.domain.base.BaseRepository;
 import io.vavr.control.Option;
 import jakarta.persistence.LockModeType;
@@ -21,6 +21,8 @@ import java.util.List;
  * @since 0.0.1-SNAPSHOT
  */
 public interface BusinessPermissionRepository extends BaseRepository<BusinessPermission, Long> {
+    List<BusinessPermission> findByTenantBy(String tenant);
+
     List<BusinessPermission> findByTenantByAndServiceId(String tenant, String service);
 
     List<BusinessPermission> findByTenantByAndResourceTypeAndEnabledTrueOrderByServiceIdAscCodeAsc(

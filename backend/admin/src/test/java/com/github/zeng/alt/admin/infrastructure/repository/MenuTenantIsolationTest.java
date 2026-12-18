@@ -154,9 +154,8 @@ class MenuTenantIsolationTest {
                     values (1, 'EDITOR', 'master'), (2, 'EDITOR', 't001')
                     """).executeUpdate();
             session.createNativeMutationQuery("""
-                    insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by, is_deleted)
-                    values (1, 1, 1, 'master', false), (2, 2, 2, 't001', false),
-                           (3, 2, 3, 't001', false)
+                    insert into main_role_permission (role_permission_id, role_id, permission_id, tenant_by)
+                    values (1, 1, 1, 'master'), (2, 2, 2, 't001'), (3, 2, 3, 't001')
                     """).executeUpdate();
         });
     }

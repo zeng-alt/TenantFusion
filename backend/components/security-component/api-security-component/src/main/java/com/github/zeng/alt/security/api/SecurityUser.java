@@ -130,6 +130,13 @@ public class SecurityUser implements UserDetails, TenantDetail, CredentialsConta
         return roles;
     }
 
+    /** 仅使用已选择且属于当前身份的角色，未选择时保留全部角色。 */
+    public List<String> selectedRoleCodes() {
+        return roles.stream().map(GrantedAuthority::getAuthority)
+                .filter(code -> currentRole == null || code.equalsIgnoreCase(currentRole.getAuthority()))
+                .toList();
+    }
+
     @Override
     public String getPassword() {
         return this.password;

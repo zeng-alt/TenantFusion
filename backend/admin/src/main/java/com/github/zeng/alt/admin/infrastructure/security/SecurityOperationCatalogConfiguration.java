@@ -5,9 +5,9 @@ import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.aot.BeanFactoryInitializationAotProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -71,16 +72,26 @@ public class SecurityOperationCatalogConfiguration {
     static void forEachTenant(String defaultTenant, ObjectProvider<TenantMetadataProvider> metadata, Consumer<String> consumer) {
         final var tenantIds = metadata.stream().flatMap(provider -> provider.findAll().stream())
                 .filter(TenantMetadata::enabled).map(TenantMetadata::tenantId).toList();
+        Stream.concat(Stream.of(defaultTenant), tenantIds.stream()).distinct()
+                .forEach(tenant -> withTenant(tenant, () -> consumer.accept(tenant)));
+    }
+
+    static void withTenant(String tenant, Runnable action) {
+        withTenant(tenant, () -> {
+            action.run();
+            return true;
+        });
+    }
+
+    static <T> T withTenant(String tenant, Supplier<T> action) {
         final String previous = TenantContextHolder.getTenantId();
         final String database = TenantContextHolder.getDatabase();
         final String schema = TenantContextHolder.getSchema();
         final var routing = TenantContextHolder.getRouting();
         try {
-            Stream.concat(Stream.of(defaultTenant), tenantIds.stream()).distinct().forEach(tenant -> {
-                TenantContextHolder.clear();
-                TenantContextHolder.setTenantId(tenant);
-                consumer.accept(tenant);
-            });
+            TenantContextHolder.clear();
+            TenantContextHolder.setTenantId(tenant);
+            return action.get();
         } finally {
             TenantContextHolder.clear();
             TenantContextHolder.setTenantId(previous);

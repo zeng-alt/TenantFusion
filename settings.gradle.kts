@@ -19,6 +19,7 @@ include("backend:components:rest-component")
 include("backend:components:rest-component:rest-annotation-component")
 include("backend:components:rest-component:rest-apt-component")
 include("backend:components:security-component")
+include("backend:components:security-component:cache-security-component")
 include("backend:components:storage-component")
 include("backend:components:tenant-component")
 

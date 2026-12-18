@@ -34,6 +34,9 @@ public class RemoteProcessInstanceApi implements ProcessInstanceApi {
     @Override
     public PageRestResponse<ProcessInstanceInfo> query(ProcessInstanceQuery q) {
         ProcessInstanceQueryDto dto = new ProcessInstanceQueryDto();
+        if (q.getProcessInstanceId() != null) {
+            dto.setProcessInstanceIds(List.of(q.getProcessInstanceId()));
+        }
         dto.setProcessDefinitionKey(q.getProcessDefinitionKey());
         dto.setBusinessKey(q.getBusinessKey());
         if (q.getSuspended() != null && q.getSuspended()) {

@@ -39,14 +39,16 @@ public class JpaUserRoleAssignmentRepository implements UserRoleAssignmentReposi
     }
 
     @Override
-    public void add(Long userId, Set<Long> roleIds) {
+    public boolean add(Long userId, Set<Long> roleIds) {
         final var user = entities.getReference(User.class, userId);
-        roles.findByIdIn(roleIds).forEach(role -> {
+        final var assigned = roles.findByIdIn(roleIds);
+        assigned.forEach(role -> {
             final var assignment = new UserRole();
             assignment.setUser(user);
             assignment.setRole(role);
             user.getUserRoles().add(assignment);
         });
+        return !assigned.isEmpty();
     }
 
     @Override

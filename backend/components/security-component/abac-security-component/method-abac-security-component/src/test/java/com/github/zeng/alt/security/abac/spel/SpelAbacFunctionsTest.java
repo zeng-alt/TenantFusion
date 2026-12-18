@@ -55,6 +55,13 @@ class SpelAbacFunctionsTest {
         assertThat(evaluator.evaluate(condition, context).isLeft()).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"hasRole()", "hasRole('A', 'B')", "isAuthenticated('x')", "hasAnyAuthority(1)",
+            "hasAuthority(null)", "true and hasAnyRole()", "'not boolean'", "42"})
+    void rejectsInvalidConditionsBeforeSaving(String condition) {
+        assertThat(evaluator.prepare(condition).isLeft()).isTrue();
+    }
+
     @Test
     void usesPerInvocationArgumentsAndPostReturnObject() {
         assertThat(evaluator.evaluate("hasRole('ADMIN')", context).get()).isFalse();

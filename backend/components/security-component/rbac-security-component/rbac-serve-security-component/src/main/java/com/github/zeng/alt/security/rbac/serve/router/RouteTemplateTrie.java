@@ -95,7 +95,7 @@ public class RouteTemplateTrie {
         lock.readLock().lock();
         try {
             String[] parts = this.tokenizePath(actualPath);
-            TrieNode node = matchRecursive(parts, 0, root);
+            TrieNode node = matchRecursive(parts, 0, root, method);
             if (node == null) return null;
 
             String result = null;
@@ -118,22 +118,22 @@ public class RouteTemplateTrie {
                 .toArray(String[]::new);
     }
 
-    private TrieNode matchRecursive(String[] parts, int index, TrieNode node) {
+    private TrieNode matchRecursive(String[] parts, int index, TrieNode node, String method) {
         if (index == parts.length) {
-            return node.templates.isEmpty() ? null : node;
+            return node.templates.containsKey("*") || node.templates.containsKey(method) ? node : null;
         }
 
         String part = parts[index];
 
         TrieNode exactNode = node.children.get(part);
         if (exactNode != null) {
-            TrieNode result = matchRecursive(parts, index + 1, exactNode);
+            TrieNode result = matchRecursive(parts, index + 1, exactNode, method);
             if (result != null) return result;
         }
 
         TrieNode variableNode = node.children.get("{}");
         if (variableNode != null) {
-            TrieNode result = matchRecursive(parts, index + 1, variableNode);
+            TrieNode result = matchRecursive(parts, index + 1, variableNode, method);
             if (result != null) return result;
         }
 

@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.security;
 
+import com.github.zeng.alt.admin.domain.event.TenantActivatedEvent;
 import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
 import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
@@ -7,6 +8,9 @@ import com.github.zeng.alt.security.abac.AbacAuthorize;
 import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.annotation.DataResource;
 import com.github.zeng.alt.security.data.cache.DataPermissionCache;
+import com.github.zeng.alt.tenant.api.TenantContextHolder;
+import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
+import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.generate.ClassNameGenerator;
 import org.springframework.aot.generate.DefaultGenerationContext;
@@ -14,11 +18,11 @@ import org.springframework.aot.generate.GeneratedFiles;
 import org.springframework.aot.generate.InMemoryGeneratedFiles;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.javapoet.ClassName;
 import org.springframework.mock.env.MockEnvironment;
 
 import java.util.List;
-import com.github.zeng.alt.tenant.api.TenantContextHolder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -65,12 +69,49 @@ class SecurityOperationCatalogTest {
     }
 
     @Test
+    void copiesLocalAndRemoteDefinitionsAndRestoresTheRequestTenant() {
+        final var repository = mock(BusinessPermissionRepository.class);
+        final var catalog = new SecurityOperationCatalog(repository,
+                new MockEnvironment().withProperty("spring.application.name", "admin"), mock(DataPermissionCache.class));
+        final var store = new AdminDataPermissionDefinitionStore(catalog,
+                new StaticListableBeanFactory().getBeanProvider(TenantMetadataProvider.class), mock(EntityManagerFactory.class));
+        final var method = new AbacPermissionResource();
+        method.setServiceId("admin");
+        method.setCode("edit");
+        method.setName("编辑文档");
+        method.setMethodSignatures("Document#edit()");
+        final var resource = new DataPermissionResource();
+        resource.setServiceId("workflow");
+        resource.setCode("instance");
+        resource.setName("流程实例");
+        resource.setResourceCode("instance");
+        resource.setMethodSignatures("");
+        when(repository.findByTenantByAndServiceIdAndResourceTypeAndEnabledTrueOrderByCode("master", "admin", "ABAC"))
+                .thenReturn(List.of(method));
+        when(repository.findByTenantByAndResourceTypeAndEnabledTrueOrderByServiceIdAscCodeAsc("master", "DATA"))
+                .thenReturn(List.of(resource));
+
+        TenantContextHolder.setTenantId("original");
+        try {
+            store.registerTenant(new TenantActivatedEvent("new"));
+            assertThat(TenantContextHolder.getTenantId()).isEqualTo("original");
+            verify(repository).save(org.mockito.ArgumentMatchers.argThat(item -> item instanceof AbacPermissionResource
+                    && item.getTenantBy().equals("new") && item.getCode().equals("edit")));
+            verify(repository).save(org.mockito.ArgumentMatchers.argThat(item -> item instanceof DataPermissionResource
+                    && item.getTenantBy().equals("new") && item.getServiceId().equals("workflow")));
+        } finally {
+            TenantContextHolder.clear();
+        }
+    }
+
+    @Test
     void syncsToTheCurrentTenantAndKeepsExistingPermissionIds() {
         final var permissions = mock(BusinessPermissionRepository.class);
         final var existing = new AbacPermissionResource();
         existing.setPermissionId(7L);
         existing.setResourceType("ABAC");
         existing.setCode("document:edit");
+        existing.setServiceId("admin");
         final var retired = new DataPermissionResource();
         retired.setResourceType("DATA");
         retired.setCode("document:old");
