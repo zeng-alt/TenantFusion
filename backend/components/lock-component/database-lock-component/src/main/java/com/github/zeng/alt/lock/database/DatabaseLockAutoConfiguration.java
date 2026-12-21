@@ -1,11 +1,13 @@
 package com.github.zeng.alt.lock.database;
 
 import com.github.zeng.alt.lock.api.LockTemplate;
+import com.github.zeng.alt.lock.config.LockAutoConfiguration;
 import com.github.zeng.alt.lock.executor.LockExecutor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -19,22 +21,25 @@ import javax.sql.DataSource;
  * @since 2026年06月04日
  * @version 1.0
  */
-@AutoConfiguration
+@AutoConfiguration(before = LockAutoConfiguration.class, after = DataSourceAutoConfiguration.class)
+@ConditionalOnSingleCandidate(DataSource.class)
 @ConditionalOnClass(JdbcClient.class)
-@AutoConfigurationPackage(basePackageClasses = SysDistributedLock.class)
 public class DatabaseLockAutoConfiguration {
 
     @Bean
-    @ConditionalOnMissingBean
-    public LockExecutor<?> databaseLockExecutor(DataSource dataSource) {
-        JdbcClient jdbcClient = JdbcClient.create(dataSource);
-        return new DatabaseLockExecutor(jdbcClient);
+    DatabaseLockRepository databaseLockRepository(DataSource dataSource) {
+        return new DatabaseLockRepository(JdbcClient.create(dataSource));
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LockExecutor.class)
+    DatabaseLockExecutor databaseLockExecutor(DatabaseLockRepository repository) {
+        return new DatabaseLockExecutor(repository);
     }
 
     @Bean
     @ConditionalOnMissingBean(LockTemplate.class)
-    public LockTemplate databaseLockTemplate(DataSource dataSource) {
-        JdbcClient jdbcClient = JdbcClient.create(dataSource);
-        return new DatabaseLockTemplate(jdbcClient);
+    DatabaseLockTemplate databaseLockTemplate(DatabaseLockRepository repository) {
+        return new DatabaseLockTemplate(repository);
     }
 }

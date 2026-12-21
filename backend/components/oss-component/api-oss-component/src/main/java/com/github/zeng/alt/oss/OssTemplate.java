@@ -233,4 +233,24 @@ public interface OssTemplate {
     default void ensureBucketExists(String bucketName) {
         throw new UnsupportedOperationException("ensureBucketExists not implemented");
     }
+
+    /** 使用文件记录中保存的实际桶名。 */
+    default InputStream download(String bucketName, String fileName) {
+        throw new UnsupportedOperationException("Bucket-aware download not implemented");
+    }
+
+    /** 使用文件记录中保存的实际桶名。 */
+    default OssFileInfo getFileInfo(String bucketName, String fileName) {
+        throw new UnsupportedOperationException("Bucket-aware getFileInfo not implemented");
+    }
+
+    /** 使用文件记录中保存的实际桶名。 */
+    default String getUrl(String bucketName, String fileName) {
+        throw new UnsupportedOperationException("Bucket-aware getUrl not implemented");
+    }
+
+    /** 使用文件记录中保存的实际桶名。 */
+    default String presignedGetUrl(String bucketName, String fileName, int expiration) {
+        throw new UnsupportedOperationException("Bucket-aware presignedGetUrl not implemented");
+    }
 }

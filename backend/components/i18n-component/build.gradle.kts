@@ -5,6 +5,10 @@ plugins {
 description = "国际化组件（支持文件/数据库两种模式）"
 
 dependencies {
+    testImplementation("org.springframework:spring-webmvc")
+    testImplementation("jakarta.servlet:jakarta.servlet-api")
+    testImplementation("org.springframework:spring-webflux")
+
     implementation(project(":backend:components:log-component:api-log-component"))
     api(project(":backend:components:api-component"))
     api(project(":backend:components:domain-component"))

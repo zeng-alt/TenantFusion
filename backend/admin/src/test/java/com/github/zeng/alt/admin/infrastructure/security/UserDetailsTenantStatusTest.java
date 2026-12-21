@@ -58,6 +58,7 @@ class UserDetailsTenantStatusTest {
         user.setUsername("admin");
         user.setPassword("unused");
         user.setTenantBy("master");
+        user.setEnabled(true);
         when(users.findByUsername("admin")).thenReturn(Optional.of(user));
         final var tenants = mock(TenantSingleDataSourceProvider.class);
         when(tenants.findById("master")).thenReturn(enabled
@@ -81,6 +82,7 @@ class UserDetailsTenantStatusTest {
         user.setUsername("user");
         user.setPassword("unused");
         user.setTenantBy("master");
+        user.setEnabled(true);
         user.setUserRoles(List.of(membership("reader", true), membership("disabled", false)));
         when(users.findByUsername("user")).thenReturn(Optional.of(user));
         final var service = new UserDetailsServiceImpl(users,

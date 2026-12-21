@@ -93,7 +93,7 @@ public class DataPermissionQueryServiceImpl implements DataPermissionQueryServic
     }
 
     private Set<Long> effectiveIds(String tenant, List<DataPermissionEntity> entries) {
-        final var ids = entries.stream().filter(DataPermissionEntity::isEnabled)
+        final var ids = entries.stream().filter(rule -> Boolean.TRUE.equals(rule.getEnabled()))
                 .map(DataPermissionEntity::getDataPermissionId).toList();
         return ids.isEmpty() ? Set.of() : rules.listEffectiveRuleIds(tenant, ids);
     }

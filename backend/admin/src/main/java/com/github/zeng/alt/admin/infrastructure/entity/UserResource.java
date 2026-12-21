@@ -8,8 +8,9 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
-import org.hibernate.annotations.SoftDelete;
 import org.jspecify.annotations.Nullable;
+
+import java.util.Objects;
 
 @Entity
 @Table(name = "main_user_resource")
@@ -36,7 +37,12 @@ public class UserResource extends TenantBaseEntity<Long> {
     private Permission resource;    // 指向 main_permission.id
 
     @Column(name = "is_deleted")
-    private Boolean deleted = false;
+    private Boolean deleted;
+
+    @PrePersist
+    void initializeDefaults() {
+        deleted = Objects.requireNonNullElse(deleted, false);
+    }
 
     @Override
     @JsonIgnore

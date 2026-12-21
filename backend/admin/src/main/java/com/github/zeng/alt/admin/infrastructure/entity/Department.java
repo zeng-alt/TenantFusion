@@ -39,12 +39,12 @@ public class Department extends TenantBaseEntity<Long> implements BaseTreeEntity
 
     @QueryField
     @Column(name = "is_enabled")
-    private Boolean enabled = true;
+    private Boolean enabled;
 
     private String remark;
 
     @Column(name = "is_deleted")
-    private Boolean deleted = false;
+    private Boolean deleted;
 
     @Transient
     private Long parentId;
@@ -76,6 +76,12 @@ public class Department extends TenantBaseEntity<Long> implements BaseTreeEntity
         } else {
             this.parent = null;
         }
+    }
+
+    @PrePersist
+    void initializeDefaults() {
+        enabled = Objects.requireNonNullElse(enabled, true);
+        deleted = Objects.requireNonNullElse(deleted, false);
     }
 
     @Override

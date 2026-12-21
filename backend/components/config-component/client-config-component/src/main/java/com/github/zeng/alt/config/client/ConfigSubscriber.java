@@ -30,6 +30,9 @@ public class ConfigSubscriber {
         final Map<ConfigChangedKey, ConfigItemDTO> before = cacheManager.getSnapshot();
         cacheManager.replaceAll(items);
         final Map<ConfigChangedKey, ConfigItemDTO> after = cacheManager.getSnapshot();
+        if (before == after) {
+            return;
+        }
         final List<ConfigChangedKey> changedKeys = Stream.concat(before.keySet().stream(), after.keySet().stream())
                 .distinct().filter(key -> changed(before.get(key), after.get(key))).toList();
         if (!changedKeys.isEmpty()) {
@@ -43,5 +46,9 @@ public class ConfigSubscriber {
         }
         return !Objects.equals(before.getContent(), after.getContent())
                 || !Objects.equals(before.getFormat(), after.getFormat());
+    }
+
+    boolean needsInitialSnapshot() {
+        return !cacheManager.isSynchronizedFromSource();
     }
 }

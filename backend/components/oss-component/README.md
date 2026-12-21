@@ -305,12 +305,9 @@ GET /api/oss/upload/{uploadId}/parts
 
 ```http
 POST /api/oss/upload/{uploadId}/complete
-Content-Type: application/json
-
-{
-  "fileName": "videos/demo.mp4"
-}
 ```
+
+完成请求无需请求体。分片上传使用初始化时的默认桶和对象键，旧客户端传入的文件名不会重命名对象。
 
 #### 配置
 
@@ -343,7 +340,7 @@ public OssFileInfo uploadLargeFile(InputStream inputStream, String fileName) {
             partNumber++;
         }
         String bucketName = "my-bucket";
-        return multipartUploadService.completeUpload(uploadId, bucketName, fileName, null);
+        return multipartUploadService.completeUpload(uploadId);
     } catch (Exception e) {
         multipartUploadService.abortUpload(uploadId);
         throw new RuntimeException("Upload failed", e);

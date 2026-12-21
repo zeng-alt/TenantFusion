@@ -68,7 +68,8 @@ public interface StorageTemplate {
      * 获取过期时间
      *
      * @param key key
-     * @return 过期时间（秒），-1 表示永不过期，-2 表示不存在
+     * @return 过期时间（秒），-1 表示永不过期或适配器不支持查询，-2 表示不存在
+     * @see CacheStringOperations#supportsExpirationQuery()
      */
     Long getExpire(String key);
 }

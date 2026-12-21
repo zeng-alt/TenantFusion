@@ -127,7 +127,7 @@ class SecurityOperationCatalogTest {
         }
         assertThat(existing.getPermissionId()).isEqualTo(7L);
         assertThat(existing.getName()).isEqualTo("编辑文档");
-        assertThat(existing.isRequiresPolicy()).isTrue();
+        assertThat(existing.getRequiresPolicy()).isTrue();
         assertThat(retired.getEnabled()).isFalse();
         verify(permissions).save(org.mockito.ArgumentMatchers.argThat(permission ->
                 permission instanceof DataPermissionResource

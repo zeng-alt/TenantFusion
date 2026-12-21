@@ -57,6 +57,9 @@ public class CookieAuthAutoConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnProperty(prefix = "security.cookie-auth", name = "validation", havingValue = "true")
     public SessionManager sessionManager(StorageTemplate storageTemplate, CookieAuthProperties cookieAuthProperties) {
+        if (!storageTemplate.opsForString().supportsPatternDeletion()) {
+            throw new IllegalStateException("Cookie 会话校验需要支持按模式删除的存储实现");
+        }
         return new SessionManager(storageTemplate, cookieAuthProperties.getExpiration());
     }
 

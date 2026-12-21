@@ -4,7 +4,6 @@ import com.github.zeng.alt.storage.CacheStringOperations;
 import org.redisson.api.*;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -97,25 +96,7 @@ public class RedissonStringOperations implements CacheStringOperations {
     @Override
     public long deleteByPattern(String pattern) {
 
-        RKeys keys = redissonClient.getKeys();
-
-        Iterable<String> matchedKeys = keys.getKeysByPattern(pattern);
-
-        List<String> keyList = new ArrayList<>();
-        matchedKeys.forEach(keyList::add);
-
-        if (keyList.isEmpty()) {
-            return 0;
-        }
-
-        long count = 0;
-
-        for (String key : keyList) {
-            if (redissonClient.getBucket(key).delete()) {
-                count++;
-            }
-        }
-        return count;
+        return redissonClient.getKeys().deleteByPattern(pattern);
     }
 
     @Override

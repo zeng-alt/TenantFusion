@@ -41,9 +41,11 @@ public class DslParser {
                 }
             }
         }
+        // 数组容器也可由 dataType 声明，统一按列表校验，实际字段保留组件类型。
+        final boolean array = "container".equals(text(node, "category")) && "array".equals(text(node, "dataType"));
         return new DslNode(
                 text(node, "id"),
-                text(node, "type"),
+                array ? "list" : text(node, "type"),
                 text(node, "category"),
                 text(node, "name"),
                 text(node, "label"),

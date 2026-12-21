@@ -14,6 +14,7 @@ import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 @Entity
@@ -36,10 +37,7 @@ public class Role extends TenantBaseEntity<Long> {
 
     @Column(name = "is_enabled")
     @QueryField
-    private Boolean enabled = true;
-
-//    @Column(name = "is_deleted")
-//    private Boolean deleted = false;
+    private Boolean enabled;
 
     @JsonIgnore
     @OneToMany(mappedBy = "role", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
@@ -48,6 +46,11 @@ public class Role extends TenantBaseEntity<Long> {
     @JsonIgnore
     @OneToMany(mappedBy = "role", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<RolePermission> rolePermissions = new HashSet<>();
+
+    @PrePersist
+    void initializeDefaults() {
+        enabled = Objects.requireNonNullElse(enabled, true);
+    }
 
     @Override
     @JsonIgnore

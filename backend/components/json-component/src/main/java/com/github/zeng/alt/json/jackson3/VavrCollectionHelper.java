@@ -22,7 +22,7 @@ final class VavrCollectionHelper {
         if (io.vavr.collection.Array.class.isAssignableFrom(raw)) {
             return io.vavr.collection.Array.ofAll(elements);
         }
-        if (io.vavr.collection.Vector.class.isAssignableFrom(raw)) {
+        if (raw == io.vavr.collection.IndexedSeq.class || io.vavr.collection.Vector.class.isAssignableFrom(raw)) {
             return io.vavr.collection.Vector.ofAll(elements);
         }
         if (io.vavr.collection.Stream.class.isAssignableFrom(raw)) {

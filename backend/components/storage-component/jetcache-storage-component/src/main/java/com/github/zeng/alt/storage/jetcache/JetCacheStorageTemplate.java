@@ -3,6 +3,7 @@ package com.github.zeng.alt.storage.jetcache;
 import com.alicp.jetcache.Cache;
 import com.github.zeng.alt.storage.*;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -17,7 +18,6 @@ import java.util.concurrent.TimeUnit;
  */
 public class JetCacheStorageTemplate extends AbstractStorageTemplate {
 
-    private final Cache<String, Object> cache;
 
     private final CacheStringOperations stringOps;
     private final CacheListOperations listOps;
@@ -27,7 +27,6 @@ public class JetCacheStorageTemplate extends AbstractStorageTemplate {
     public JetCacheStorageTemplate(Cache<String, Object> cache, KeyPrefixStrategy keyPrefixStrategy, CacheStringOperations stringOps) {
         super(keyPrefixStrategy);
         // 使用默认区域缓存，可通过配置文件自定义
-        this.cache = cache;
         this.stringOps = stringOps;
         this.listOps = new NoOpCacheListOperations();
         this.hashOps = new NoOpCacheHashOperations();
@@ -56,29 +55,21 @@ public class JetCacheStorageTemplate extends AbstractStorageTemplate {
 
     @Override
     public Boolean delete(String key) {
-        return cache.remove(wrapKey(key));
+        return stringOps.delete(key);
     }
 
     @Override
     public Boolean hasKey(String key) {
-        return cache.GET(wrapKey(key)).isSuccess();
+        return stringOps.hasKey(key);
     }
 
     @Override
     public Boolean expire(String key, long timeout, TimeUnit unit) {
-        // JetCache 的 Cache API 不支持单独设置过期时间，需要通过 put 时指定
-        // 尝试读取再写入来更新 TTL
-        Object value = cache.get(wrapKey(key));
-        if (value != null) {
-            cache.put(wrapKey(key), value, timeout, unit);
-            return true;
-        }
-        return false;
+        return stringOps.expire(key, Duration.of(timeout, unit.toChronoUnit()));
     }
 
     @Override
     public Long getExpire(String key) {
-        // JetCache 不提供获取剩余 TTL 的 API
-        return -1L;
+        return stringOps.getExpire(key);
     }
 }

@@ -32,14 +32,15 @@ public class DictTypeListener {
 
     @PrePersist
     public void prePersist(DictType entity) {
-        if (!authHelper.hasAdmin() && Boolean.TRUE.equals(entity.getIsDefault())) {
+        if (!authHelper.hasAdmin() && BooleanUtils.isTrue(entity.getIsDefault())) {
             throw new ForbiddenException("当前用户权限无法修改字典类型的【是否默认】属性");
         }
     }
 
     @PreUpdate
     public void preUpdate(DictType entity) {
-        if (!authHelper.hasAdmin() && BooleanUtils.compare(entity.getOldIsDefault(), entity.getIsDefault()) != 0) {
+        if (!authHelper.hasAdmin()
+                && BooleanUtils.isTrue(entity.getOldIsDefault()) != BooleanUtils.isTrue(entity.getIsDefault())) {
             throw new ForbiddenException("当前用户权限无法修改字典类型的【是否默认】属性");
         }
     }

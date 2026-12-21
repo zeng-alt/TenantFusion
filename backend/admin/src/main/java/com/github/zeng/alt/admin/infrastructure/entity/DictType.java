@@ -9,6 +9,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.Objects;
+
 /**
  * @author zengJiaJun
  * @version 1.0
@@ -33,7 +35,7 @@ public class DictType extends TenantBaseEntity<Long>{
     /**
      * 是否默认（Y是 N否）
      */
-    private Boolean isDefault = false;
+    private Boolean isDefault;
 
     private String remark;
 
@@ -41,6 +43,11 @@ public class DictType extends TenantBaseEntity<Long>{
     @JsonIgnore
     private transient Boolean oldIsDefault;
 
+
+    @PrePersist
+    void initializeDefaults() {
+        isDefault = Objects.requireNonNullElse(isDefault, false);
+    }
 
     @Override
     public Long getId(){

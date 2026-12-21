@@ -1,6 +1,5 @@
 package com.github.zeng.alt.bean;
 
-
 import com.github.zeng.alt.api.exception.UtilException;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
@@ -12,7 +11,6 @@ import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.lang.NonNull;
-import org.springframework.util.StringUtils;
 
 /**
  * @author zengJiaJun
@@ -35,23 +33,11 @@ public class ApplicationContextHelper implements ApplicationContextAware, BeanFa
 	}
 
 	public static <T> T getBean(Class<T> targetClz) {
-		T beanInstance = null;
-		// 优先按type查
 		try {
-			beanInstance = applicationContext.getBean(targetClz);
-		}
-		catch (Exception e) {
+			return applicationContext.getBean(targetClz);
+		} catch (BeansException e) {
 			throw new UtilException(e);
 		}
-		// 按name查
-		if (beanInstance == null) {
-			String simpleName = StringUtils.uncapitalize(targetClz.getSimpleName());
-			beanInstance = applicationContext.getBean(simpleName, targetClz);
-		}
-		if (beanInstance == null) {
-			throw new UtilException("Component " + targetClz + " can not be found in Spring Container");
-		}
-		return beanInstance;
 	}
 
 	public static <T> ObjectProvider<T> getBeanProvider(Class<T> clazz) {

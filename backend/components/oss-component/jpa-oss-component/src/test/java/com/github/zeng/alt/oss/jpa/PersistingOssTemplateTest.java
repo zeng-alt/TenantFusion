@@ -1,16 +1,19 @@
 package com.github.zeng.alt.oss.jpa;
 
 import com.github.zeng.alt.oss.*;
+import com.github.zeng.alt.oss.core.DefaultBucketStrategy;
+import com.github.zeng.alt.oss.core.local.FileSystemOssTemplate;
 import com.github.zeng.alt.oss.jpa.entity.OssFileEntity;
-import com.github.zeng.alt.oss.jpa.testapp.OssJpaTestApplication;
 import com.github.zeng.alt.oss.jpa.service.JpaOssFileRecordService;
+import com.github.zeng.alt.oss.jpa.service.PersistingOssTemplate;
+import com.github.zeng.alt.oss.jpa.testapp.OssJpaTestApplication;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -21,8 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
-
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -446,5 +447,35 @@ class PersistingOssTemplateTest {
 
         assertNotNull(info);
         assertEquals(1, recordService.listAll().size());
+    }
+
+    @Test
+    void usesRecordedBucketForReadAndDeleteAcrossTemplateInstances() throws IOException {
+        final var properties = new OssProperties();
+        properties.setStorageType(StorageType.FILE);
+        properties.setBucketName("main");
+        properties.setEndpoint(tempDir.toUri().toString());
+        properties.setBasePath("prefix");
+        final var storage = new FileSystemOssTemplate(properties);
+        final var template = new PersistingOssTemplate(storage, recordService, () -> "a",
+                new DefaultBucketStrategy(properties), null, null);
+        final byte[] content = "content".getBytes(StandardCharsets.UTF_8);
+        final var file = template.upload(content, "example.pdf", "application/pdf");
+        final String key = file.getFileName();
+        final Path physical = tempDir.resolve(file.getBucketName()).resolve("prefix").resolve(key);
+        assertNotEquals("main", file.getBucketName());
+        assertTrue(Files.exists(physical));
+        properties.setBucketPrefix("new");
+        final var reloaded = new PersistingOssTemplate(storage, recordService, () -> "a",
+                new DefaultBucketStrategy(properties), null, null);
+        assertTrue(reloaded.exists(key));
+        assertEquals(file.getBucketName(), reloaded.getFileInfo(key).getBucketName());
+        assertEquals(file.getUrl(), reloaded.getUrl(key));
+        try (var stream = reloaded.download(key)) {
+            assertArrayEquals(content, stream.readAllBytes());
+        }
+        reloaded.delete(List.of(key));
+        assertFalse(Files.exists(physical));
+        assertEquals(1, recordService.getByFileName(key).getFirst().getStatus());
     }
 }

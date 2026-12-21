@@ -117,4 +117,10 @@ class VavrJacksonModuleTest {
         Option<Amount> amount
     ) {
     }
+
+    @Test
+    void readsIndexedSequenceAsAnIndexedImplementation() {
+        final io.vavr.collection.IndexedSeq<Integer> values = mapper.readValue("[1,2]", new TypeReference<>() {});
+        assertThat(values.get(1)).isEqualTo(2);
+    }
 }

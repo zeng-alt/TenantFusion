@@ -4,7 +4,6 @@ import com.github.zeng.alt.lock.api.DistributedLock;
 import com.github.zeng.alt.lock.model.LockInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
@@ -81,8 +80,7 @@ class DatabaseLockTemplateTest {
     @Test
     void testTryLock() {
         assertTrue(template.tryLock("try:lock"));
-        // H2 throws DuplicateKeyException on duplicate INSERT (PK constraint)
-        assertThrows(DuplicateKeyException.class, () -> template.tryLock("try:lock"));
+        assertFalse(template.tryLock("try:lock"));
     }
 
     @Test
@@ -129,8 +127,7 @@ class DatabaseLockTemplateTest {
     @Test
     void testDoubleLockSameKeyReturnsFalse() {
         assertTrue(template.tryLock("double:lock"));
-        // H2 throws DuplicateKeyException on duplicate INSERT (PK constraint)
-        assertThrows(DuplicateKeyException.class, () -> template.tryLock("double:lock"));
+        assertFalse(template.tryLock("double:lock"));
     }
 
     @Test
@@ -142,8 +139,33 @@ class DatabaseLockTemplateTest {
         // Wait for lock to expire
         Thread.sleep(200);
 
-        // After expiration, acquireLock tries INSERT first which still throws
-        // because the row still exists (expired but not deleted)
-        assertThrows(DuplicateKeyException.class, () -> template.tryLock("expire:key"));
+        assertTrue(template.tryLock("expire:key"));
+        assertFalse(template.releaseLock(info));
+        assertTrue(template.isLocked("expire:key"));
+        template.unlock("expire:key");
+    }
+
+    @Test
+    void waitingDoesNotConsumeLeaseTime() {
+        assertNotNull(template.lock("lease", 100, 0));
+        final LockInfo next = template.lock("lease", 5000, 1500);
+        assertNotNull(next);
+        assertTrue(next.getAcquireCount() > 1);
+        assertEquals(5000L, jdbcClient.sql("""
+                SELECT DATEDIFF(MILLISECOND, locked_at, expire_at) FROM sys_distributed_lock
+                WHERE lock_name = 'lease'
+                """).query(Long.class).single());
+        assertTrue(template.releaseLock(next));
+        assertFalse(template.releaseLock(next));
+    }
+
+    @Test
+    void occupiedLockSkipsCallbackAndDoesNotReplaceOwner() {
+        assertTrue(template.tryLock("busy"));
+        assertNull(template.execute("busy", 0, 100, TimeUnit.MILLISECONDS, () -> "wrong"));
+        template.execute("busy", 0, 100, TimeUnit.MILLISECONDS, () -> { fail("不应进入回调"); });
+        assertTrue(template.isLocked("busy"));
+        template.unlock("busy");
+        assertFalse(template.isLocked("busy"));
     }
 }

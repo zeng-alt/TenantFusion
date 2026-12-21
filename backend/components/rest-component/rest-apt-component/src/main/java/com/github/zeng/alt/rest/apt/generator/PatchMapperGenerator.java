@@ -56,17 +56,37 @@ public final class PatchMapperGenerator {
 
         ClassName entity = meta.getEntityType();
 
-        builder.addMethod(MethodSpec.methodBuilder("patchMergeEntity")
+        final var patch = MethodSpec.methodBuilder("patchMergeEntity")
                 .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
                 .addAnnotation(AnnotationSpec.builder(BEAN_MAPPING)
                         .addMember("nullValuePropertyMappingStrategy", "$T.$L",
                                 NULL_VALUE_PROPERTY_MAPPING_STRATEGY, "IGNORE")
                         .build())
-                .addParameter(meta.getPatchType() != null ? meta.getPatchType() : meta.getEntityType(), "dto")
+                .addParameter(meta.getPatchBodyType(), "dto")
                 .addParameter(ParameterSpec.builder(entity, "entity")
                         .addAnnotation(MAPPING_TARGET)
-                        .build())
-                .build());
+                        .build());
+        if (meta.getPatchBodyType().equals(entity)) {
+            final var fields = ParameterSpec.builder(ClassName.get("tools.jackson.databind", "JsonNode"), "fields")
+                    .addAnnotation(ClassName.get("org.mapstruct", "Context")).build();
+            patch.addParameter(fields);
+            // 实体作请求体时，不合并 Jackson 忽略的关联，避免沿自引用递归更新。
+            meta.getEntityAllFields().stream()
+                    .filter(field -> !meta.getEntityFields().contains(field))
+                    .forEach(field -> patch.addAnnotation(AnnotationSpec.builder(ClassName.get("org.mapstruct", "Mapping"))
+                            .addMember("target", "$S", field.getFieldName())
+                            .addMember("ignore", "true").build()));
+            builder.addMethod(MethodSpec.methodBuilder("isPresent")
+                    .addModifiers(Modifier.PUBLIC, Modifier.DEFAULT)
+                    .addAnnotation(ClassName.get("org.mapstruct", "Condition"))
+                    .addParameter(ParameterSpec.builder(String.class, "name")
+                            .addAnnotation(ClassName.get("org.mapstruct", "SourcePropertyName")).build())
+                    .addParameter(fields)
+                    .returns(boolean.class)
+                    .addStatement("return fields.hasNonNull(name)")
+                    .build());
+        }
+        builder.addMethod(patch.build());
 
         addPatchNestedMethods(builder, meta, elements);
         addOptionalMappingMethod(builder);

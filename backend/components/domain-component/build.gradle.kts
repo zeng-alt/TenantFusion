@@ -5,6 +5,10 @@ plugins {
 description = "领域模型基础：JPA 实体、Repository、QueryDSL 支持等"
 
 dependencies {
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testRuntimeOnly(rootProject.libs.h2)
+    testRuntimeOnly("org.springframework:spring-aspects")
+
     implementation("org.springframework.boot:spring-boot-hibernate")
     api(project(":backend:components:core-component"))
     api("jakarta.persistence:jakarta.persistence-api")

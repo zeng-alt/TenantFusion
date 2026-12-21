@@ -1,17 +1,18 @@
 package com.github.zeng.alt.rest.apt.generator;
 
+import com.github.zeng.alt.rest.apt.meta.MethodMeta;
 import com.github.zeng.alt.rest.apt.meta.RepositoryMeta;
 import com.github.zeng.alt.rest.apt.meta.SchemaFieldMeta;
 import com.squareup.javapoet.*;
 
+import java.util.*;
 import javax.annotation.processing.Generated;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.Elements;
-import java.util.*;
 
-import static com.github.zeng.alt.rest.apt.generator.PatchMapperGenerator.addOptionalMappingMethod;
 import static com.github.zeng.alt.rest.apt.generator.GeneratorUtils.*;
+import static com.github.zeng.alt.rest.apt.generator.PatchMapperGenerator.addOptionalMappingMethod;
 
 /**
  * Mapper 生成器 — 当项目引入 MapStruct 时，生成 MapStruct Mapper 接口。
@@ -91,10 +92,13 @@ public final class MapperGenerator {
         }
 
         // Entity -> TreeDTO
-        if (meta.getTreeType() != null && !meta.getTreeType().equals(entity)) {
+        if (meta.getEnabledMethods().contains(MethodMeta.TREE)) {
             builder.addMethod(MethodSpec.methodBuilder("toTreeDto")
                     .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
-                    .returns(meta.getTreeType())
+                    .addAnnotation(AnnotationSpec.builder(ClassName.get("org.mapstruct", "Mapping"))
+                            .addMember("target", "$S", "children")
+                            .addMember("ignore", "true").build())
+                    .returns(meta.getTreeType() != null ? meta.getTreeType() : entity)
                     .addParameter(entity, "entity")
                     .build());
         }

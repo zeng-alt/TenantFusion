@@ -1,13 +1,26 @@
 package com.github.zeng.alt.core.advice;
 
+import com.github.zeng.alt.core.validation.BigDecimalTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.BooleanTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.DoubleTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.IntegerTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.JsonConversionContext;
+import com.github.zeng.alt.core.validation.JsonConversionStrategyFactory;
+import com.github.zeng.alt.core.validation.ListTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.LocalDateTimeTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.LocalDateTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.LocalTimeTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.LongTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.StringTypeJsonConversionStrategy;
+import com.github.zeng.alt.core.validation.TypeConversionHelper;
+import com.github.zeng.alt.json.JsonConfiguration;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.context.support.MessageSourceAccessor;
-import org.springframework.core.annotation.Order;
 
 /**
  * @author zengJiaJun
@@ -15,15 +28,24 @@ import org.springframework.core.annotation.Order;
  * @version 1.0
  */
 @AutoConfiguration
+@Import({
+        JsonConfiguration.class,
+        JsonConversionContext.class,
+        JsonConversionStrategyFactory.class,
+        TypeConversionHelper.class,
+        BigDecimalTypeJsonConversionStrategy.class,
+        BooleanTypeJsonConversionStrategy.class,
+        DoubleTypeJsonConversionStrategy.class,
+        IntegerTypeJsonConversionStrategy.class,
+        ListTypeJsonConversionStrategy.class,
+        LocalDateTimeTypeJsonConversionStrategy.class,
+        LocalDateTypeJsonConversionStrategy.class,
+        LocalTimeTypeJsonConversionStrategy.class,
+        LongTypeJsonConversionStrategy.class,
+        StringTypeJsonConversionStrategy.class
+})
 @ImportRuntimeHints(LoggingRuntimeHints.class)
 public class CoreConfig {
-
-//    @Bean
-//    @Primary
-//    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-//    public CustomErrorController customErrorController() {
-//        return new CustomErrorController();
-//    }
 
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -38,7 +60,6 @@ public class CoreConfig {
     }
 
     @Bean
-//    @ConditionalOnBean(MessageSourceAccessor.class)
     public GlobalExceptionAdvice globalExceptionAdvice(ObjectProvider<MessageSourceAccessor> provider) {
         return new GlobalExceptionAdvice(provider);
     }

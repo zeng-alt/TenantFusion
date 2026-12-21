@@ -68,7 +68,7 @@ public interface CacheHashOperations {
      *
      * @param key     key
      * @param hashKeys hash keys
-     * @return 值列表
+     * @return 与请求顺序一一对应的值。重复字段保留，缺失字段以 null 占位。
      */
     List<Object> multiGet(String key, String... hashKeys);
 

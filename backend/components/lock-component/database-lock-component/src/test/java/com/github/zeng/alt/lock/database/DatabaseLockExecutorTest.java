@@ -2,7 +2,6 @@ package com.github.zeng.alt.lock.database;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
@@ -49,9 +48,7 @@ class DatabaseLockExecutorTest {
         String instance1 = executor.acquire("executor:dup", "val1", 30000, 1000);
         assertNotNull(instance1);
 
-        // H2 throws DuplicateKeyException on duplicate INSERT (PK constraint)
-        assertThrows(DuplicateKeyException.class,
-                () -> executor.acquire("executor:dup", "val2", 30000, 100));
+        assertNull(executor.acquire("executor:dup", "val2", 30000, 100));
 
         executor.releaseLock("executor:dup", "val1", instance1);
     }
@@ -64,11 +61,11 @@ class DatabaseLockExecutorTest {
 
         Thread.sleep(100);
 
-        // Row still exists (expired but not deleted), INSERT throws
-        assertThrows(DuplicateKeyException.class,
-                () -> executor.acquire("executor:preempt", "val2", 30000, 1000));
-
-        executor.releaseLock("executor:preempt", "val1", instance1);
+        final String instance2 = executor.acquire("executor:preempt", "val2", 30000, 1000);
+        assertNotNull(instance2);
+        assertNotEquals(instance1, instance2);
+        assertFalse(executor.releaseLock("executor:preempt", "val1", instance1));
+        assertTrue(executor.releaseLock("executor:preempt", "val2", instance2));
     }
 
     @Test

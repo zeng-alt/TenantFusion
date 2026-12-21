@@ -21,7 +21,7 @@ import java.util.regex.PatternSyntaxException;
  *   <li>先用已提交数据求值 {@code visibleIf} 条件表达式，隐藏字段跳过校验（与前端渲染语义一致）</li>
  *   <li>规则语义与 FormKit 前端校验对齐（空值仅 {@code required} 生效，除非规则带 {@code empty} 标记）</li>
  * </ul>
- * 返回 {@code 字段名 → 错误文案} 的错误表；合法时为空表。
+ * 嵌套字段使用对象路径和从零开始的行号，如 {@code contacts[1].email}。顶层字段沿用原名。
  *
  * @author zengAlt
  */
@@ -48,7 +48,7 @@ public class DslDataValidator {
      *
      * @param definition 已发布版本的 FormDefinition JSON
      * @param data       提交的字段值（字段名 → 值）
-     * @return 字段名 → 错误文案；合法时为空表
+     * @return 字段路径到错误文案的映射，合法时为空表
      */
     public Map<String, String> validate(JsonNode definition, Map<String, Object> data) {
         Map<String, String> errors = new LinkedHashMap<>();
@@ -59,25 +59,63 @@ public class DslDataValidator {
         if (root == null) {
             return errors;
         }
-        validateNode(root, data, errors);
+        if (root.hasChildren() && isVisible(root, data)) {
+            root.children().forEach(child -> validateNode(child, data, "", errors));
+        }
         return errors;
     }
 
-    private void validateNode(DslNode node, Map<String, Object> data, Map<String, String> errors) {
-        if (node == null) {
+    private void validateNode(
+            DslNode node, Map<String, Object> values, String prefix, Map<String, String> errors
+    ) {
+        if (!isVisible(node, values)) {
             return;
         }
         if (node.isField()) {
-            validateField(node, data, errors);
+            validateField(node, values, prefix, errors);
+            return;
         }
-        if (node.hasChildren()) {
-            for (DslNode child : node.children()) {
-                validateNode(child, data, errors);
+        if (!node.hasChildren()) {
+            return;
+        }
+        final String name = node.name();
+        if (!"container".equals(node.category()) || name == null || name.isBlank()) {
+            node.children().forEach(child -> validateNode(child, values, prefix, errors));
+            return;
+        }
+        final Object nested = values.get(name);
+        final String path = prefix + name;
+        if (nested instanceof List<?> rows) {
+            for (int index = 0; index < rows.size(); index++) {
+                final String rowPath = path + "[" + index + "].";
+                final var row = rowValues(node, rows.get(index));
+                node.children().forEach(child -> validateNode(child, row, rowPath, errors));
             }
+        } else if (!"list".equals(node.type())) {
+            final var group = objectValues(nested);
+            node.children().forEach(child -> validateNode(child, group, path + ".", errors));
         }
     }
 
-    private void validateField(DslNode node, Map<String, Object> data, Map<String, String> errors) {
+    /** 单字段列表也可以直接提交标量数组。 */
+    private Map<String, Object> rowValues(DslNode node, Object value) {
+        final var first = node.children().getFirst();
+        if (value != null && !(value instanceof Map<?, ?>) && node.children().size() == 1
+                && first.isField() && first.name() != null) {
+            return Map.of(first.name(), value);
+        }
+        return objectValues(value);
+    }
+
+    /** 工作流提交的 JSON 对象使用字符串键。 */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> objectValues(Object value) {
+        return value instanceof Map<?, ?> fields ? (Map<String, Object>) fields : Map.of();
+    }
+
+    private void validateField(
+            DslNode node, Map<String, Object> data, String prefix, Map<String, String> errors
+    ) {
         String name = node.name();
         if (name == null || name.isBlank()) {
             return;
@@ -87,9 +125,6 @@ public class DslDataValidator {
             return;
         }
         // 条件显示：按当前数据求值 visibleIf，隐藏字段不参与校验
-        if (!isVisible(node, data)) {
-            return;
-        }
         // 非阻塞规则（? 修饰符）：命中则整字段跳过
         for (DslValidationRule rule : rules) {
             if (rule.isOptional()) {
@@ -104,7 +139,7 @@ public class DslDataValidator {
             }
             String message = checkRule(rule, value, data);
             if (message != null) {
-                errors.put(name, message);
+                errors.put(prefix + name, message);
                 return;
             }
         }

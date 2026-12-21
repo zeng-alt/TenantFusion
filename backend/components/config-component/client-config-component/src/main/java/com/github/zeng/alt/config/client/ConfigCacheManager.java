@@ -26,6 +26,8 @@ public class ConfigCacheManager {
     private final ObjectMapper mapper;
     private volatile Map<ConfigChangedKey, ConfigItemDTO> snapshot = Map.of();
     private volatile boolean initialized;
+    private volatile boolean synchronizedFromSource;
+    private boolean persisted;
 
     public ConfigCacheManager(String cacheDir, String appCode) {
         this(cacheDir, appCode, new JsonMapper());
@@ -50,6 +52,7 @@ public class ConfigCacheManager {
     /** 替换完整快照，包含删除和空快照。 */
     public synchronized void replaceAll(List<ConfigItemDTO> items) {
         store(items.stream().collect(Collectors.toMap(this::key, this::copy)));
+        synchronizedFromSource = true;
     }
 
     public synchronized void update(String dataId, ConfigItemDTO item) {
@@ -89,6 +92,10 @@ public class ConfigCacheManager {
         return initialized;
     }
 
+    boolean isSynchronizedFromSource() {
+        return synchronizedFromSource;
+    }
+
     Map<ConfigChangedKey, ConfigItemDTO> getSnapshot() {
         return snapshot;
     }
@@ -109,16 +116,19 @@ public class ConfigCacheManager {
     }
 
     private void store(Map<ConfigChangedKey, ConfigItemDTO> items) {
+        if (persisted && snapshot.equals(items)) {
+            return;
+        }
         snapshot = Map.copyOf(items);
         initialized = true;
-        Try.run(() -> {
+        persisted = Try.run(() -> {
             Files.createDirectories(cacheFile.getParent());
             mapper.writeValue(cacheFile.toFile(), snapshot.values());
         }).onFailure(error -> log.warn(
             "Unable to save config cache at {} ({})",
             cacheFile,
             error.getClass().getSimpleName()
-        ));
+        )).isSuccess();
     }
 
     private void loadFromDisk() {
@@ -130,6 +140,7 @@ public class ConfigCacheManager {
                 .onSuccess(items -> {
                     snapshot = items;
                     initialized = true;
+                    persisted = true;
                 })
                 .onFailure(error -> log.warn(
                     "Unable to load config cache at {} ({})",

@@ -129,7 +129,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
             user.get().setActiveTenant(selected.get());
-            setTenant(selected.get());
+            TenantContextHolder.switchTenant(selected.get());
         }
         final var authentication = UsernamePasswordAuthenticationToken.authenticated(user.get(), null, user.get().getAuthorities());
         authentication.setDetails(request.getAttribute(VerifiedUserSession.class.getName()));
@@ -164,7 +164,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return Option.of(jwtTokenProvider.getAccessCacheKey(jwt))
                 .filter(jwtStorage::hasToken)
                 .map(key -> {
-                    setTenant(jwtTokenProvider.getClaimTenant(jwt));
+                    TenantContextHolder.switchTenant(jwtTokenProvider.getClaimTenant(jwt));
                     request.setAttribute(VerifiedUserSession.class.getName(),
                             new VerifiedUserSession(key, jwt.getExpiresAt()));
                     return jwtTokenProvider.getUserFromClaims(jwt);
@@ -205,7 +205,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .filter(parsed -> parsed.result() == JwtTokenProvider.TokenValidationResult.VALID)
                 .map(JwtTokenProvider.TokenParseResult::jwt)
                 .filter(jwt -> jwtStorage.hasToken(jwtTokenProvider.getRefreshCacheKey(jwt)))
-                .peek(jwt -> setTenant(jwtTokenProvider.getClaimTenant(jwt)))
+                .peek(jwt -> TenantContextHolder.switchTenant(jwtTokenProvider.getClaimTenant(jwt)))
                 .flatMap(this::loadUser)
                 .peek(user -> restoreCurrentRole(user, jwtTokenProvider.getCurrentRoleFromExpiredToken(oldToken)))
                 .peek(user -> refreshAccessToken(user, oldToken, request, response));
@@ -238,13 +238,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     /** 设置租户时清空旧的路由信息，让后续查询按当前租户重新解析数据源。 */
-    private void setTenant(String tenant) {
-        TenantContextHolder.setTenantId(tenant);
-        TenantContextHolder.setRouting(null);
-        TenantContextHolder.setDatabase(null);
-        TenantContextHolder.setSchema(null);
-    }
-
     private Either<String, String> selectTenant(
             SecurityUser user, String tenant, HttpServletRequest request, HttpServletResponse response
     ) {

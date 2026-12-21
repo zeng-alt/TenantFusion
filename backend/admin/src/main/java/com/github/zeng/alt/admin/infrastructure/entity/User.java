@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Objects;
 
 @Entity
 @Table(name = "main_user")
@@ -60,10 +61,10 @@ public class User extends TenantBaseEntity<Long> {
 
     @QueryField
     @Column(name = "is_enabled")
-    private Boolean enabled = true;
+    private Boolean enabled;
 
     @Column(name = "is_deleted")
-    private Boolean deleted = false;
+    private Boolean deleted;
 
     @JsonIgnore
     @OneToMany(
@@ -77,6 +78,12 @@ public class User extends TenantBaseEntity<Long> {
     @JsonIgnore
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
     private List<UserResource> userResources = new LinkedList<>();
+
+    @PrePersist
+    void initializeDefaults() {
+        enabled = Objects.requireNonNullElse(enabled, true);
+        deleted = Objects.requireNonNullElse(deleted, false);
+    }
 
     @Override
     @JsonIgnore

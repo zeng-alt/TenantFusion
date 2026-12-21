@@ -7,6 +7,7 @@ import com.github.zeng.alt.oss.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -49,18 +51,20 @@ import java.util.Map;
 public class UploadController {
 
     private final MultipartUploadService multipartUploadService;
-    private final BucketStrategy bucketStrategy;
-    private final OssTemplate ossTemplate;
-    private final OssProperties ossProperties;
 
-    public UploadController(MultipartUploadService multipartUploadService,
-                            BucketStrategy bucketStrategy,
-                            OssTemplate ossTemplate,
-                            OssProperties ossProperties) {
+    private final OssProperties properties;
+
+    @Autowired
+    public UploadController(MultipartUploadService multipartUploadService, OssProperties properties) {
         this.multipartUploadService = multipartUploadService;
-        this.bucketStrategy = bucketStrategy;
-        this.ossTemplate = ossTemplate;
-        this.ossProperties = ossProperties;
+        this.properties = properties;
+    }
+
+    /** @deprecated 分片上传的桶和对象键由会话决定，无需注入桶策略及普通文件模板。 */
+    @Deprecated
+    public UploadController(MultipartUploadService service, BucketStrategy strategy, OssTemplate template,
+                            OssProperties properties) {
+        this(service, properties);
     }
 
     // ==================== 初始化 ====================
@@ -81,12 +85,12 @@ public class UploadController {
                 request.getTotalSize()
         );
         log.info(LogMessage.format("Upload initiated: fileName=%s, uploadId=%s", request.getFileName(), uploadId));
-        return RestResponse.success(Map.of(
-                "uploadId", uploadId,
-                "fileName", request.getFileName(),
-                "totalSize", request.getTotalSize(),
-                "partSize", 5_242_880 // 5MB default, 可从前端传递
-        ));
+        final Map<String, Object> session = new LinkedHashMap<>();
+        session.put("uploadId", uploadId);
+        session.put("fileName", request.getFileName());
+        session.put("totalSize", request.getTotalSize());
+        session.put("partSize", properties.getMultipartPartSize());
+        return RestResponse.success(session);
     }
 
     // ==================== 上传分片 ====================
@@ -103,8 +107,8 @@ public class UploadController {
     @Operation(summary = "上传分片")
     @Log(title = "上传文件分片", businessType = BusinessType.INSERT)
     public RestResponse<UploadPartInfo> uploadPart(
-            @PathVariable String uploadId,
-            @PathVariable int partNumber,
+            @PathVariable("uploadId") String uploadId,
+            @PathVariable("partNumber") int partNumber,
             @RequestParam("file") MultipartFile file) throws IOException {
 
         long partSize = file.getSize();
@@ -126,8 +130,8 @@ public class UploadController {
     @Operation(summary = "上传分片（二进制流）")
     @Log(title = "上传二进制文件分片", businessType = BusinessType.INSERT)
     public RestResponse<UploadPartInfo> uploadPartRaw(
-            @PathVariable String uploadId,
-            @PathVariable int partNumber,
+            @PathVariable("uploadId") String uploadId,
+            @PathVariable("partNumber") int partNumber,
             InputStream body) throws IOException {
 
         // 读取原始流数据
@@ -145,30 +149,17 @@ public class UploadController {
      * 完成分片上传。
      *
      * @param uploadId     上传会话 ID
-     * @param completeRequest 完成请求（可包含最终文件名等）
+     * @param completeRequest 兼容旧版请求体，完成时沿用初始化的文件名
      * @return 文件信息
      */
     @PostMapping("/{uploadId}/complete")
     @Operation(summary = "完成分片上传")
     @Log(title = "完成分片上传", businessType = BusinessType.UPDATE, isSaveResponseData = false)
     public RestResponse<OssFileInfo> completeUpload(
-            @PathVariable String uploadId,
+            @PathVariable("uploadId") String uploadId,
             @RequestBody(required = false) CompleteUploadRequest completeRequest) {
 
-        String fileName = completeRequest != null ? completeRequest.getFileName() : uploadId;
-
-        // 确定目标桶：优先使用桶策略，否则使用默认配置桶
-        String bucketName;
-        if (bucketStrategy != null) {
-            FileType fileType = FileType.fromFileName(fileName);
-            bucketName = bucketStrategy.determineBucketName(fileName, null, fileType);
-        } else {
-            bucketName = ossProperties.getBucketName();
-        }
-
-        OssFileInfo result = multipartUploadService.completeUpload(uploadId, bucketName, fileName, null);
-        log.info(LogMessage.format("Upload completed: fileName=%s, uploadId=%s", fileName, uploadId));
-        return RestResponse.success(result);
+        return RestResponse.success(multipartUploadService.completeUpload(uploadId));
     }
 
     /**
@@ -177,7 +168,7 @@ public class UploadController {
     @DeleteMapping("/{uploadId}")
     @Operation(summary = "取消分片上传")
     @Log(title = "取消分片上传", businessType = BusinessType.DELETE)
-    public RestResponse<Void> abortUpload(@PathVariable String uploadId) {
+    public RestResponse<Void> abortUpload(@PathVariable("uploadId") String uploadId) {
         multipartUploadService.abortUpload(uploadId);
         log.info(LogMessage.format("Upload aborted: uploadId=%s", uploadId));
         return RestResponse.success();
@@ -190,7 +181,7 @@ public class UploadController {
      */
     @GetMapping("/{uploadId}/parts")
     @Operation(summary = "查询已上传分片列表（断点续传）")
-    public RestResponse<List<UploadPartInfo>> listParts(@PathVariable String uploadId) {
+    public RestResponse<List<UploadPartInfo>> listParts(@PathVariable("uploadId") String uploadId) {
         List<UploadPartInfo> parts = multipartUploadService.listParts(uploadId);
         return RestResponse.success(parts);
     }
@@ -201,7 +192,7 @@ public class UploadController {
     @GetMapping("/{uploadId}")
     @Operation(summary = "查询上传状态")
     public RestResponse<MultipartUploadService.UploadSessionInfo> getUploadStatus(
-            @PathVariable String uploadId) {
+            @PathVariable("uploadId") String uploadId) {
         MultipartUploadService.UploadSessionInfo status = multipartUploadService.getUploadStatus(uploadId);
         if (status == null) {
             return RestResponse.success(new MultipartUploadService.UploadSessionInfo());

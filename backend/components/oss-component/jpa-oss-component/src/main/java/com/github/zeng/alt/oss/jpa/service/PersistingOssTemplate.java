@@ -144,13 +144,8 @@ public class PersistingOssTemplate implements OssTemplate {
         // 上传到 OSS
         OssFileInfo info;
         if (targetBucket != null) {
+            delegate.ensureBucketExists(targetBucket);
             info = delegate.upload(targetBucket, data, storageFileName, detectedContentType);
-            // 确保目标桶存在（首次上传时自动创建）
-            try {
-                delegate.ensureBucketExists(targetBucket);
-            } catch (Exception e) {
-                log.debug(LogMessage.format("Bucket check/setup for '%s': %s", targetBucket, e.getMessage()));
-            }
         } else {
             if (detectedContentType != null) {
                 info = delegate.upload(data, storageFileName, detectedContentType);
@@ -180,44 +175,58 @@ public class PersistingOssTemplate implements OssTemplate {
         return info;
     }
 
-    // ==================== 下载（透传） ====================
+    // ==================== 下载 ====================
 
     @Override
     public InputStream download(String fileName) {
-        return delegate.download(fileName);
+        return recordService.findBucketByFileName(fileName).fold(
+                () -> delegate.download(fileName),
+                bucket -> delegate.download(bucket, fileName)
+        );
     }
 
     // ==================== 删除（自动标记记录） ====================
 
     @Override
     public void delete(String fileName) {
-        delegate.delete(fileName);
+        final var bucket = recordService.findBucketByFileName(fileName);
+        if (bucket.isDefined()) {
+            delegate.delete(bucket.get(), fileName);
+        } else {
+            delegate.delete(fileName);
+        }
         recordService.markDeletedByFileName(fileName);
     }
 
     @Override
     public void delete(List<String> fileNames) {
-        delegate.delete(fileNames);
-        for (String fileName : fileNames) {
-            recordService.markDeletedByFileName(fileName);
-        }
+        fileNames.forEach(this::delete);
     }
 
-    // ==================== 查询（透传） ====================
+    // ==================== 查询 ====================
 
     @Override
     public boolean exists(String fileName) {
-        return delegate.exists(fileName);
+        return recordService.findBucketByFileName(fileName).fold(
+                () -> delegate.exists(fileName),
+                bucket -> delegate.exists(bucket, fileName)
+        );
     }
 
     @Override
     public OssFileInfo getFileInfo(String fileName) {
-        return delegate.getFileInfo(fileName);
+        return recordService.findBucketByFileName(fileName).fold(
+                () -> delegate.getFileInfo(fileName),
+                bucket -> delegate.getFileInfo(bucket, fileName)
+        );
     }
 
     @Override
     public String getUrl(String fileName) {
-        return delegate.getUrl(fileName);
+        return recordService.findBucketByFileName(fileName).fold(
+                () -> delegate.getUrl(fileName),
+                bucket -> delegate.getUrl(bucket, fileName)
+        );
     }
 
     @Override
@@ -239,7 +248,10 @@ public class PersistingOssTemplate implements OssTemplate {
 
     @Override
     public String presignedGetUrl(String fileName, int expiration) {
-        return delegate.presignedGetUrl(fileName, expiration);
+        return recordService.findBucketByFileName(fileName).fold(
+                () -> delegate.presignedGetUrl(fileName, expiration),
+                bucket -> delegate.presignedGetUrl(bucket, fileName, expiration)
+        );
     }
 
     // ==================== 桶感知操作 ====================
@@ -354,5 +366,25 @@ public class PersistingOssTemplate implements OssTemplate {
             }
             default -> null;
         };
+    }
+
+    @Override
+    public InputStream download(String bucketName, String fileName) {
+        return delegate.download(bucketName, fileName);
+    }
+
+    @Override
+    public OssFileInfo getFileInfo(String bucketName, String fileName) {
+        return delegate.getFileInfo(bucketName, fileName);
+    }
+
+    @Override
+    public String getUrl(String bucketName, String fileName) {
+        return delegate.getUrl(bucketName, fileName);
+    }
+
+    @Override
+    public String presignedGetUrl(String bucketName, String fileName, int expiration) {
+        return delegate.presignedGetUrl(bucketName, fileName, expiration);
     }
 }

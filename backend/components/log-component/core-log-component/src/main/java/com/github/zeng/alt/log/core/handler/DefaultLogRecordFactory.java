@@ -1,5 +1,6 @@
 package com.github.zeng.alt.log.core.handler;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.log.BusinessStatus;
 import com.github.zeng.alt.log.OperLogEvent;
 import com.github.zeng.alt.log.core.operation.LogInvocation;
@@ -12,11 +13,12 @@ import com.github.zeng.alt.log.core.support.TenantResolver;
 import com.github.zeng.alt.log.core.support.UserResolver;
 import io.vavr.CheckedFunction0;
 import io.vavr.control.Try;
-import java.lang.reflect.Method;
-import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.aop.support.AopUtils;
+
+import java.lang.reflect.Method;
+import java.time.LocalDateTime;
 
 /**
  * 创建包含请求身份、方法执行结果和时间的操作日志。
@@ -52,11 +54,16 @@ public class DefaultLogRecordFactory implements LogRecordFactory {
         );
         event.setMethod(method.getDeclaringClass().getName() + "." + method.getName());
         event.setOperTime(LocalDateTime.now());
-        event.setStatus(invocation.getThrowable() == null
-                ? BusinessStatus.SUCCESS.ordinal() : BusinessStatus.FAIL.ordinal());
         event.setCostTime(invocation.getDuration().toMillis());
         if (invocation.getThrowable() != null) {
+            event.setStatus(BusinessStatus.FAIL.ordinal());
             event.setErrorMsg(invocation.getThrowable().getMessage());
+        } else if (invocation.getResult() instanceof RestResponse<?> response && !response.isSuccess()) {
+            // 日志只有成功和失败两种状态，警告也按响应的非成功语义记录。
+            event.setStatus(BusinessStatus.FAIL.ordinal());
+            event.setErrorMsg(response.getTitle());
+        } else {
+            event.setStatus(BusinessStatus.SUCCESS.ordinal());
         }
         if (operation.isSaveRequest()) {
             event.setOperParam(serialize(() -> parameterResolver.resolve(invocation)));

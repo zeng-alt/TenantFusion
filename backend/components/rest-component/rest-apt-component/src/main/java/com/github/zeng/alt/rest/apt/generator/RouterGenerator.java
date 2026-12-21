@@ -223,9 +223,8 @@ public final class RouterGenerator {
         }
         // 注册 Patch 专用 Schema（优先使用 patchType，若不填则退化为 updateType 或 entity）
         {
-            ClassName patchSchemaType = meta.getPatchType() != null ? meta.getPatchType()
-                    : (meta.getUpdateType() != null ? meta.getUpdateType() : null);
-            if (patchSchemaType != null && !patchSchemaType.equals(meta.getEntityType())) {
+            ClassName patchSchemaType = meta.getPatchBodyType();
+            if (!patchSchemaType.equals(meta.getEntityType())) {
                 String name = patchSchemaType.simpleName();
                 registerSchemaIfAbsent(body, name,
                         OpenApiSchemaGenerator.emptyObjectSchema(entityName + " 部分更新参数"));
@@ -363,8 +362,7 @@ public final class RouterGenerator {
                     } else if (method == MethodMeta.UPDATE) {
                         type = meta.getUpdateType() != null ? meta.getUpdateType() : meta.getEntityType();
                     } else { // PATCH
-                        type = meta.getPatchType() != null ? meta.getPatchType()
-                                : (meta.getUpdateType() != null ? meta.getUpdateType() : meta.getEntityType());
+                        type = meta.getPatchBodyType();
                     }
                     requestBodyRef = "#/components/schemas/" + type.simpleName();
                 } else if (method == MethodMeta.SORT) {

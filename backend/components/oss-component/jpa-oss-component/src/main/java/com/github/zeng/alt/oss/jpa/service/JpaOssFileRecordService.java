@@ -159,4 +159,13 @@ public class JpaOssFileRecordService implements OssFileRecordService {
         entity.setStorageType(StringUtils.hasText(storageType) ? storageType : "s3");
         return entity;
     }
+
+    @Override
+    public Option<String> findBucketByFileName(String fileName) {
+        return Option.ofOptional(repository.findByFileName(fileName).stream()
+                .filter(record -> Integer.valueOf(0).equals(record.getStatus()))
+                .map(OssFileEntity::getBucketName)
+                .filter(StringUtils::hasText)
+                .findFirst());
+    }
 }

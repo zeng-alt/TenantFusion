@@ -139,9 +139,6 @@ public class RedissonListOperations implements CacheListOperations {
 
     @Override
     public void trim(String key, long start, long end) {
-        RList<String> list = redissonClient.getList(key);
-        List<String> range = list.range((int) start, (int) end);
-        list.delete();
-        list.addAll(range);
+        redissonClient.getList(key).trim(Math.toIntExact(start), Math.toIntExact(end));
     }
 }

@@ -1,7 +1,10 @@
 package com.github.zeng.alt.config.model;
 
+import lombok.EqualsAndHashCode;
+
 import java.io.Serializable;
 
+@EqualsAndHashCode
 public class ConfigItemDTO implements Serializable {
 
     private Long configId;

@@ -75,4 +75,14 @@ public class NoOpCacheStringOperations implements CacheStringOperations {
     public Long increment(String key, long delta) {
         return 0L;
     }
+
+    @Override
+    public boolean supportsPatternDeletion() {
+        return false;
+    }
+
+    @Override
+    public boolean supportsExpirationQuery() {
+        return false;
+    }
 }

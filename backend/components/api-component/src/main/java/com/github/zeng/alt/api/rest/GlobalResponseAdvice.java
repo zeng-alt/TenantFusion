@@ -60,7 +60,7 @@ public class GlobalResponseAdvice implements ResponseBodyAdvice<Object> {
     }
 
     private String extractMessage(String body) {
-        String message = body.substring(4);
+        String message = body.substring(body.indexOf(':') + 1);
         if (isEnclosedInBraces(message)) {
             message = messageSourceAccessor.getMessage(getStringInsideBraces(message), message);
         }

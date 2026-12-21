@@ -15,7 +15,7 @@ import java.util.List;
  *   <li>{@link #initiateUpload(String, String, Long)} 初始化上传，获取 uploadId</li>
  *   <li>{@link #uploadPart(String, int, long, InputStream)} 逐片上传数据</li>
  *   <li>若上传中断，调用 {@link #listParts(String)} 查询已上传的分片</li>
- *   <li>重新上传缺失的分片后，调用 {@link #completeUpload(String, String, String)} 完成合并</li>
+ *   <li>重新上传缺失的分片后，调用 {@link #completeUpload(String)} 完成合并</li>
  *   <li>或调用 {@link #abortUpload(String)} 放弃上传</li>
  * </ol>
  *
@@ -50,7 +50,10 @@ public interface MultipartUploadService {
      */
     UploadPartInfo uploadPart(String uploadId, int partNumber, long partSize, InputStream data);
 
-    // ==================== 完成 / 取消 ====================
+    /** 沿用初始化时的桶、对象键和服务端分片清单。 */
+    default OssFileInfo completeUpload(String uploadId) {
+        return completeUpload(uploadId, null, null, null);
+    }
 
     /**
      * 完成分片上传，合并所有已上传的分片为完整的文件。

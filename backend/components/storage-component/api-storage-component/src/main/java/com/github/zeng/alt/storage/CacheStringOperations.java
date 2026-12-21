@@ -68,9 +68,15 @@ public interface CacheStringOperations {
      * 获取过期时间
      *
      * @param key key
-     * @return 过期时间（秒），-1 表示永不过期，-2 表示不存在
+     * @return 过期时间（秒），-1 表示永不过期或适配器不支持查询，-2 表示不存在
+     * @see #supportsExpirationQuery()
      */
     Long getExpire(String key);
+
+    /** 是否能查询单个键的剩余有效期。写入和续期始终按传入的 Duration 生效。 */
+    default boolean supportsExpirationQuery() {
+        return true;
+    }
 
     /**
      * 删除缓存
@@ -82,7 +88,13 @@ public interface CacheStringOperations {
 
     public long delete(String... keys);
 
-    public long deleteByPattern(String pattern);
+    /** 模式删除按逻辑键匹配，* 表示任意长度的字符。 */
+    long deleteByPattern(String pattern);
+
+    /** 不能枚举键的适配器应显式声明，供批量撤销会话等功能在装配时检查。 */
+    default boolean supportsPatternDeletion() {
+        return true;
+    }
 
     /**
      * 判断 key 是否存在

@@ -10,6 +10,8 @@ import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Objects;
+
 @Entity
 @Table(name = "main_policy_rule")
 @Getter @Setter
@@ -35,12 +37,18 @@ public class PolicyRule extends TenantBaseEntity<Long> {
     private String condition;
 
     @Column(name = "is_pre_auth")
-    private Boolean preAuth = true;
+    private Boolean preAuth;
 
     private Integer executionOrder;
 
     @Column(name = "is_deleted")
-    private Boolean deleted = false;
+    private Boolean deleted;
+
+    @PrePersist
+    void initializeDefaults() {
+        preAuth = Objects.requireNonNullElse(preAuth, true);
+        deleted = Objects.requireNonNullElse(deleted, false);
+    }
 
     @Override
     @JsonIgnore

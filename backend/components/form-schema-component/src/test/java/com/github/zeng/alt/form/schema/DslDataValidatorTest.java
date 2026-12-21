@@ -1,12 +1,13 @@
 package com.github.zeng.alt.form.schema;
 
-import tools.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -114,5 +115,37 @@ class DslDataValidatorTest {
         Map<String, Object> data = Map.of("name", "张三", "age", 20, "gender", "F");
         Map<String, String> errors = validator.validate(definition(), data);
         assertThat(errors).containsEntry("street", "街道必填");
+    }
+
+    @Test
+    void validatesGroupsAndRowsWithoutMixingNamesOrHiddenFields() {
+        final var schema = objectMapper.readTree("""
+                {"root":{"category":"container","children":[
+                  {"category":"layout","name":"panel","children":[
+                    {"category":"container","name":"user","children":[
+                      {"category":"field","name":"email","validation":[{"rule":"required"}]}]}]},
+                  {"category":"container","type":"list","name":"contacts","children":[
+                    {"category":"field","name":"email","validation":[{"rule":"required"}]}]},
+                  {"category":"container","visibleIf":{"type":"literal","value":false},"children":[
+                    {"category":"field","name":"hidden","validation":[{"rule":"required"}]}]}
+                ]}}
+                """);
+        final var user = Map.of("email", "ok");
+        assertThat(validator.validate(schema, Map.of("user", user, "contacts", List.of(user)))).isEmpty();
+        assertThat(validator.validate(schema, Map.of("email", "outer", "contacts", List.of(user, Map.of()))))
+                .containsOnlyKeys("user.email", "contacts[1].email");
+    }
+
+    @Test
+    void missingArrayDoesNotCreateAPhantomRow() {
+        final var schema = objectMapper.readTree("""
+                {"root":{"category":"container","children":[
+                  {"category":"container","name":"contacts","dataType":"array","children":[
+                    {"category":"field","name":"email","validation":[{"rule":"required"}]}]}
+                ]}}
+                """);
+        assertThat(validator.validate(schema, Map.of())).isEmpty();
+        assertThat(validator.validate(schema, Map.of("contacts", List.of("", "ok"))))
+                .containsOnlyKeys("contacts[0].email");
     }
 }

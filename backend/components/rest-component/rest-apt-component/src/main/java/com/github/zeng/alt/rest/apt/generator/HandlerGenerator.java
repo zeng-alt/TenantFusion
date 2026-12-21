@@ -116,6 +116,11 @@ public final class HandlerGenerator {
 
         }
 
+        if (meta.getEnabledMethods().contains(MethodMeta.PATCH) && meta.getPatchBodyType().equals(meta.getEntityType())) {
+            final var jackson = ClassName.get("tools.jackson.databind", "ObjectMapper");
+            handlerBuilder.addField(jackson, "jsonMapper", Modifier.PRIVATE, Modifier.FINAL);
+            constructorBuilder.addParameter(jackson, "jsonMapper").addStatement("this.jsonMapper = jsonMapper");
+        }
         handlerBuilder.addMethod(constructorBuilder.build());
 
         for (MethodMeta method : meta.getEnabledMethods()) {
@@ -129,11 +134,6 @@ public final class HandlerGenerator {
 
         // 生成 sort 构建方法（始终生成，支持前端动态排序）
         handlerBuilder.addMethod(buildSortMethod(meta));
-
-        // 如果开启了 tree 且指定了 treeType，生成递归 DTO 转换方法
-        if (meta.getEnabledMethods().contains(MethodMeta.TREE) && meta.getTreeType() != null) {
-            handlerBuilder.addMethod(buildTreeDtoConversionMethod(meta, useMapStruct));
-        }
 
         return JavaFile.builder(meta.getGeneratedPackageName(), handlerBuilder.build())
                 .indent("    ")
@@ -545,8 +545,8 @@ public final class HandlerGenerator {
         TypeName idType = meta.getIdType();
         TypeName optionType = ParameterizedTypeName.get(ClassName.get(Option.class), entityType);
 
-        // patchType → updateType → entityType（三级 fallback）
-        ClassName patchBodyType = meta.getPatchType() != null ? meta.getPatchType() : meta.getEntityType();
+        final ClassName patchBodyType = meta.getPatchBodyType();
+        final boolean entityBody = patchBodyType.equals(entityType);
 
         builder.addAnnotation(
                 AnnotationSpec.builder(TRANSACTIONAL)
@@ -557,9 +557,15 @@ public final class HandlerGenerator {
                         .build());
 
         builder.addStatement("$T id = $T.valueOf(request.pathVariable($S))",
-                        idType, ClassName.get(Long.class), "id")
-                .addStatement("$T dto = request.body($T.class)", patchBodyType, patchBodyType)
-                .addStatement("$T result = repository.findById(id)", optionType)
+                        idType, ClassName.get(Long.class), "id");
+        if (entityBody) {
+            // 实体的默认值与初始化集合无法表示字段缺失，合并时同时检查原始 JSON。
+            builder.addStatement("var fields = request.body($T.class)", ClassName.get("tools.jackson.databind", "JsonNode"))
+                    .addStatement("var dto = jsonMapper.treeToValue(fields, $T.class)", patchBodyType);
+        } else {
+            builder.addStatement("$T dto = request.body($T.class)", patchBodyType, patchBodyType);
+        }
+        builder.addStatement("$T result = repository.findById(id)", optionType)
                 .beginControlFlow("if (result.isEmpty())")
                 .addStatement("return $T.notFound().build()", SERVER_RESPONSE)
                 .endControlFlow()
@@ -567,7 +573,8 @@ public final class HandlerGenerator {
 
         if (useMapStruct) {
             // 使用 MapStruct Mapper 合并（@MappingTarget）
-            builder.addStatement("$L.patchMergeEntity(dto, entity)", getPatchMapperFieldName(meta));
+            builder.addStatement("$L.patchMergeEntity(dto, entity$L)",
+                    getPatchMapperFieldName(meta), entityBody ? ", fields" : "");
         } else {
             // 零反射 null-safe 复制 — 按字段逐个 if-not-null，原生编译安全
             // 选用字段列表：patchType 字段 → updateType 字段 → 实体所有字段
@@ -605,8 +612,12 @@ public final class HandlerGenerator {
             // 同类字段：null-safe 直接复制（走 setter）
             for (String fieldName : sameTypeFields) {
                 String cap = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
-                builder.beginControlFlow("if (dto.$L() != null)", "get" + cap)
-                        .addStatement("entity.$L(dto.$L())", "set" + cap, "get" + cap)
+                if (entityBody) {
+                    builder.beginControlFlow("if (fields.hasNonNull($S))", fieldName);
+                } else {
+                    builder.beginControlFlow("if (dto.$L() != null)", "get" + cap);
+                }
+                builder.addStatement("entity.$L(dto.$L())", "set" + cap, "get" + cap)
                         .endControlFlow();
             }
 
@@ -1413,93 +1424,36 @@ public final class HandlerGenerator {
     // ========================================================================
 
     private static void buildTreeMethod(RepositoryMeta meta, MethodSpec.Builder builder, boolean useMapStruct) {
-        TypeName entityType = meta.getEntityType();
-        TypeName idType = meta.getIdType();
-        TypeName entityList = ParameterizedTypeName.get(ClassName.get(List.class), entityType);
-        TypeName entityMap = ParameterizedTypeName.get(ClassName.get(Map.class), idType, entityType);
-        ClassName treeType = meta.getTreeType();
-
-        builder.addAnnotation(
-                AnnotationSpec.builder(TRANSACTIONAL)
-                        .addMember("rollbackFor", "$T.class", Exception.class)
-                        .build());
-
-        // List<Entity> all = repository.findAll();
-        builder.addStatement("$T all = repository.findAll()", entityList);
-
-        // Map<Long, Entity> entityMap = new LinkedHashMap<>();
-        builder.addStatement("$T entityMap = new $T<>()", entityMap, ClassName.get(LinkedHashMap.class));
-
-        // for (Entity item : all) { entityMap.put(item.getId(), item); }
-        builder.beginControlFlow("for ($T item : all)", entityType)
-                .addStatement("entityMap.put(item.getId(), item)")
-                .endControlFlow();
-
-        // List<Entity> roots = new ArrayList<>();
-        builder.addStatement("$T roots = new $T<>()", entityList, ClassName.get(ArrayList.class));
-
-        // for (Entity item : all) { ... }
-        builder.beginControlFlow("for ($T item : all)", entityType);
-
-        builder.addStatement("$T parent = item.getParent()", entityType);
-        builder.beginControlFlow("if (parent != null && parent.getId() != null)")
-                .addStatement("$T p = entityMap.get(parent.getId())", entityType)
-                .beginControlFlow("if (p != null)")
-                .addStatement("p.getChildren().add(item)")
-                .endControlFlow()
-                .beginControlFlow("else")
-                .addStatement("roots.add(item)")
-                .endControlFlow()
-                .endControlFlow()
-                .beginControlFlow("else")
-                .addStatement("roots.add(item)")
-                .endControlFlow();
-
-        builder.endControlFlow();
-
-        if (treeType != null) {
-            // DTO conversion
-            TypeName dtoList = ParameterizedTypeName.get(ClassName.get(List.class), treeType);
-            builder.addStatement("$T dtoRoots = new $T<>()", dtoList, ClassName.get(ArrayList.class));
-            builder.beginControlFlow("for ($T root : roots)", entityType)
-                    .addStatement("dtoRoots.add(toTreeDto(root))")
-                    .endControlFlow();
-            builder.addStatement("return $T.ok().contentType($T.APPLICATION_JSON).body($T.success(dtoRoots))",
-                    SERVER_RESPONSE, MediaType.class, REST_RESPONSE);
-        } else {
-            builder.addStatement("return $T.ok().contentType($T.APPLICATION_JSON).body($T.success(roots))",
-                    SERVER_RESPONSE, MediaType.class, REST_RESPONSE);
-        }
-    }
-
-    /**
-     * 生成树形 DTO 转换的递归辅助方法
-     */
-    private static MethodSpec buildTreeDtoConversionMethod(RepositoryMeta meta, boolean useMapStruct) {
-        ClassName treeType = meta.getTreeType();
-        TypeName entityType = meta.getEntityType();
-        if (treeType == null) return null;
-
-        MethodSpec.Builder builder = MethodSpec.methodBuilder("toTreeDto")
-                .addModifiers(Modifier.PRIVATE)
-                .returns(treeType)
-                .addParameter(entityType, "entity");
-
+        final TypeName entity = meta.getEntityType();
+        final TypeName node = meta.getTreeType() != null ? meta.getTreeType() : entity;
+        final TypeName nodes = ParameterizedTypeName.get(ClassName.get(List.class), node);
+        final TypeName nodeMap = ParameterizedTypeName.get(ClassName.get(Map.class), meta.getIdType(), node);
+        final TypeName childrenMap = ParameterizedTypeName.get(ClassName.get(Map.class), meta.getIdType(), nodes);
+        builder.addAnnotation(AnnotationSpec.builder(TRANSACTIONAL).addMember("readOnly", "true").build())
+                .addStatement("var all = repository.findAll(new $T(), buildSort(request))", BOOLEAN_BUILDER)
+                .addStatement("$T nodeById = new $T<>()", nodeMap, HashMap.class)
+                .addStatement("$T childrenById = new $T<>()", childrenMap, HashMap.class)
+                .beginControlFlow("for ($T item : all)", entity);
         if (useMapStruct) {
-            builder.addStatement("$T dto = $L.toTreeDto(entity)", treeType, getMapperFieldName(meta));
+            builder.addStatement("var node = $L.toTreeDto(item)", getMapperFieldName(meta));
         } else {
-            builder.addStatement("$T dto = new $T()", treeType, treeType)
-                    .addStatement("$T.copyProperties(entity, dto)", BEAN_UTILS);
+            builder.addStatement("var node = new $T()", node)
+                    .addStatement("$T.copyProperties(item, node, $S)", BEAN_UTILS, "children");
         }
-
-        TypeName dtoList = ParameterizedTypeName.get(ClassName.get(List.class), treeType);
-        builder.addStatement("$T children = new $T<>()", dtoList, ClassName.get(ArrayList.class));
-        builder.beginControlFlow("for ($T child : entity.getChildren())", entityType)
-                .addStatement("children.add(toTreeDto(child))")
-                .endControlFlow();
-        builder.addStatement("dto.setChildren(children)");
-        builder.addStatement("return dto");
-        return builder.build();
+        // 只操作新建的节点，不触碰实体的懒加载集合。部分 DTO 的空 children getter 返回 null。
+        builder.addStatement("$T children = new $T<>()", nodes, ArrayList.class)
+                .addStatement("node.setChildren(children)")
+                .addStatement("childrenById.put(item.getId(), children)")
+                .addStatement("nodeById.put(item.getId(), node)")
+                .endControlFlow()
+                .addStatement("$T roots = new $T<>()", nodes, ArrayList.class)
+                .beginControlFlow("for ($T item : all)", entity)
+                .addStatement("var parent = item.getParent()")
+                .addStatement("var siblings = parent == null ? roots : childrenById.getOrDefault(parent.getId(), roots)")
+                .addStatement("siblings.add(nodeById.get(item.getId()))")
+                .endControlFlow()
+                .addStatement("return $T.ok().contentType($T.APPLICATION_JSON).body($T.success(roots))",
+                        SERVER_RESPONSE, MediaType.class, REST_RESPONSE);
     }
 
     // ========================================================================

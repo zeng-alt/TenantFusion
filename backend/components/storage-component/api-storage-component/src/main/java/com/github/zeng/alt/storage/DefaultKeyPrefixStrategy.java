@@ -12,8 +12,8 @@ public class DefaultKeyPrefixStrategy implements KeyPrefixStrategy {
     private final String keyPrefix;
 
     public DefaultKeyPrefixStrategy(String keyPrefix) {
-        //前缀为空 则返回空前缀
-        this.keyPrefix = !StringUtils.hasText(keyPrefix) ? "" : keyPrefix + ":";
+        final String prefix = StringUtils.hasText(keyPrefix) ? keyPrefix : "";
+        this.keyPrefix = prefix.isEmpty() || prefix.endsWith(":") ? prefix : prefix + ":";
     }
 
     /**

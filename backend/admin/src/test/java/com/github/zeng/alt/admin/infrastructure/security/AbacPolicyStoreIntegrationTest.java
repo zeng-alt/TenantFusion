@@ -5,21 +5,9 @@ import com.github.zeng.alt.admin.domain.command.AbacPolicyOrderCmd;
 import com.github.zeng.alt.admin.domain.service.AbacPolicyWriteService;
 import com.github.zeng.alt.admin.domain.port.security.AbacManagementAccess;
 import com.github.zeng.alt.admin.domain.port.security.AbacPolicyMaintenance;
-import com.github.zeng.alt.admin.infrastructure.entity.AbacPermissionResource;
-import com.github.zeng.alt.admin.infrastructure.entity.DataPermissionResource;
-import com.github.zeng.alt.admin.infrastructure.entity.Department;
-import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
-import com.github.zeng.alt.admin.infrastructure.entity.DictData;
-import com.github.zeng.alt.admin.infrastructure.entity.DictType;
-import com.github.zeng.alt.admin.infrastructure.entity.HttpResource;
-import com.github.zeng.alt.admin.infrastructure.entity.MenuResource;
-import com.github.zeng.alt.admin.infrastructure.entity.Permission;
+import com.github.zeng.alt.admin.infrastructure.entity.AdminJpaTestHelper;
 import com.github.zeng.alt.admin.infrastructure.entity.PolicyRule;
-import com.github.zeng.alt.admin.infrastructure.entity.Role;
-import com.github.zeng.alt.admin.infrastructure.entity.RolePermission;
-import com.github.zeng.alt.admin.infrastructure.entity.User;
-import com.github.zeng.alt.admin.infrastructure.entity.UserResource;
-import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
+import com.github.zeng.alt.admin.infrastructure.repository.BusinessPermissionRepository;
 import com.github.zeng.alt.admin.infrastructure.repository.PolicyRuleRepository;
 import com.github.zeng.alt.security.abac.AbacContext;
 import com.github.zeng.alt.security.abac.AbacPolicy;
@@ -35,9 +23,6 @@ import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.vavr.control.Either;
 import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
-import org.hibernate.boot.MetadataSources;
-import org.hibernate.boot.registry.StandardServiceRegistry;
-import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -63,25 +48,13 @@ import static org.mockito.Mockito.when;
  * @since 0.0.1-SNAPSHOT
  */
 class AbacPolicyStoreIntegrationTest {
-    private static StandardServiceRegistry registry;
     private static SessionFactory factory;
 
     @BeforeAll
     static void setUp() {
-        registry = new StandardServiceRegistryBuilder()
-                .applySetting("hibernate.connection.url", "jdbc:h2:mem:abac_policy_store;DB_CLOSE_DELAY=-1")
-                .applySetting("hibernate.connection.driver_class", "org.h2.Driver")
-                .applySetting("hibernate.hbm2ddl.auto", "create-drop")
-                .applySetting("hibernate.jpa_callbacks.enabled", false)
-                .applySetting("hibernate.physical_naming_strategy",
-                        "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy")
-                .applySetting("hibernate.tenant_identifier_resolver", new ContextResolver())
-                .build();
-        final var metadata = new MetadataSources(registry);
-        List.of(AbacPermissionResource.class, DataPermissionResource.class, Department.class, DictData.class, DictType.class, HttpResource.class,
-                MenuResource.class, Permission.class, PolicyRule.class, Role.class, RolePermission.class,
-                User.class, UserResource.class, UserRole.class).forEach(metadata::addAnnotatedClass);
-        factory = metadata.buildMetadata().buildSessionFactory();
+        factory = AdminJpaTestHelper.h2("abac_policy_store")
+                .setCurrentTenantIdentifierResolver(new ContextResolver())
+                .buildSessionFactory();
         factory.inTransaction(session -> session.createNativeMutationQuery("""
                 insert into main_permission
                     (permission_id, resource_type, code, service_id, tenant_by, is_enabled, is_deleted, requires_policy)
@@ -98,9 +71,6 @@ class AbacPolicyStoreIntegrationTest {
     static void close() {
         if (factory != null) {
             factory.close();
-        }
-        if (registry != null) {
-            StandardServiceRegistryBuilder.destroy(registry);
         }
     }
 

@@ -39,7 +39,7 @@ public class JetCacheStringOperations implements CacheStringOperations {
 
     @Override
     public <T> void set(String key, T value, Duration duration) {
-        cache.put(wrap(key), value, duration.toMillis(), TimeUnit.MINUTES);
+        cache.put(wrap(key), value, duration.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -54,14 +54,14 @@ public class JetCacheStringOperations implements CacheStringOperations {
 
     @Override
     public <T> Boolean setIfAbsent(String key, T value, Duration duration) {
-        return cache.PUT_IF_ABSENT(wrap(key), value, duration.toMillis(), TimeUnit.MINUTES).isSuccess();
+        return cache.PUT_IF_ABSENT(wrap(key), value, duration.toMillis(), TimeUnit.MILLISECONDS).isSuccess();
     }
 
     @Override
     public Boolean expire(String key, Duration duration) {
         Object value = cache.get(wrap(key));
         if (value != null) {
-            cache.put(wrap(key), value, duration.toMillis(), TimeUnit.MINUTES);
+            cache.put(wrap(key), value, duration.toMillis(), TimeUnit.MILLISECONDS);
             return true;
         }
         return false;
@@ -69,8 +69,13 @@ public class JetCacheStringOperations implements CacheStringOperations {
 
     @Override
     public Long getExpire(String key) {
-        // JetCache 不提供获取 TTL 的 API
-        return -1L;
+        // JetCache 只能判断是否存在，沿用旧接口的 -1 表示无法给出剩余秒数。
+        return hasKey(key) ? -1L : -2L;
+    }
+
+    @Override
+    public boolean supportsExpirationQuery() {
+        return false;
     }
 
     @Override
@@ -105,7 +110,7 @@ public class JetCacheStringOperations implements CacheStringOperations {
 
     @Override
     public Boolean hasKey(String key) {
-        return cache.GET(key).isSuccess();
+        return cache.GET(wrap(key)).isSuccess();
     }
 
     @Override
@@ -124,16 +129,17 @@ public class JetCacheStringOperations implements CacheStringOperations {
                 10,                      // 锁持有 10 秒
                 TimeUnit.SECONDS,
                 () -> {
-                    Object old = cache.get(realKey);
-                    if (old == null) {
-                        old = "0";
-                    }
-
-                    long newVal = ((Long) old) + delta;
+                    final Object old = cache.get(realKey);
+                    final long newVal = (old == null ? 0L : ((Number) old).longValue()) + delta;
                     cache.put(realKey, newVal);
 
                     return newVal;
                 }
         );
+    }
+
+    @Override
+    public boolean supportsPatternDeletion() {
+        return false;
     }
 }

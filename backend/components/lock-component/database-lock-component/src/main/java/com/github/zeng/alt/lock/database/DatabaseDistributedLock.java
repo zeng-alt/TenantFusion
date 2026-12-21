@@ -1,26 +1,27 @@
 package com.github.zeng.alt.lock.database;
 
 import com.github.zeng.alt.lock.api.DistributedLock;
+import com.github.zeng.alt.lock.exception.LockException;
+import com.github.zeng.alt.lock.model.LockInfo;
+import io.vavr.control.Option;
+import lombok.RequiredArgsConstructor;
 
 import java.util.concurrent.TimeUnit;
 
 /**
  * 数据库分布式锁，基于 sys_distributed_lock 表实现
- * 每个实例使用唯一 instanceId，通过 INSERT / UPDATE / DELETE 进行锁管理
+ * 按句柄及持有线程保留加锁凭据，过期句柄无法释放后续租约。
  *
  * @author zengJiaJun
  * @since 2026年06月04日
  * @version 1.0
  */
+@RequiredArgsConstructor
 public class DatabaseDistributedLock implements DistributedLock {
 
     private final DatabaseLockTemplate template;
     private final String name;
-
-    public DatabaseDistributedLock(DatabaseLockTemplate template, String name) {
-        this.template = template;
-        this.name = name;
-    }
+    private final ThreadLocal<LockInfo> held = new ThreadLocal<>();
 
     @Override
     public String name() {
@@ -29,61 +30,40 @@ public class DatabaseDistributedLock implements DistributedLock {
 
     @Override
     public boolean tryLock() {
-        return template.acquireLock(name, -1L);
+        return tryLock(0, TimeUnit.MILLISECONDS);
     }
 
     @Override
     public boolean tryLock(long waitTime, TimeUnit unit) {
-        long deadline = System.currentTimeMillis() + unit.toMillis(waitTime);
-        do {
-            if (template.acquireLock(name, -1L)) {
-                return true;
-            }
-            sleepQuietly(50);
-        } while (System.currentTimeMillis() < deadline);
-        return false;
+        return tryLock(waitTime, -1, unit);
     }
 
     @Override
     public boolean tryLock(long waitTime, long leaseTime, TimeUnit unit) {
-        long deadline = System.currentTimeMillis() + unit.toMillis(waitTime);
-        long expireAtMillis = System.currentTimeMillis() + unit.toMillis(leaseTime);
-        do {
-            if (template.acquireLock(name, expireAtMillis)) {
-                return true;
-            }
-            sleepQuietly(50);
-        } while (System.currentTimeMillis() < deadline);
-        return false;
+        final long lease = leaseTime > 0 ? Math.max(1, unit.toMillis(leaseTime)) : -1;
+        return template.acquire(name, lease, unit.toMillis(waitTime)).peek(held::set).isDefined();
     }
 
     @Override
     public void lock() {
-        while (!tryLock(5, TimeUnit.SECONDS)) {
-            // 持续重试直到获取锁
+        if (!tryLock(Long.MAX_VALUE, TimeUnit.MILLISECONDS)) {
+            throw new LockException("等待数据库锁时被中断");
         }
     }
 
     @Override
     public void unlock() {
-        template.releaseLock(name);
+        Option.of(held.get()).peek(template::releaseLock);
+        held.remove();
     }
 
     @Override
     public boolean isHeldByCurrentThread() {
-        return template.isHeldByCurrentThread(name);
+        return Option.of(held.get()).exists(template::isHeld);
     }
 
     @Override
     public boolean isLocked() {
         return template.isLocked(name);
-    }
-
-    private static void sleepQuietly(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 }

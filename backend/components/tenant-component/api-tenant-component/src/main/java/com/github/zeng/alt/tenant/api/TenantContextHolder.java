@@ -78,6 +78,7 @@ public final class TenantContextHolder {
     }
 
     public static void switchTenant(String tenant) {
+        clear();
         setTenantId(tenant);
     }
 }

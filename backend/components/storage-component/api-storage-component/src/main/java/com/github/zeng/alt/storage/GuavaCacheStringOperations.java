@@ -1,129 +1,111 @@
 package com.github.zeng.alt.storage;
 
-import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import org.springframework.util.PatternMatchUtils;
 
 import java.time.Duration;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Arrays;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
+/** 本地字符串存储，条目到期后按缺失处理。 */
 public class GuavaCacheStringOperations implements CacheStringOperations {
 
-    private final Cache<String, Object> cache = CacheBuilder.newBuilder()
-            .expireAfterWrite(1, TimeUnit.DAYS)
-            .expireAfterAccess(2, TimeUnit.HOURS)
-            .build();
+    private static final Duration DEFAULT_TTL = Duration.ofDays(1);
+    private final ConcurrentMap<String, Entry> entries = CacheBuilder.newBuilder().<String, Entry>build().asMap();
+    private volatile long nextCleanup;
 
-    // 用于 pattern 删除索引
-    private final Set<String> keyIndex = ConcurrentHashMap.newKeySet();
-
-    private final AtomicLong counter = new AtomicLong(0);
-
-    // ---------------- set ----------------
+    /**
+     * @param value 缓存值
+     * @param deadline 到期时刻，单位为 Unix 毫秒
+     */
+    private record Entry(Object value, long deadline) {
+        boolean expired() {
+            return System.currentTimeMillis() >= deadline;
+        }
+    }
 
     @Override
     public <T> void set(String key, T value) {
-        cache.put(key, value);
-        keyIndex.add(key);
+        set(key, value, DEFAULT_TTL);
     }
 
     @Override
     public <T> void set(String key, T value, Duration duration) {
-        cache.put(key, value);
-        keyIndex.add(key);
-
-        // Guava 不支持 per-key TTL，这里忽略或交给全局 TTL
+        entries.put(key, new Entry(value, deadline(duration)));
     }
 
-    // ---------------- get ----------------
+    private long deadline(Duration duration) {
+        // Guava 的全局写入过期时间会截短长租期，例如 7 天的登录会话。
+        // 每次读取都检查到期时间，写入时顺带回收不再读取的过期条目。
+        final long now = System.currentTimeMillis();
+        if (now >= nextCleanup) {
+            nextCleanup = now + TimeUnit.MINUTES.toMillis(1);
+            entries.entrySet().removeIf(entry -> entry.getValue().deadline() <= now);
+        }
+        return now + duration.toMillis();
+    }
+
+    private Entry current(String key) {
+        final Entry entry = entries.get(key);
+        if (entry != null && entry.expired()) {
+            entries.remove(key, entry);
+            return null;
+        }
+        return entry;
+    }
 
     @Override
     public <T> T get(String key, Class<T> clazz) {
-        Object value = cache.getIfPresent(key);
-        return clazz.cast(value);
+        final Entry entry = current(key);
+        return entry == null ? null : clazz.cast(entry.value());
     }
-
-    // ---------------- setIfAbsent ----------------
 
     @Override
     public <T> Boolean setIfAbsent(String key, T value) {
-        if (cache.getIfPresent(key) == null) {
-            cache.put(key, value);
-            keyIndex.add(key);
-            return true;
-        }
-        return false;
+        return setIfAbsent(key, value, DEFAULT_TTL);
     }
 
     @Override
     public <T> Boolean setIfAbsent(String key, T value, Duration duration) {
-        return setIfAbsent(key, value);
+        final var candidate = new Entry(value, deadline(duration));
+        return entries.compute(key, (k, old) -> old == null || old.expired() ? candidate : old) == candidate;
     }
-
-    // ---------------- expire（Guava限制） ----------------
 
     @Override
     public Boolean expire(String key, Duration duration) {
-        // Guava 不支持单 key 过期修改
-        return false;
+        final long expiresAt = deadline(duration);
+        return entries.computeIfPresent(key, (k, old) ->
+                old.expired() ? null : new Entry(old.value(), expiresAt)) != null;
     }
 
     @Override
     public Long getExpire(String key) {
-        return -1L;
+        final Entry entry = current(key);
+        return entry == null ? -2L : Math.max(0L, entry.deadline() - System.currentTimeMillis()) / 1000;
     }
-
-    // ---------------- delete ----------------
 
     @Override
     public Boolean delete(String key) {
-        cache.invalidate(key);
-        keyIndex.remove(key);
-        return true;
+        final Entry entry = entries.remove(key);
+        return entry != null && !entry.expired();
     }
 
     @Override
     public long delete(String... keys) {
-        long count = 0;
-
-        for (String key : keys) {
-            cache.invalidate(key);
-            keyIndex.remove(key);
-            count++;
-        }
-
-        return count;
+        return keys == null ? 0 : Arrays.stream(keys).filter(this::delete).count();
     }
-
-    // ---------------- pattern delete ----------------
 
     @Override
     public long deleteByPattern(String pattern) {
-
-        long count = 0;
-
-        for (String key : keyIndex.toArray(new String[0])) {
-
-            if (match(key, pattern)) {
-                cache.invalidate(key);
-                keyIndex.remove(key);
-                count++;
-            }
-        }
-
-        return count;
+        return entries.keySet().stream().filter(key -> PatternMatchUtils.simpleMatch(pattern, key))
+                .filter(this::delete).count();
     }
-
-    // ---------------- hasKey ----------------
 
     @Override
     public Boolean hasKey(String key) {
-        return cache.getIfPresent(key) != null;
+        return current(key) != null;
     }
-
-    // ---------------- increment ----------------
 
     @Override
     public Long increment(String key) {
@@ -132,38 +114,9 @@ public class GuavaCacheStringOperations implements CacheStringOperations {
 
     @Override
     public Long increment(String key, long delta) {
-
-        Object val = cache.getIfPresent(key);
-
-        long current = (val == null) ? 0 : (Long) val;
-        long next = current + delta;
-
-        cache.put(key, next);
-        keyIndex.add(key);
-
-        return counter.addAndGet(delta); // 或 return next
-    }
-
-    // ---------------- pattern match ----------------
-
-    private boolean match(String key, String pattern) {
-        // 简单实现：支持 *
-        if (pattern.equals("*")) {
-            return true;
-        }
-
-        if (pattern.startsWith("*") && pattern.endsWith("*")) {
-            return key.contains(pattern.replace("*", ""));
-        }
-
-        if (pattern.startsWith("*")) {
-            return key.endsWith(pattern.substring(1));
-        }
-
-        if (pattern.endsWith("*")) {
-            return key.startsWith(pattern.substring(0, pattern.length() - 1));
-        }
-
-        return key.equals(pattern);
+        final long expiresAt = deadline(DEFAULT_TTL);
+        return (Long) entries.compute(key, (k, old) -> old == null || old.expired()
+                ? new Entry(delta, expiresAt)
+                : new Entry(((Number) old.value()).longValue() + delta, old.deadline())).value();
     }
 }

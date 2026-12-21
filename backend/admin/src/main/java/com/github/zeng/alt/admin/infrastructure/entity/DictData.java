@@ -11,6 +11,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.Objects;
+
 /**
  * @author zengJiaJun
  * @version 1.0
@@ -56,7 +58,7 @@ public class DictData extends TenantBaseEntity<Long> {
     /**
      * 是否默认（Y是 N否）
      */
-    private Boolean isDefault = false;
+    private Boolean isDefault;
 
     /**
      * 备注
@@ -67,7 +69,7 @@ public class DictData extends TenantBaseEntity<Long> {
      * 状态（0正常 1停用）
      */
     @Column(name = "is_enabled")
-    private Boolean enabled = true;
+    private Boolean enabled;
 
     /**
      * 字典类型编码
@@ -79,6 +81,12 @@ public class DictData extends TenantBaseEntity<Long> {
     @Transient
     @JsonIgnore
     private transient Boolean oldIsDefault;
+
+    @PrePersist
+    void initializeDefaults() {
+        isDefault = Objects.requireNonNullElse(isDefault, false);
+        enabled = Objects.requireNonNullElse(enabled, true);
+    }
 
     @Override
     public @org.jspecify.annotations.Nullable Long getId() {

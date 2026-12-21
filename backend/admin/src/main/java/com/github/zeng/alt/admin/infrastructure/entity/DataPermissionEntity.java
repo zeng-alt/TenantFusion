@@ -6,15 +6,17 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.FetchType;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -37,12 +39,17 @@ public class DataPermissionEntity extends TenantBaseEntity<Long> {
     private String roleCode;
     @Column(name = "scope_type", length = 64, nullable = false)
     private String scope;
-    @Column(name = "is_enabled")
-    private boolean enabled = true;
+    @Column(name = "is_enabled", nullable = false)
+    private Boolean enabled;
     @ElementCollection
     @CollectionTable(name = "main_data_permission_department", joinColumns = @JoinColumn(name = "data_permission_id"))
     @Column(name = "dept_id")
     private Set<Long> departmentIds = new HashSet<>();
+
+    @PrePersist
+    void initializeDefaults() {
+        enabled = Objects.requireNonNullElse(enabled, true);
+    }
 
     @Override
     public Long getId() {

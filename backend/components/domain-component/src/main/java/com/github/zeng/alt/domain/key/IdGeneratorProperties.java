@@ -28,7 +28,7 @@ public class IdGeneratorProperties {
 
 	/**
 	 * 起始值（10ms）
-	 * 2014-09-01 00:00:00 +0000 UTC的unix值
+	 * 历史默认值 1409529600 直接按 10ms 计，保持已有 ID 的时间基准。
 	 */
 	private volatile long startTimestampIn10ms = 1409529600;
 	

@@ -5,6 +5,9 @@ plugins {
 description = "REST 注解 APT 处理器"
 
 dependencies {
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.assertj:assertj-core")
+
     api(project(":backend:components:rest-component:rest-annotation-component"))
     api(project(":backend:components:api-component"))
     api("com.squareup:javapoet:1.13.0")

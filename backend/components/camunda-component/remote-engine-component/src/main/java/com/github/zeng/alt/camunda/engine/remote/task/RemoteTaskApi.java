@@ -7,12 +7,16 @@ import com.github.zeng.alt.camunda.engine.api.task.TaskApi;
 import com.github.zeng.alt.camunda.engine.api.task.TaskInfo;
 import com.github.zeng.alt.camunda.engine.api.task.TaskQuery;
 import com.github.zeng.alt.camunda.engine.remote.RemoteSupport;
+import feign.FeignException;
+import io.vavr.control.Option;
+import io.vavr.control.Try;
 import org.camunda.community.rest.client.api.HistoryApiClient;
 import org.camunda.community.rest.client.api.TaskApiClient;
 import org.camunda.community.rest.client.model.CommentDto;
 import org.camunda.community.rest.client.model.CompleteTaskDto;
 import org.camunda.community.rest.client.model.HistoricProcessInstanceDto;
 import org.camunda.community.rest.client.model.HistoricProcessInstanceQueryDto;
+import org.camunda.community.rest.client.model.HistoricTaskInstanceQueryDto;
 import org.camunda.community.rest.client.model.TaskQueryDto;
 import org.camunda.community.rest.client.model.TaskQueryDtoSortingInner;
 import org.camunda.community.rest.client.model.TaskWithAttachmentAndCommentDto;
@@ -49,7 +53,10 @@ public class RemoteTaskApi implements TaskApi {
             dto.setProcessDefinitionNameLike("%" + query.getProcessDefinitionName() + "%");
         }
         if (StringUtils.hasText(query.getUserId())) {
-            dto.setAssignee(query.getUserId());
+            final var participant = new TaskQueryDto();
+            participant.setAssignee(query.getUserId());
+            participant.setCandidateUser(query.getUserId());
+            dto.setOrQueries(List.of(participant));
         }
         if (StringUtils.hasText(query.getInitiator())) {
             HistoricProcessInstanceQueryDto hpiQuery = new HistoricProcessInstanceQueryDto();
@@ -109,8 +116,33 @@ public class RemoteTaskApi implements TaskApi {
 
     @Override
     public TaskInfo get(String taskId) {
-        TaskWithAttachmentAndCommentDto dto = taskApiClient.getTask(taskId).getBody();
-        return dto == null ? null : toInfo(dto);
+        return Try.of(() -> Option.of(taskApiClient.getTask(taskId).getBody()))
+                .recover(FeignException.NotFound.class, ignored -> Option.none())
+                .get().map(this::toInfo).getOrElse(() -> historicTask(taskId));
+    }
+
+    private TaskInfo historicTask(String taskId) {
+        final var query = new HistoricTaskInstanceQueryDto();
+        query.setTaskId(taskId);
+        final var task = Option.of(historyApiClient.queryHistoricTaskInstances(0, 1, query).getBody())
+                .filter(tasks -> !tasks.isEmpty()).map(List::getFirst)
+                .getOrElseThrow(() -> new IllegalStateException("任务不存在: " + taskId));
+        return TaskInfo.builder()
+                .id(task.getId())
+                .name(task.getName())
+                .description(task.getDescription())
+                .taskDefinitionKey(task.getTaskDefinitionKey())
+                .assignee(task.getAssignee())
+                .owner(task.getOwner())
+                .createTime(RemoteSupport.toLocalDateTime(task.getStartTime()))
+                .dueDate(RemoteSupport.toLocalDateTime(task.getDue()))
+                .followUpDate(RemoteSupport.toLocalDateTime(task.getFollowUp()))
+                .priority(task.getPriority())
+                .processInstanceId(task.getProcessInstanceId())
+                .executionId(task.getExecutionId())
+                .processDefinitionId(task.getProcessDefinitionId())
+                .tenantId(task.getTenantId())
+                .build();
     }
 
     @Override

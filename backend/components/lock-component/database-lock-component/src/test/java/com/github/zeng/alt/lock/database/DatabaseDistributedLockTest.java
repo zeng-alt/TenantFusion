@@ -3,7 +3,6 @@ package com.github.zeng.alt.lock.database;
 import com.github.zeng.alt.lock.api.DistributedLock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
@@ -53,8 +52,7 @@ class DatabaseDistributedLockTest {
     @Test
     void testTryLockDoubleFailure() {
         assertTrue(lock.tryLock());
-        // H2 throws DuplicateKeyException on duplicate INSERT (PK constraint)
-        assertThrows(DuplicateKeyException.class, () -> lock.tryLock());
+        assertFalse(lock.tryLock());
     }
 
     @Test
@@ -102,5 +100,17 @@ class DatabaseDistributedLockTest {
         assertTrue(lock.isLocked());
         lock.close();
         assertFalse(lock.isLocked());
+    }
+
+    @Test
+    void expiredHandleCannotReleaseItsSuccessor() throws InterruptedException {
+        assertTrue(lock.tryLock(0, 30, TimeUnit.MILLISECONDS));
+        final DistributedLock successor = lockTemplate.getLock(lock.name());
+        assertTrue(successor.tryLock(1000, 5000, TimeUnit.MILLISECONDS));
+        assertFalse(lock.isHeldByCurrentThread());
+        lock.unlock();
+        assertTrue(successor.isHeldByCurrentThread());
+        assertTrue(successor.isLocked());
+        successor.unlock();
     }
 }

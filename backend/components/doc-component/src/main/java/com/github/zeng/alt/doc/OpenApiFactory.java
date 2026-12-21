@@ -1,6 +1,7 @@
 package com.github.zeng.alt.doc;
 
 import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.ExternalDocumentation;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import org.springframework.stereotype.Component;
@@ -41,6 +42,10 @@ public class OpenApiFactory {
 
         openApi.servers(serverBuilder.build(p.getServers()));
 
+        final var docs = p.getExternalDocs();
+        if (docs != null) {
+            openApi.externalDocs(new ExternalDocumentation().url(docs.getUrl()).description(docs.getDescription()));
+        }
         return openApi;
     }
 

@@ -168,4 +168,24 @@ public class RefreshableOssTemplate implements OssTemplate {
     public void ensureBucketExists(String bucketName) {
         delegateRef.get().ensureBucketExists(bucketName);
     }
+
+    @Override
+    public InputStream download(String bucketName, String fileName) {
+        return delegateRef.get().download(bucketName, fileName);
+    }
+
+    @Override
+    public OssFileInfo getFileInfo(String bucketName, String fileName) {
+        return delegateRef.get().getFileInfo(bucketName, fileName);
+    }
+
+    @Override
+    public String getUrl(String bucketName, String fileName) {
+        return delegateRef.get().getUrl(bucketName, fileName);
+    }
+
+    @Override
+    public String presignedGetUrl(String bucketName, String fileName, int expiration) {
+        return delegateRef.get().presignedGetUrl(bucketName, fileName, expiration);
+    }
 }

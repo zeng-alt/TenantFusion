@@ -9,6 +9,7 @@ import org.springframework.core.log.LogMessage;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -55,24 +56,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(InputStream inputStream, String fileName, String contentType) {
-        String fullPath = buildFullPath(fileName);
-        String bucketName = properties.getBucketName();
-        try {
-            PutObjectRequest.Builder builder = PutObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(fullPath);
-            if (StringUtils.hasText(contentType)) {
-                builder.contentType(contentType);
-            }
-            PutObjectResponse response = s3Client.putObject(
-                    builder.build(),
-                    RequestBody.fromInputStream(inputStream, -1)
-            );
-            log.debug(LogMessage.format("OSS upload success: bucket=%s, key=%s, etag=%s", bucketName, fullPath, response.eTag()));
-            return buildFileInfo(fullPath, contentType, response);
-        } catch (S3Exception e) {
-            throw new OssException("OSS upload failed: " + fullPath, e);
-        }
+        return upload(properties.getBucketName(), inputStream, fileName, contentType);
     }
 
     @Override
@@ -82,24 +66,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(byte[] data, String fileName, String contentType) {
-        String fullPath = buildFullPath(fileName);
-        String bucketName = properties.getBucketName();
-        try {
-            PutObjectRequest.Builder builder = PutObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(fullPath);
-            if (StringUtils.hasText(contentType)) {
-                builder.contentType(contentType);
-            }
-            PutObjectResponse response = s3Client.putObject(
-                    builder.build(),
-                    RequestBody.fromBytes(data)
-            );
-            log.debug(LogMessage.format("OSS upload success: bucket=%s, key=%s, etag=%s", bucketName, fullPath, response.eTag()));
-            return buildFileInfo(fullPath, contentType, response);
-        } catch (S3Exception e) {
-            throw new OssException("OSS upload failed: " + fullPath, e);
-        }
+        return upload(properties.getBucketName(), data, fileName, contentType);
     }
 
     @Override
@@ -125,11 +92,16 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public InputStream download(String fileName) {
+        return download(properties.getBucketName(), fileName);
+    }
+
+    @Override
+    public InputStream download(String bucketName, String fileName) {
         String fullPath = buildFullPath(fileName);
         try {
             ResponseInputStream<GetObjectResponse> response = s3Client.getObject(
                     GetObjectRequest.builder()
-                            .bucket(properties.getBucketName())
+                            .bucket(bucketName)
                             .key(fullPath)
                             .build()
             );
@@ -143,18 +115,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public void delete(String fileName) {
-        String fullPath = buildFullPath(fileName);
-        try {
-            s3Client.deleteObject(
-                    DeleteObjectRequest.builder()
-                            .bucket(properties.getBucketName())
-                            .key(fullPath)
-                            .build()
-            );
-            log.debug(LogMessage.format("OSS delete success: bucket=%s, key=%s", properties.getBucketName(), fullPath));
-        } catch (S3Exception e) {
-            throw new OssException("OSS delete failed: " + fullPath, e);
-        }
+        delete(properties.getBucketName(), fileName);
     }
 
     @Override
@@ -177,33 +138,25 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public boolean exists(String fileName) {
-        String fullPath = buildFullPath(fileName);
-        try {
-            s3Client.headObject(
-                    HeadObjectRequest.builder()
-                            .bucket(properties.getBucketName())
-                            .key(fullPath)
-                            .build()
-            );
-            return true;
-        } catch (NoSuchKeyException e) {
-            return false;
-        } catch (S3Exception e) {
-            return false;
-        }
+        return exists(properties.getBucketName(), fileName);
     }
 
     @Override
     public OssFileInfo getFileInfo(String fileName) {
+        return getFileInfo(properties.getBucketName(), fileName);
+    }
+
+    @Override
+    public OssFileInfo getFileInfo(String bucketName, String fileName) {
         String fullPath = buildFullPath(fileName);
         try {
             HeadObjectResponse response = s3Client.headObject(
                     HeadObjectRequest.builder()
-                            .bucket(properties.getBucketName())
+                            .bucket(bucketName)
                             .key(fullPath)
                             .build()
             );
-            return buildFileInfo(fullPath, response);
+            return buildFileInfo(bucketName, fullPath, response);
         } catch (NoSuchKeyException e) {
             return null;
         } catch (S3Exception e) {
@@ -213,11 +166,16 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public String getUrl(String fileName) {
+        return getUrl(properties.getBucketName(), fileName);
+    }
+
+    @Override
+    public String getUrl(String bucketName, String fileName) {
         String fullPath = buildFullPath(fileName);
-        if (!exists(fileName)) {
+        if (!exists(bucketName, fileName)) {
             return null;
         }
-        return buildObjectUrl(fullPath);
+        return buildObjectUrl(bucketName, fullPath);
     }
 
     @Override
@@ -283,12 +241,17 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public String presignedGetUrl(String fileName, int expiration) {
+        return presignedGetUrl(properties.getBucketName(), fileName, expiration);
+    }
+
+    @Override
+    public String presignedGetUrl(String bucketName, String fileName, int expiration) {
         String fullPath = buildFullPath(fileName);
         try {
             GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
                     .signatureDuration(Duration.ofSeconds(expiration))
                     .getObjectRequest(GetObjectRequest.builder()
-                            .bucket(properties.getBucketName())
+                            .bucket(bucketName)
                             .key(fullPath)
                             .build())
                     .build();
@@ -371,17 +334,17 @@ public class S3OssTemplate implements OssTemplate {
     /**
      * 从 HeadObject 响应构建 OssFileInfo
      */
-    private OssFileInfo buildFileInfo(String fullPath, HeadObjectResponse response) {
+    private OssFileInfo buildFileInfo(String bucketName, String fullPath, HeadObjectResponse response) {
         OssFileInfo info = new OssFileInfo();
         info.setFileName(stripBasePath(fullPath));
         info.setSize(response.contentLength());
         info.setContentType(response.contentType());
         info.setEtag(response.eTag());
-        info.setBucketName(properties.getBucketName());
+        info.setBucketName(bucketName);
         info.setLastModified(response.lastModified() != null
                 ? LocalDateTime.ofInstant(response.lastModified(), ZoneId.systemDefault())
                 : null);
-        info.setUrl(buildObjectUrl(fullPath));
+        info.setUrl(buildObjectUrl(bucketName, fullPath));
         return info;
     }
 
@@ -404,7 +367,10 @@ public class S3OssTemplate implements OssTemplate {
             }
             PutObjectResponse response = s3Client.putObject(
                     builder.build(),
-                    RequestBody.fromInputStream(inputStream, -1)
+                    RequestBody.fromContentProvider(
+                            ContentStreamProvider.fromInputStream(inputStream),
+                            StringUtils.hasText(contentType) ? contentType : "application/octet-stream"
+                    )
             );
             log.debug(LogMessage.format("OSS upload (bucket-aware) success: bucket=%s, key=%s, etag=%s", bucketName, fullPath, response.eTag()));
             return buildFileInfo(bucketName, fullPath, contentType, response);
@@ -433,7 +399,9 @@ public class S3OssTemplate implements OssTemplate {
                     RequestBody.fromBytes(data)
             );
             log.debug(LogMessage.format("OSS upload (bucket-aware) success: bucket=%s, key=%s, etag=%s", bucketName, fullPath, response.eTag()));
-            return buildFileInfo(bucketName, fullPath, contentType, response);
+            final var uploaded = buildFileInfo(bucketName, fullPath, contentType, response);
+            uploaded.setSize((long) data.length);
+            return uploaded;
         } catch (S3Exception e) {
             throw new OssException("OSS upload failed to bucket " + bucketName + ": " + fullPath, e);
         }
@@ -450,10 +418,11 @@ public class S3OssTemplate implements OssTemplate {
                             .build()
             );
             return true;
-        } catch (NoSuchKeyException e) {
-            return false;
         } catch (S3Exception e) {
-            return false;
+            if (e instanceof NoSuchKeyException || e.statusCode() == 404) {
+                return false;
+            }
+            throw new OssException("OSS head failed: " + fullPath, e);
         }
     }
 
@@ -478,11 +447,12 @@ public class S3OssTemplate implements OssTemplate {
         try {
             s3Client.headBucket(b -> b.bucket(bucketName));
             log.debug(LogMessage.format("OSS bucket already exists: %s", bucketName));
-        } catch (software.amazon.awssdk.services.s3.model.NoSuchBucketException e) {
+        } catch (S3Exception e) {
+            if (!(e instanceof NoSuchBucketException) && e.statusCode() != 404) {
+                throw new OssException("Failed to check bucket " + bucketName, e);
+            }
             s3Client.createBucket(b -> b.bucket(bucketName));
             log.info(LogMessage.format("OSS bucket created: %s", bucketName));
-        } catch (S3Exception e) {
-            log.warn(LogMessage.format("Failed to ensure bucket exists '%s': %s", bucketName, e.getMessage()));
         }
     }
 

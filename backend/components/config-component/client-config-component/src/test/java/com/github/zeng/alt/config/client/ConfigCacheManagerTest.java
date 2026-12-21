@@ -1,10 +1,13 @@
 package com.github.zeng.alt.config.client;
 
 import com.github.zeng.alt.config.model.ConfigItemDTO;
-import java.nio.file.Path;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,5 +44,22 @@ class ConfigCacheManagerTest {
         final var restored = new ConfigCacheManager(directory.toString(), "shop").get("message");
 
         assertThat(restored).usingRecursiveComparison().isEqualTo(item);
+    }
+
+    @Test
+    void skipsIdenticalSnapshotButPersistsMetadataChanges() throws Exception {
+        final var cache = new ConfigCacheManager(directory.toString(), "shop");
+        final var item = new ConfigItemDTO("enabled", "payment", "true", "text");
+        cache.replaceAll(List.of(item));
+        try (var files = Files.list(directory)) {
+            final var file = files.findFirst().orElseThrow();
+            final var original = Files.setLastModifiedTime(file, FileTime.fromMillis(1000));
+            cache.replaceAll(List.of(item));
+            assertThat(Files.getLastModifiedTime(original).toMillis()).isEqualTo(1000);
+            item.setVersion(2);
+            cache.replaceAll(List.of(item));
+            assertThat(new ConfigCacheManager(directory.toString(), "shop").get("enabled", "payment").getVersion())
+                    .isEqualTo(2);
+        }
     }
 }

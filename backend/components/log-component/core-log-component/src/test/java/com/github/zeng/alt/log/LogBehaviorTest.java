@@ -1,13 +1,11 @@
 package com.github.zeng.alt.log;
 
+import com.github.zeng.alt.api.rest.RestResponse;
 import com.github.zeng.alt.json.JsonConfiguration;
 import com.github.zeng.alt.log.core.config.LogAutoConfiguration;
 import com.github.zeng.alt.log.core.handler.LogHandler;
 import com.github.zeng.alt.log.core.support.UserResolver;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -17,6 +15,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -167,6 +169,11 @@ class LogBehaviorTest {
     }
 
     public static class FlagActions {
+        @Log
+        public RestResponse<Void> respond(RestResponse<Void> response) {
+            return response;
+        }
+
         static final RuntimeException FAILURE = new IllegalArgumentException("business failed");
         @Log(isSaveResponseData = false)
         public String requestOnly(String input) { return "output"; }
@@ -190,5 +197,20 @@ class LogBehaviorTest {
         final List<OperLogEvent> events = new ArrayList<>();
         @EventListener
         public void record(OperLogEvent event) { events.add(event); }
+    }
+
+    @Test
+    void businessFailuresAndWarningsAreNotLoggedAsSuccess() {
+        runner().run(context -> {
+            final var actions = context.getBean(FlagActions.class);
+            actions.respond(RestResponse.fail("操作失败"));
+            actions.respond(RestResponse.warn("警告"));
+            actions.respond(RestResponse.success());
+            final var events = context.getBean(Records.class).events;
+            assertThat(events).extracting(OperLogEvent::getStatus)
+                    .containsExactly(BusinessStatus.FAIL.ordinal(), BusinessStatus.FAIL.ordinal(),
+                            BusinessStatus.SUCCESS.ordinal());
+            assertThat(events.getFirst().getErrorMsg()).isEqualTo("操作失败");
+        });
     }
 }

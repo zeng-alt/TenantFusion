@@ -1,9 +1,10 @@
 package com.github.zeng.alt.storage;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 存储模板空实现，所有操作不执行任何实际逻辑
+ * 默认模板将键操作交给已装配的字符串存储。
  * 当未配置任何缓存实现时作为默认 fallback
  *
  * @author zengJiaJun
@@ -12,10 +13,10 @@ import java.util.concurrent.TimeUnit;
  */
 public class NoOpStorageTemplate implements StorageTemplate {
 
-    private final CacheStringOperations STRING_OPS;
-    private final CacheListOperations LIST_OPS;
-    private final CacheHashOperations HASH_OPS;
-    private final CacheZSetOperations ZSET_OPS;
+    private final CacheStringOperations stringOps;
+    private final CacheListOperations listOps;
+    private final CacheHashOperations hashOps;
+    private final CacheZSetOperations zSetOps;
 
 
     public NoOpStorageTemplate(
@@ -24,50 +25,50 @@ public class NoOpStorageTemplate implements StorageTemplate {
             CacheHashOperations cacheHashOperations,
             CacheZSetOperations cacheZSetOperations
     ) {
-        this.STRING_OPS =  cacheStringOperations;
-        this.LIST_OPS = cacheListOperations;
-        this.HASH_OPS = cacheHashOperations;
-        this.ZSET_OPS  = cacheZSetOperations;
+        this.stringOps = cacheStringOperations;
+        this.listOps = cacheListOperations;
+        this.hashOps = cacheHashOperations;
+        this.zSetOps = cacheZSetOperations;
     }
 
 
     @Override
     public CacheStringOperations opsForString() {
-        return STRING_OPS;
+        return stringOps;
     }
 
     @Override
     public CacheListOperations opsForList() {
-        return LIST_OPS;
+        return listOps;
     }
 
     @Override
     public CacheHashOperations opsForHash() {
-        return HASH_OPS;
+        return hashOps;
     }
 
     @Override
     public CacheZSetOperations opsForZSet() {
-        return ZSET_OPS;
+        return zSetOps;
     }
 
     @Override
     public Boolean delete(String key) {
-        return STRING_OPS.delete(key);
+        return stringOps.delete(key);
     }
 
     @Override
     public Boolean hasKey(String key) {
-        return STRING_OPS.hasKey(key);
+        return stringOps.hasKey(key);
     }
 
     @Override
     public Boolean expire(String key, long timeout, TimeUnit unit) {
-        return false;
+        return stringOps.expire(key, Duration.of(timeout, unit.toChronoUnit()));
     }
 
     @Override
     public Long getExpire(String key) {
-        return -2L;
+        return stringOps.getExpire(key);
     }
 }

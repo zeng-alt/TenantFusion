@@ -104,7 +104,19 @@ class JwtAuthAutoConfigurationTest {
         });
     }
 
+    @Test
+    void rejectsStorageWithoutBulkSessionRevocation() {
+        runner(false).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasRootCauseMessage("JWT 会话校验需要支持按模式删除的存储实现");
+        });
+    }
+
     private WebApplicationContextRunner runner() {
+        return runner(true);
+    }
+
+    private WebApplicationContextRunner runner(boolean supportsBulkRemoval) {
         final byte[] secret = new byte[192];
         new SecureRandom().nextBytes(secret);
         return new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(
@@ -113,7 +125,11 @@ class JwtAuthAutoConfigurationTest {
                 .withPropertyValues("security.context.enabled-access=true", "security.jwt-auth.validation=true",
                         "security.jwt-auth.base64-secret=" + Base64.getEncoder().encodeToString(secret))
                 .withBean(ObjectMapper.class, () -> JsonMapper.builder().build())
-                .withBean(StorageTemplate.class, () -> mock(StorageTemplate.class, RETURNS_DEEP_STUBS))
+                .withBean(StorageTemplate.class, () -> {
+                    final var storage = mock(StorageTemplate.class, RETURNS_DEEP_STUBS);
+                    when(storage.opsForString().supportsPatternDeletion()).thenReturn(supportsBulkRemoval);
+                    return storage;
+                })
                 .withBean("mvcHandlerMappingIntrospector", HandlerMappingIntrospector.class,
                         HandlerMappingIntrospector::new);
     }

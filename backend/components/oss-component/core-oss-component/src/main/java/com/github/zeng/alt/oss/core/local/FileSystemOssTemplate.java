@@ -64,7 +64,8 @@ public class FileSystemOssTemplate implements OssTemplate {
      */
     public FileSystemOssTemplate(OssProperties properties) {
         this.bucketName = properties.getBucketName() != null ? properties.getBucketName() : "default";
-        this.basePrefix = properties.getBasePath() != null ? properties.getBasePath() : "";
+        final String prefix = properties.getBasePath();
+        this.basePrefix = !StringUtils.hasText(prefix) ? "" : prefix.endsWith("/") ? prefix : prefix + "/";
         this.autoCreateBucket = properties.isAutoCreateBucket();
 
         // 解析 file:// 协议的路径
@@ -102,16 +103,7 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(InputStream inputStream, String fileName, String contentType) {
-        String fullPath = buildFullPath(fileName);
-        Path targetFile = resolvePath(bucketName, fullPath);
-        try {
-            Files.createDirectories(targetFile.getParent());
-            Files.copy(inputStream, targetFile, StandardCopyOption.REPLACE_EXISTING);
-            log.debug(LogMessage.format("File upload success: bucket=%s, path=%s", bucketName, fullPath));
-            return buildFileInfo(fullPath, contentType, targetFile);
-        } catch (IOException e) {
-            throw new OssException("File upload failed: " + fullPath, e);
-        }
+        return upload(bucketName, inputStream, fileName, contentType);
     }
 
     @Override
@@ -121,16 +113,7 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(byte[] data, String fileName, String contentType) {
-        String fullPath = buildFullPath(fileName);
-        Path targetFile = resolvePath(bucketName, fullPath);
-        try {
-            Files.createDirectories(targetFile.getParent());
-            Files.write(targetFile, data);
-            log.debug(LogMessage.format("File upload success: bucket=%s, path=%s", bucketName, fullPath));
-            return buildFileInfo(fullPath, contentType, targetFile);
-        } catch (IOException e) {
-            throw new OssException("File upload failed: " + fullPath, e);
-        }
+        return upload(bucketName, data, fileName, contentType);
     }
 
     @Override
@@ -153,6 +136,11 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public InputStream download(String fileName) {
+        return download(bucketName, fileName);
+    }
+
+    @Override
+    public InputStream download(String bucketName, String fileName) {
         String fullPath = buildFullPath(fileName);
         Path targetFile = resolvePath(bucketName, fullPath);
         try {
@@ -169,16 +157,7 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public void delete(String fileName) {
-        String fullPath = buildFullPath(fileName);
-        Path targetFile = resolvePath(bucketName, fullPath);
-        try {
-            Files.deleteIfExists(targetFile);
-            log.debug(LogMessage.format("File delete success: bucket=%s, path=%s", bucketName, fullPath));
-            // 清理空目录
-            cleanEmptyParent(targetFile.getParent());
-        } catch (IOException e) {
-            throw new OssException("File delete failed: " + fullPath, e);
-        }
+        delete(bucketName, fileName);
     }
 
     @Override
@@ -192,20 +171,23 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public boolean exists(String fileName) {
-        String fullPath = buildFullPath(fileName);
-        Path targetFile = resolvePath(bucketName, fullPath);
-        return Files.exists(targetFile);
+        return exists(bucketName, fileName);
     }
 
     @Override
     public OssFileInfo getFileInfo(String fileName) {
+        return getFileInfo(bucketName, fileName);
+    }
+
+    @Override
+    public OssFileInfo getFileInfo(String bucketName, String fileName) {
         String fullPath = buildFullPath(fileName);
         Path targetFile = resolvePath(bucketName, fullPath);
         try {
             if (Files.notExists(targetFile)) {
                 return null;
             }
-            return buildFileInfo(fullPath, null, targetFile);
+            return buildFileInfo(bucketName, fullPath, null, targetFile);
         } catch (IOException e) {
             throw new OssException("File getFileInfo failed: " + fullPath, e);
         }
@@ -213,6 +195,11 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public String getUrl(String fileName) {
+        return getUrl(bucketName, fileName);
+    }
+
+    @Override
+    public String getUrl(String bucketName, String fileName) {
         String fullPath = buildFullPath(fileName);
         Path targetFile = resolvePath(bucketName, fullPath);
         if (Files.notExists(targetFile)) {
@@ -292,9 +279,14 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public String presignedGetUrl(String fileName, int expiration) {
+        return presignedGetUrl(bucketName, fileName, expiration);
+    }
+
+    @Override
+    public String presignedGetUrl(String bucketName, String fileName, int expiration) {
         // 本地文件系统不支持预签名 URL
         log.warn("presignedGetUrl is not supported by FileSystemOssTemplate, returning direct file URI");
-        return getUrl(fileName);
+        return getUrl(bucketName, fileName);
     }
 
     // ==================== 桶感知操作 ====================
@@ -371,11 +363,7 @@ public class FileSystemOssTemplate implements OssTemplate {
      * 拼接完整路径（basePrefix + fileName）
      */
     private String buildFullPath(String fileName) {
-        if (!StringUtils.hasText(basePrefix)) {
-            return fileName;
-        }
-        String normalizedBase = basePrefix.endsWith("/") ? basePrefix : basePrefix + "/";
-        return normalizedBase + fileName;
+        return basePrefix + fileName;
     }
 
     /**
@@ -401,7 +389,8 @@ public class FileSystemOssTemplate implements OssTemplate {
      */
     private OssFileInfo buildFileInfo(String bucketName, String fullPath, String contentType, Path filePath) throws IOException {
         OssFileInfo info = new OssFileInfo();
-        info.setFileName(fullPath);
+        // 对外使用相对键，与 S3 一致，下载时再拼接存储根目录。
+        info.setFileName(fullPath.substring(basePrefix.length()));
         info.setBucketName(bucketName);
         info.setSize(Files.size(filePath));
         info.setContentType(contentType);

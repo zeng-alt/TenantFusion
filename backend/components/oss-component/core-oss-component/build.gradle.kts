@@ -7,6 +7,8 @@ version = "0.0.1-SNAPSHOT"
 
 
 dependencies {
+    testImplementation("org.springframework.cloud:spring-cloud-context")
+
     implementation(project(":backend:components:log-component:api-log-component"))
     api(project(":backend:components:oss-component:api-oss-component"))
     // AWS SDK for Java 2.x - S3
@@ -14,10 +16,8 @@ dependencies {
     implementation("software.amazon.awssdk:s3") {
         exclude(group = "software.amazon.awssdk", module = "aws-crt-client")
         exclude(group = "software.amazon.awssdk", module = "apache-client")
-        exclude(group = "software.amazon.awssdk", module = "url-connection-client")
     }
-    // 适用于 Netty 的异步 HTTP 客户端
-    implementation("software.amazon.awssdk:netty-nio-client")
+    runtimeOnly("software.amazon.awssdk:url-connection-client")
     // Spring Boot 自动配置
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     // 日志门面（SLF4J）

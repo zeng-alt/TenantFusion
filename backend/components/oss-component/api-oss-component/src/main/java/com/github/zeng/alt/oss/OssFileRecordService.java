@@ -1,5 +1,7 @@
 package com.github.zeng.alt.oss;
 
+import io.vavr.control.Option;
+
 import java.time.LocalDateTime;
 
 /**
@@ -50,4 +52,9 @@ public interface OssFileRecordService {
      * @return 已有的文件信息，不存在返回 {@code null}
      */
     OssFileInfo findExistingByMd5(String md5, String userId);
+
+    /** 查找活动记录的实际存储桶，旧实现未记录时退回默认桶。 */
+    default Option<String> findBucketByFileName(String fileName) {
+        return Option.none();
+    }
 }

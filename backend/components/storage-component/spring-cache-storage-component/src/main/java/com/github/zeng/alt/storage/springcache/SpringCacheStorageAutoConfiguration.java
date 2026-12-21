@@ -3,14 +3,15 @@ package com.github.zeng.alt.storage.springcache;
 import com.github.benmanes.caffeine.cache.CacheLoader;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.CaffeineSpec;
+import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.zeng.alt.lock.api.LockTemplate;
 import com.github.zeng.alt.storage.*;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.cache.autoconfigure.CacheManagerCustomizer;
-import org.springframework.boot.cache.autoconfigure.CacheProperties;
 import org.springframework.boot.autoconfigure.cache.CacheType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.cache.autoconfigure.CacheManagerCustomizer;
+import org.springframework.boot.cache.autoconfigure.CacheProperties;
 import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
@@ -96,7 +97,8 @@ public class SpringCacheStorageAutoConfiguration {
         Caffeine<Object, Object> build = Caffeine.newBuilder()
                 .initialCapacity(storageProperties.getInitialCapacity())
                 .maximumSize(storageProperties.getMaximumSize())
-                .expireAfterWrite(storageProperties.getExpireTime());
+                .expireAfter(Expiry.writing((key, value) -> value instanceof SpringCacheStringOperations.TimedValue timed
+                        ? timed.remaining() : storageProperties.getExpireTime()));
         if (Boolean.TRUE.equals(storageProperties.getRecordStats())) {
             build.recordStats();
         }

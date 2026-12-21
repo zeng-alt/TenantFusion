@@ -33,7 +33,7 @@ public class MenuResource extends Permission implements BaseTreeEntity<MenuResou
     private Integer order;
 
     @Column(name = "is_show")
-    private Boolean show = true;
+    private Boolean show;
 
     @Transient
     private Long parentId;
@@ -67,6 +67,11 @@ public class MenuResource extends Permission implements BaseTreeEntity<MenuResou
     @OneToMany(mappedBy = "parent", fetch = FetchType.LAZY)
     @OrderBy("order ASC")
     private List<MenuResource> children = new LinkedList<>();
+
+    @PrePersist
+    void initializeDefaults() {
+        show = Objects.requireNonNullElse(show, true);
+    }
 
     @Override
     public final boolean equals(Object o) {

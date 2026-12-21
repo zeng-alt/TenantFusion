@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -32,11 +33,16 @@ import java.util.stream.Collectors;
 @CommonsLog
 public class S3MultipartUploadService implements MultipartUploadService {
 
-    private final S3Client s3Client;
+    private final Supplier<S3Client> client;
     private final OssProperties properties;
 
     public S3MultipartUploadService(S3Client s3Client, OssProperties properties) {
-        this.s3Client = s3Client;
+        this(() -> s3Client, properties);
+    }
+
+    /** 每次操作获取当前连接，刷新后不再使用旧客户端。 */
+    public S3MultipartUploadService(Supplier<S3Client> client, OssProperties properties) {
+        this.client = client;
         this.properties = properties;
     }
 
@@ -62,7 +68,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
             }
         }
 
-        CreateMultipartUploadResponse response = s3Client.createMultipartUpload(builder.build());
+        CreateMultipartUploadResponse response = client.get().createMultipartUpload(builder.build());
         String uploadId = response.uploadId();
 
         log.info(LogMessage.format("Multipart upload initiated: bucket=%s, key=%s, uploadId=%s, totalSize=%s",
@@ -90,7 +96,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
                     .contentLength(partSize)
                     .build();
 
-            UploadPartResponse response = s3Client.uploadPart(
+            UploadPartResponse response = client.get().uploadPart(
                     request, RequestBody.fromInputStream(data, partSize));
 
             UploadPartInfo info = new UploadPartInfo(uploadId, partNumber, response.eTag(), partSize);
@@ -104,14 +110,16 @@ public class S3MultipartUploadService implements MultipartUploadService {
     // ==================== 完成 / 取消 ====================
 
     @Override
-    public OssFileInfo completeUpload(String uploadId, String bucketName, String fileName,
+    public OssFileInfo completeUpload(String uploadId, String bucketHint, String nameHint,
                                       List<UploadPartInfo> completedParts) {
-        String fullPath = buildFullPath(fileName);
-
-        List<UploadPartInfo> parts = completedParts;
-        if (parts == null || parts.isEmpty()) {
-            parts = listParts(uploadId);
+        // S3 会话绑定初始化时的桶和完整对象键，完成请求不允许重新指定目标。
+        final String bucketName = properties.getBucketName();
+        final String fullPath = resolveKeyByUploadId(uploadId);
+        if (fullPath == null) {
+            throw new OssException("Multipart upload not found: " + uploadId);
         }
+        final List<UploadPartInfo> parts = completedParts == null || completedParts.isEmpty()
+                ? listParts(uploadId, fullPath) : completedParts;
 
         List<CompletedPart> completedSdkParts = parts.stream()
                 .map(p -> CompletedPart.builder()
@@ -129,7 +137,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
                         .build())
                 .build();
 
-        CompleteMultipartUploadResponse response = s3Client.completeMultipartUpload(request);
+        CompleteMultipartUploadResponse response = client.get().completeMultipartUpload(request);
 
         log.info(LogMessage.format("Multipart upload completed: bucket=%s, key=%s, uploadId=%s, etag=%s",
                 bucketName, fullPath, uploadId, response.eTag()));
@@ -153,7 +161,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
         String bucketName = properties.getBucketName();
 
         try {
-            s3Client.abortMultipartUpload(AbortMultipartUploadRequest.builder()
+            client.get().abortMultipartUpload(AbortMultipartUploadRequest.builder()
                     .bucket(bucketName)
                     .key(key)
                     .uploadId(uploadId)
@@ -169,9 +177,10 @@ public class S3MultipartUploadService implements MultipartUploadService {
     @Override
     public List<UploadPartInfo> listParts(String uploadId) {
         String key = resolveKeyByUploadId(uploadId);
-        if (key == null) {
-            return List.of();
-        }
+        return key == null ? List.of() : listParts(uploadId, key);
+    }
+
+    private List<UploadPartInfo> listParts(String uploadId, String key) {
         String bucketName = properties.getBucketName();
 
         List<UploadPartInfo> result = new ArrayList<>();
@@ -186,7 +195,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
                 if (partNumberMarker != null) {
                     builder.partNumberMarker(partNumberMarker);
                 }
-                ListPartsResponse response = s3Client.listParts(builder.build());
+                ListPartsResponse response = client.get().listParts(builder.build());
                 for (Part part : response.parts()) {
                     UploadPartInfo info = new UploadPartInfo(
                             uploadId, part.partNumber(), part.eTag(), part.size());
@@ -212,27 +221,19 @@ public class S3MultipartUploadService implements MultipartUploadService {
 
     @Override
     public UploadSessionInfo getUploadStatus(String uploadId) {
-        try {
-            List<UploadPartInfo> parts = listParts(uploadId);
-            if (parts.isEmpty()) {
-                UploadSessionInfo info = new UploadSessionInfo();
-                info.setUploadId(uploadId);
-                info.setUploadStatus("INITIATED");
-                info.setUploadedSize(0L);
-                return info;
-            }
-            UploadSessionInfo info = new UploadSessionInfo();
-            info.setUploadId(uploadId);
-            info.setUploadStatus("IN_PROGRESS");
-            info.setUploadedSize(parts.stream().mapToLong(UploadPartInfo::getSize).sum());
-            return info;
-        } catch (Exception e) {
-            log.warn(LogMessage.format("Failed to get upload status for uploadId=%s: %s", uploadId, e.getMessage()));
+        final String key = resolveKeyByUploadId(uploadId);
+        if (key == null) {
             return null;
         }
+        final var parts = listParts(uploadId, key);
+        final var session = new UploadSessionInfo();
+        session.setUploadId(uploadId);
+        session.setBucketName(properties.getBucketName());
+        session.setFileName(stripBasePath(key));
+        session.setUploadStatus(parts.isEmpty() ? "INITIATED" : "IN_PROGRESS");
+        session.setUploadedSize(parts.stream().mapToLong(UploadPartInfo::getSize).sum());
+        return session;
     }
-
-    // ==================== 内部辅助方法 ====================
 
     private String resolveKeyByUploadId(String uploadId) {
         String bucketName = properties.getBucketName();
@@ -248,7 +249,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
                 if (uploadIdMarker != null) {
                     builder.uploadIdMarker(uploadIdMarker);
                 }
-                ListMultipartUploadsResponse response = s3Client.listMultipartUploads(builder.build());
+                ListMultipartUploadsResponse response = client.get().listMultipartUploads(builder.build());
                 for (MultipartUpload upload : response.uploads()) {
                     if (upload.uploadId().equals(uploadId)) {
                         return upload.key();
@@ -259,8 +260,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
             } while (keyMarker != null);
             return null;
         } catch (S3Exception e) {
-            log.warn(LogMessage.format("Error resolving key for uploadId=%s: %s", uploadId, e.getMessage()));
-            return null;
+            throw new OssException("Failed to look up multipart upload", e);
         }
     }
 

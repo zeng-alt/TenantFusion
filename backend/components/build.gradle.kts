@@ -38,16 +38,19 @@ subprojects {
                     artifactId = project.name
                 }
             }
-            repositories {
-                maven {
-                    url = uri("http://192.168.56.106:8081/repository/maven-snapshots")
-                    isAllowInsecureProtocol = true
-                    credentials {
-                        username = "admin"
-                        password = "38b802a4-df6e-4931-a4a1-c59dbef089df"
+            providers.gradleProperty("nexusUrl").orElse(providers.environmentVariable("NEXUS_URL"))
+                .orNull?.let { endpoint ->
+                    repositories.maven {
+                        name = "nexus"
+                        url = uri(endpoint)
+                        credentials {
+                            username = providers.gradleProperty("nexusUsername")
+                                .orElse(providers.environmentVariable("NEXUS_USERNAME")).orNull
+                            password = providers.gradleProperty("nexusPassword")
+                                .orElse(providers.environmentVariable("NEXUS_PASSWORD")).orNull
+                        }
                     }
                 }
-            }
         }
     }
 }

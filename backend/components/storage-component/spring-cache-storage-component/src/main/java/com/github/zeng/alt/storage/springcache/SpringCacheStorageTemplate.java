@@ -3,6 +3,7 @@ package com.github.zeng.alt.storage.springcache;
 import com.github.zeng.alt.storage.*;
 import org.springframework.cache.Cache;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -16,7 +17,6 @@ import java.util.concurrent.TimeUnit;
  */
 public class SpringCacheStorageTemplate extends AbstractStorageTemplate {
 
-    private final Cache cache;
     private final CacheStringOperations stringOps;
     private final CacheListOperations listOps;
     private final CacheHashOperations hashOps;
@@ -24,7 +24,6 @@ public class SpringCacheStorageTemplate extends AbstractStorageTemplate {
 
     public SpringCacheStorageTemplate(Cache cache, KeyPrefixStrategy keyPrefixStrategy, CacheStringOperations cacheStringOperations) {
         super(keyPrefixStrategy);
-        this.cache = cache;
         this.stringOps = cacheStringOperations;
         this.listOps = new NoOpCacheListOperations();
         this.hashOps = new NoOpCacheHashOperations();
@@ -53,29 +52,21 @@ public class SpringCacheStorageTemplate extends AbstractStorageTemplate {
 
     @Override
     public Boolean delete(String key) {
-        if (cache != null) {
-            return cache.evictIfPresent(wrapKey(key));
-        }
-        return false;
+        return stringOps.delete(key);
     }
 
     @Override
     public Boolean hasKey(String key) {
-        if (cache != null) {
-            return cache.get(wrapKey(key)) != null;
-        }
-        return false;
+        return stringOps.hasKey(key);
     }
 
     @Override
     public Boolean expire(String key, long timeout, TimeUnit unit) {
-        // Spring Cache 不支持单独设置过期时间
-        return false;
+        return stringOps.expire(key, Duration.of(timeout, unit.toChronoUnit()));
     }
 
     @Override
     public Long getExpire(String key) {
-        // Spring Cache 不支持获取过期时间
-        return -1L;
+        return stringOps.getExpire(key);
     }
 }

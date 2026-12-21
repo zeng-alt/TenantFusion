@@ -57,10 +57,8 @@ public class RedissonHashOperations implements CacheHashOperations {
     @Override
     public List<Object> multiGet(String key, String... hashKeys) {
         RMap<String, Object> map = redissonClient.getMap(key);
-        return map.getAll(Set.of(hashKeys))
-                .values()
-                .stream()
-                .toList();
+        final var valueByKey = map.getAll(new HashSet<>(Arrays.asList(hashKeys)));
+        return Arrays.stream(hashKeys).map(valueByKey::get).toList();
     }
 
     @Override

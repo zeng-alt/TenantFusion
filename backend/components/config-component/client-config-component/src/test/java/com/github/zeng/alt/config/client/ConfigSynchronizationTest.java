@@ -121,4 +121,20 @@ class ConfigSynchronizationTest {
     private ConfigItemDTO item(String value) {
         return new ConfigItemDTO("enabled", "payment", value, "text");
     }
+
+    @Test
+    void skipsSecondRequestAfterSuccessfulInitialFetch() {
+        final var properties = properties();
+        properties.setRetryDelayMs(60000);
+        final var cache = new ConfigCacheManager(directory.toString(), "shop");
+        cache.replaceAll(List.of(item("true")));
+        final var remote = mock(ConfigRemoteTemplate.class);
+        final var initializer = initializer(properties, cache, remote, new CountDownLatch(0));
+        initializer.start();
+        try {
+            verify(remote, times(0)).getAll();
+        } finally {
+            initializer.stop();
+        }
+    }
 }

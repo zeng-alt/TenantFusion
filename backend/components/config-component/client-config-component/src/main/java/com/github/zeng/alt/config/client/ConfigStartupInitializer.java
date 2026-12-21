@@ -30,7 +30,9 @@ public class ConfigStartupInitializer implements SmartLifecycle {
             return;
         }
         running = true;
-        synchronize();
+        if (subscriber.needsInitialSnapshot()) {
+            synchronize();
+        }
         scheduler.setThreadNamePrefix("config-sync-");
         scheduler.setDaemon(true);
         scheduler.initialize();

@@ -1,10 +1,10 @@
 package com.github.zeng.alt.security.core.web;
 
-
 import com.github.zeng.alt.security.api.UserContextHolder;
 import org.springframework.core.task.TaskDecorator;
 import org.springframework.lang.NonNull;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @author zengJiaJun
@@ -16,14 +16,8 @@ public class UserAwareTaskDecorator implements TaskDecorator {
     @Override
     @NonNull
     public Runnable decorate(@NonNull Runnable runnable) {
-        Authentication authentication = UserContextHolder.getAuthentication();
-        return () -> {
-            try {
-                UserContextHolder.setAuthentication(authentication);
-                runnable.run();
-            } finally {
-                UserContextHolder.clear();
-            }
-        };
+        final var captured = SecurityContextHolder.createEmptyContext();
+        captured.setAuthentication(UserContextHolder.getAuthentication());
+        return new DelegatingSecurityContextRunnable(runnable, captured);
     }
 }

@@ -1,6 +1,7 @@
 package com.github.zeng.alt.oss.core.config;
 
 import com.github.zeng.alt.oss.OssConnectionManager;
+import com.github.zeng.alt.oss.core.OssCoreAutoConfiguration;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -25,7 +26,7 @@ import org.springframework.core.log.LogMessage;
  * @version 1.0
  */
 @CommonsLog
-@AutoConfiguration
+@AutoConfiguration(after = OssCoreAutoConfiguration.class)
 @ConditionalOnClass(name = "org.springframework.cloud.context.environment.EnvironmentChangeEvent")
 @ConditionalOnBean(OssConnectionManager.class)
 @ImportRuntimeHints(OssConfigRefreshRuntimeHints.class)

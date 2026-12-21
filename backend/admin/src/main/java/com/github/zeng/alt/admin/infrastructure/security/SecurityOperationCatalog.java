@@ -197,8 +197,14 @@ public class SecurityOperationCatalog {
     }
 
     private SecurityOperationVO toVO(BusinessPermission permission) {
-        return new SecurityOperationVO(permission.getCode(), permission.getName(), permission.getResourceCode(),
-                permission.getMethodSignatures().lines().toList(), permission.isRequiresPolicy(), permission.getServiceId());
+        return new SecurityOperationVO(
+                permission.getCode(),
+                permission.getName(),
+                permission.getResourceCode(),
+                permission.getMethodSignatures().lines().toList(),
+                Boolean.TRUE.equals(permission.getRequiresPolicy()),
+                permission.getServiceId()
+        );
     }
 
     private SecurityOperationVO operation(List<SecurityOperationDeclarations.Definition> methods) {

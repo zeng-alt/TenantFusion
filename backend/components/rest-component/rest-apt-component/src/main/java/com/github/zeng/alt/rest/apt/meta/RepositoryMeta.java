@@ -61,7 +61,7 @@ public class RepositoryMeta {
         this.queryType = builder.queryType;
         this.createType = builder.createType;
         this.updateType = builder.updateType;
-        this.patchType = builder.patchType;
+        this.patchType = builder.patchType != null ? builder.patchType : builder.updateType;
         this.detailType = builder.detailType;
         this.listType = builder.listType;
         this.searchType = builder.searchType;
@@ -73,7 +73,8 @@ public class RepositoryMeta {
         this.entityAllFields = Collections.unmodifiableList(new ArrayList<>(builder.entityAllFields));
         this.createTypeFields = Collections.unmodifiableList(new ArrayList<>(builder.createTypeFields));
         this.updateTypeFields = Collections.unmodifiableList(new ArrayList<>(builder.updateTypeFields));
-        this.patchTypeFields = Collections.unmodifiableList(new ArrayList<>(builder.patchTypeFields));
+        this.patchTypeFields = builder.patchType == null
+                ? this.updateTypeFields : List.copyOf(builder.patchTypeFields);
         this.listTypeFields = Collections.unmodifiableList(new ArrayList<>(builder.listTypeFields));
         this.detailTypeFields = Collections.unmodifiableList(new ArrayList<>(builder.detailTypeFields));
         this.searchTypeFields = Collections.unmodifiableList(new ArrayList<>(builder.searchTypeFields));
@@ -137,6 +138,11 @@ public class RepositoryMeta {
 
     public ClassName getUpdateType() {
         return updateType;
+    }
+
+    /** PATCH 显式类型优先，未配置时继承更新 DTO。 */
+    public ClassName getPatchBodyType() {
+        return patchType != null ? patchType : entityType;
     }
 
     public ClassName getPatchType() {

@@ -24,6 +24,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 嵌入式用户任务实现
@@ -50,6 +52,9 @@ public class EmbeddedTaskApi implements TaskApi {
     public PageRestResponse<TaskInfo> query(TaskQuery query) {
         org.operaton.bpm.engine.task.TaskQuery camundaQuery = taskService.createTaskQuery();
 
+        if (StringUtils.hasText(query.getTenantId())) {
+            camundaQuery.tenantIdIn(query.getTenantId());
+        }
         if (StringUtils.hasText(query.getName())) {
             camundaQuery.taskNameLike("%" + query.getName() + "%");
         }
@@ -106,7 +111,7 @@ public class EmbeddedTaskApi implements TaskApi {
         long total = camundaQuery.count();
         int firstResult = (int) PageQuery.offset(query.getPageNo(), query.getPageSize());
         List<Task> list = camundaQuery.listPage(firstResult, query.getPageSize());
-        List<TaskInfo> vos = list.stream().map(this::toInfo).toList();
+        List<TaskInfo> vos = toTaskInfos(list);
         return PageRestResponse.of(vos, total, query.getPageSize(), query.getPageNo());
     }
 
@@ -121,7 +126,7 @@ public class EmbeddedTaskApi implements TaskApi {
             }
             return toHistoricInfo(historic);
         }
-        return toInfo(task);
+        return toTaskInfos(List.of(task)).getFirst();
     }
 
     @Override
@@ -183,26 +188,27 @@ public class EmbeddedTaskApi implements TaskApi {
 
     @Override
     public List<TaskInfo> getActiveTasks(String processInstanceId) {
-        return taskService.createTaskQuery()
-                .active()
-                .processInstanceId(processInstanceId)
-                .list().stream().map(this::toInfo).toList();
+        return toTaskInfos(taskService.createTaskQuery().active().processInstanceId(processInstanceId).list());
     }
 
-    private TaskInfo toInfo(Task task) {
-        ProcessInstance pi = null;
-        ProcessDefinition pd = null;
-        if (task.getProcessInstanceId() != null) {
-            pi = runtimeService.createProcessInstanceQuery()
-                    .processInstanceId(task.getProcessInstanceId())
-                    .singleResult();
-        }
-        if (task.getProcessDefinitionId() != null) {
-            pd = repositoryService.createProcessDefinitionQuery()
-                    .processDefinitionId(task.getProcessDefinitionId())
-                    .singleResult();
-        }
+    private List<TaskInfo> toTaskInfos(List<Task> tasks) {
+        final var instanceIds = tasks.stream().map(Task::getProcessInstanceId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        final var definitionIds = tasks.stream().map(Task::getProcessDefinitionId)
+                .filter(Objects::nonNull).distinct().toArray(String[]::new);
+        final Map<String, ProcessInstance> instanceById = instanceIds.isEmpty() ? Map.of()
+                : runtimeService.createProcessInstanceQuery().processInstanceIds(instanceIds).list().stream()
+                        .collect(Collectors.toMap(ProcessInstance::getId, Function.identity()));
+        final Map<String, ProcessDefinition> definitionById = definitionIds.length == 0 ? Map.of()
+                : repositoryService.createProcessDefinitionQuery().processDefinitionIdIn(definitionIds).list().stream()
+                        .collect(Collectors.toMap(ProcessDefinition::getId, Function.identity()));
+        return tasks.stream().map(task -> toInfo(task,
+                task.getProcessInstanceId() == null ? null : instanceById.get(task.getProcessInstanceId()),
+                task.getProcessDefinitionId() == null ? null : definitionById.get(task.getProcessDefinitionId())))
+                .toList();
+    }
 
+    private TaskInfo toInfo(Task task, ProcessInstance pi, ProcessDefinition pd) {
         TaskInfo.TaskInfoBuilder builder = TaskInfo.builder()
                 .id(task.getId())
                 .name(task.getName())

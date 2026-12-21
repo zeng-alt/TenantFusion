@@ -47,10 +47,10 @@ public abstract class Permission extends TenantBaseEntity<Long> {
     private String description;
 
     @Column(name = "is_enabled")
-    private Boolean enabled = true;
+    private Boolean enabled;
 
     @Column(name = "is_deleted")
-    private Boolean deleted = false;
+    private Boolean deleted;
 
     @Transient
     @JsonIgnore
@@ -76,5 +76,7 @@ public abstract class Permission extends TenantBaseEntity<Long> {
         if (Objects.equals(this.code, this.oldCode)) {
             throw new BaseException("权限不能修改标识code字段");
         }
+        enabled = Objects.requireNonNullElse(enabled, true);
+        deleted = Objects.requireNonNullElse(deleted, false);
     }
 }

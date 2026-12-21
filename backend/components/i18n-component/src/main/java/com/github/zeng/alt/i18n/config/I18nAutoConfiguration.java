@@ -86,16 +86,18 @@ public class I18nAutoConfiguration {
                 org.springframework.web.servlet.function.ServerResponse> i18nMvcRouter(
                 I18nMvcHandler handler, I18nProperties properties) {
             String p = properties.getPrefix();
-            return org.springframework.web.servlet.function.RouterFunctions.route()
+            final var routes = org.springframework.web.servlet.function.RouterFunctions.route()
                     .GET(p, handler::findAll)
-                    .GET(p + "/{code}/{locale}", handler::findByCodeAndLocale)
                     .GET(p + "/code/{code}", handler::findByCode)
                     .GET(p + "/locale/{locale}", handler::findByLocale)
-                    .POST(p, handler::create)
-                    .PUT(p, handler::update)
-                    .DELETE(p + "/id/{id}", handler::deleteById)
-                    .DELETE(p + "/{code}/{locale}", handler::deleteByCodeAndLocale)
-                    .build();
+                    .GET(p + "/{code}/{locale}", handler::findByCodeAndLocale);
+            if ("database".equalsIgnoreCase(properties.getMode())) {
+                routes.POST(p, handler::create)
+                        .PUT(p, handler::update)
+                        .DELETE(p + "/id/{id}", handler::deleteById)
+                        .DELETE(p + "/{code}/{locale}", handler::deleteByCodeAndLocale);
+            }
+            return routes.build();
         }
     }
 
@@ -115,16 +117,18 @@ public class I18nAutoConfiguration {
                 org.springframework.web.reactive.function.server.ServerResponse> i18nWebFluxRouter(
                 I18nWebFluxHandler handler, I18nProperties properties) {
             String p = properties.getPrefix();
-            return org.springframework.web.reactive.function.server.RouterFunctions.route()
+            final var routes = org.springframework.web.reactive.function.server.RouterFunctions.route()
                     .GET(p, handler::findAll)
-                    .GET(p + "/{code}/{locale}", handler::findByCodeAndLocale)
                     .GET(p + "/code/{code}", handler::findByCode)
                     .GET(p + "/locale/{locale}", handler::findByLocale)
-                    .POST(p, handler::create)
-                    .PUT(p, handler::update)
-                    .DELETE(p + "/id/{id}", handler::deleteById)
-                    .DELETE(p + "/{code}/{locale}", handler::deleteByCodeAndLocale)
-                    .build();
+                    .GET(p + "/{code}/{locale}", handler::findByCodeAndLocale);
+            if ("database".equalsIgnoreCase(properties.getMode())) {
+                routes.POST(p, handler::create)
+                        .PUT(p, handler::update)
+                        .DELETE(p + "/id/{id}", handler::deleteById)
+                        .DELETE(p + "/{code}/{locale}", handler::deleteByCodeAndLocale);
+            }
+            return routes.build();
         }
     }
 }

@@ -32,14 +32,15 @@ public class DictDataListener {
 
     @PrePersist
     public void prePersist(DictData entity) {
-        if (!authHelper.hasAdmin() && Boolean.TRUE.equals(entity.getIsDefault())) {
+        if (!authHelper.hasAdmin() && BooleanUtils.isTrue(entity.getIsDefault())) {
             throw new ForbiddenException("当前用户权限无法修改字典数据的【是否默认】属性");
         }
     }
 
     @PreUpdate
     public void preUpdate(DictData entity) {
-        if (!authHelper.hasAdmin() && BooleanUtils.compare(entity.getOldIsDefault(), entity.getIsDefault()) != 0) {
+        if (!authHelper.hasAdmin()
+                && BooleanUtils.isTrue(entity.getOldIsDefault()) != BooleanUtils.isTrue(entity.getIsDefault())) {
             throw new ForbiddenException("当前用户权限无法修改字典数据的【是否默认】属性");
         }
     }

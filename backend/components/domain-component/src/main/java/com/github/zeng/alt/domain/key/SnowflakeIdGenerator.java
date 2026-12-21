@@ -7,10 +7,13 @@ import java.io.Serializable;
 
 public class SnowflakeIdGenerator implements IdentifierGenerator {
 
-    private static final IdGenerator snowflake = new IdGenerator();
+    public static final String GENERATOR_PROPERTY = "alt.id.generator";
+    // 独立启动 Hibernate 时也要让不同实体共享序列。
+    private static final IdGenerator DEFAULT_GENERATOR = new IdGenerator();
 
     @Override
     public Serializable generate(SharedSessionContractImplementor session, Object object) {
-        return snowflake.nextId();
+        final Object configured = session.getFactory().getProperties().get(GENERATOR_PROPERTY);
+        return (configured instanceof IdGenerator generator ? generator : DEFAULT_GENERATOR).nextId();
     }
 }

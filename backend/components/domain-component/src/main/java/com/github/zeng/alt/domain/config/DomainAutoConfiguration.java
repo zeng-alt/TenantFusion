@@ -4,11 +4,12 @@ import app.tozzi.model.input.JPASearchInput;
 import com.github.zeng.alt.domain.advice.DomainExceptionAdvice;
 import com.github.zeng.alt.domain.key.IdGenerator;
 import com.github.zeng.alt.domain.key.IdGeneratorProperties;
+import com.github.zeng.alt.domain.key.SnowflakeIdGenerator;
 import com.github.zeng.alt.domain.sort.AutoSortRuntimeHints;
 import com.github.zeng.alt.domain.validation.EntityManagerUniqueCheckRepository;
 import com.github.zeng.alt.domain.validation.IUniqueCheckRepository;
-import com.github.zeng.alt.domain.validation.ValidationRuntimeHints;
 import com.github.zeng.alt.domain.validation.UniqueCheckServiceHolder;
+import com.github.zeng.alt.domain.validation.ValidationRuntimeHints;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import org.hibernate.cfg.MultiTenancySettings;
@@ -19,18 +20,14 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ImportRuntimeHints;
-import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Role;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
-
-import java.util.Optional;
 
 /**
  * @author zengJiaJun
@@ -110,5 +107,10 @@ public class DomainAutoConfiguration {
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     public static EntityManagerUniqueCheckRepository entityManagerUniqueCheckRepository(EntityManager entityManager) {
         return new EntityManagerUniqueCheckRepository(entityManager);
+    }
+
+    @Bean
+    public HibernatePropertiesCustomizer snowflakeHibernatePropertiesCustomizer(IdGenerator generator) {
+        return properties -> properties.put(SnowflakeIdGenerator.GENERATOR_PROPERTY, generator);
     }
 }

@@ -3,6 +3,7 @@ package com.github.zeng.alt.storage.redisson.suepr;
 import com.github.zeng.alt.storage.*;
 import org.redisson.api.*;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -15,7 +16,6 @@ import java.util.concurrent.TimeUnit;
  */
 public class RedissonStorageTemplate extends AbstractStorageTemplate {
 
-    private final RedissonClient redissonClient;
 
     private final CacheStringOperations stringOps;
     private final CacheListOperations listOps;
@@ -31,7 +31,6 @@ public class RedissonStorageTemplate extends AbstractStorageTemplate {
             CacheZSetOperations cacheZSetOperations
     ) {
         super(keyPrefixStrategy);
-        this.redissonClient = redissonClient;
         this.stringOps = cacheStringOperations;
         this.listOps = cacheListOperations;
         this.hashOps = cacheHashOperations;
@@ -60,23 +59,21 @@ public class RedissonStorageTemplate extends AbstractStorageTemplate {
 
     @Override
     public Boolean delete(String key) {
-        return redissonClient.getBucket(wrapKey(key)).delete();
+        return stringOps.delete(key);
     }
 
     @Override
     public Boolean hasKey(String key) {
-        return redissonClient.getBucket(wrapKey(key)).isExists();
+        return stringOps.hasKey(key);
     }
 
     @Override
     public Boolean expire(String key, long timeout, TimeUnit unit) {
-        return redissonClient.getBucket(wrapKey(key)).expire(timeout, unit);
+        return stringOps.expire(key, Duration.of(timeout, unit.toChronoUnit()));
     }
 
     @Override
     public Long getExpire(String key) {
-        RBucket<Object> bucket = redissonClient.getBucket(wrapKey(key));
-        long ttl = bucket.remainTimeToLive();
-        return ttl < 0 ? ttl : ttl / 1000;
+        return stringOps.getExpire(key);
     }
 }

@@ -4,8 +4,12 @@ import com.github.zeng.alt.lock.api.LockTemplate;
 import com.github.zeng.alt.storage.CacheStringOperations;
 import com.github.zeng.alt.storage.KeyPrefixStrategy;
 import org.springframework.cache.Cache;
+import org.springframework.cache.caffeine.CaffeineCache;
+import org.springframework.util.PatternMatchUtils;
 
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -33,107 +37,118 @@ public class SpringCacheStringOperations implements CacheStringOperations {
     }
 
 
+    /**
+     * @param value 缓存值
+     * @param deadline 到期时刻，单位为 Unix 毫秒
+     */
+    record TimedValue(Object value, long deadline) {
+        Duration remaining() {
+            return Duration.ofMillis(Math.max(0, deadline - System.currentTimeMillis()));
+        }
+    }
+
     @Override
     public <T> void set(String key, T value) {
-        if (cache != null) {
-            cache.put(wrap(key), value);
-        }
+        cache.put(wrap(key), value);
     }
 
     @Override
     public <T> void set(String key, T value, Duration duration) {
-        // Spring Cache 不支持在 put 时指定过期时间
-        set(key, value);
+        cache.put(wrap(key), timed(value, duration));
+    }
+
+    private TimedValue timed(Object value, Duration duration) {
+        return new TimedValue(value, System.currentTimeMillis() + duration.toMillis());
+    }
+
+    private Cache.ValueWrapper current(String key) {
+        final var entry = cache.get(key);
+        if (entry != null && entry.get() instanceof TimedValue timed && timed.remaining().isZero()) {
+            cache.evictIfPresent(key);
+            return null;
+        }
+        return entry;
     }
 
     @Override
-    public <T> T get(String key, Class<T> tClass) {
-        if (cache != null) {
-            Cache.ValueWrapper wrapper = cache.get(wrap(key));
-            if (wrapper != null) {
-                Object value = wrapper.get();
-                return tClass.cast(value);
-            }
+    public <T> T get(String key, Class<T> type) {
+        final var entry = current(wrap(key));
+        if (entry == null) {
+            return null;
         }
-        return null;
+        return type.cast(entry.get() instanceof TimedValue timed ? timed.value() : entry.get());
     }
 
     @Override
     public <T> Boolean setIfAbsent(String key, T value) {
-        if (cache != null) {
-            return cache.putIfAbsent(wrap(key), value) == null;
-        }
-        return false;
+        final String name = wrap(key);
+        return current(name) == null && cache.putIfAbsent(name, value) == null;
     }
 
     @Override
     public <T> Boolean setIfAbsent(String key, T value, Duration duration) {
-        // Spring Cache 不支持在 putIfAbsent 时指定过期时间
-        return setIfAbsent(key, value);
+        return setIfAbsent(key, timed(value, duration));
     }
 
     @Override
     public Boolean expire(String key, Duration duration) {
-        // Spring Cache 不支持单独设置过期时间
-        return false;
+        final var entry = current(wrap(key));
+        if (entry == null) {
+            return false;
+        }
+        set(key, entry.get() instanceof TimedValue timed ? timed.value() : entry.get(), duration);
+        return true;
     }
 
     @Override
     public Long getExpire(String key) {
-        // Spring Cache 不支持获取过期时间
+        final String name = wrap(key);
+        final var entry = current(name);
+        if (entry == null) {
+            return -2L;
+        }
+        if (entry.get() instanceof TimedValue timed) {
+            return timed.remaining().toSeconds();
+        }
+        if (cache instanceof CaffeineCache caffeine) {
+            return caffeine.getNativeCache().policy().expireVariably()
+                    .flatMap(expiry -> expiry.getExpiresAfter(name)).map(Duration::toSeconds).orElse(-1L);
+        }
         return -1L;
     }
 
     @Override
     public Boolean delete(String key) {
-        if (cache != null) {
-            return cache.evictIfPresent(wrap(key));
-        }
-        return false;
+        final String name = wrap(key);
+        return current(name) != null && cache.evictIfPresent(name);
     }
 
     @Override
     public long delete(String... keys) {
+        return keys == null ? 0 : Arrays.stream(keys).filter(this::delete).count();
+    }
 
-        if (keys == null || keys.length == 0) {
-            return 0;
-        }
-
-        if (cache == null) {
-            return 0;
-        }
-
-        long count = 0;
-
-        for (String key : keys) {
-            if (cache.evictIfPresent(wrap(key))) {
-                count++;
-            }
-        }
-
-        return count;
+    @Override
+    public boolean supportsPatternDeletion() {
+        return cache instanceof CaffeineCache || cache.getNativeCache() instanceof Map<?, ?>;
     }
 
     @Override
     public long deleteByPattern(String pattern) {
-        if (cache != null) {
-            throw new UnsupportedOperationException(
-                    "Pattern delete is not supported for this cache type: "
-                            + cache.getClass().getName()
-            );
+        final Object store = cache instanceof CaffeineCache caffeine
+                ? caffeine.getNativeCache().asMap() : cache.getNativeCache();
+        if (!(store instanceof Map<?, ?> entries)) {
+            throw new UnsupportedOperationException("此 Spring Cache 实现不支持枚举缓存键");
         }
-
-        throw new UnsupportedOperationException(
-                "Pattern delete is not supported for this cache type"
-        );
+        final String mapped = wrap(pattern);
+        return entries.keySet().stream().filter(String.class::isInstance).map(String.class::cast)
+                .filter(name -> PatternMatchUtils.simpleMatch(mapped, name))
+                .filter(name -> current(name) != null && cache.evictIfPresent(name)).count();
     }
 
     @Override
     public Boolean hasKey(String key) {
-        if (cache != null) {
-            return cache.get(wrap(key)) != null;
-        }
-        return false;
+        return current(wrap(key)) != null;
     }
 
     @Override
@@ -143,23 +158,18 @@ public class SpringCacheStringOperations implements CacheStringOperations {
 
     @Override
     public synchronized Long increment(String key, long delta) {
-        return lockTemplate.execute(
-                "lock:" + wrap(key),
-                5,               // 最多等待 5 秒
-                10,                      // 锁持有 10 秒
-                TimeUnit.SECONDS,
-                () -> {
-                    if (cache != null) {
-                        Cache.ValueWrapper wrapper = cache.get(wrap(key));
-                        long newVal = delta;
-                        if (wrapper != null) {
-                            newVal = ((Long) wrapper.get()) + delta;
-                        }
-                        cache.put(wrap(key), newVal);
-                        return newVal;
-                    }
-                    return delta;
-                }
-        );
+        final String name = wrap(key);
+        return lockTemplate.execute("lock:" + name, 5, 10, TimeUnit.SECONDS, () -> {
+            final var entry = current(name);
+            final Object previous = entry == null ? 0L : entry.get();
+            if (previous instanceof TimedValue timed) {
+                final long next = ((Number) timed.value()).longValue() + delta;
+                cache.put(name, new TimedValue(next, timed.deadline()));
+                return next;
+            }
+            final long next = ((Number) previous).longValue() + delta;
+            cache.put(name, next);
+            return next;
+        });
     }
 }

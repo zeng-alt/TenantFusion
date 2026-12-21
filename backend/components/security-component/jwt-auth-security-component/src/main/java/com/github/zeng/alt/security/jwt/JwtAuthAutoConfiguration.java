@@ -52,6 +52,11 @@ public class JwtAuthAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public JwtStorage jwtStorage(JwtProperties jwtProperties, StorageTemplate storageTemplate) {
+        final boolean sessions = Boolean.TRUE.equals(jwtProperties.getValidation())
+                || Boolean.TRUE.equals(jwtProperties.getAuthentication());
+        if (sessions && !storageTemplate.opsForString().supportsPatternDeletion()) {
+            throw new IllegalStateException("JWT 会话校验需要支持按模式删除的存储实现");
+        }
         return new JwtStorage(jwtProperties, storageTemplate);
     }
 
