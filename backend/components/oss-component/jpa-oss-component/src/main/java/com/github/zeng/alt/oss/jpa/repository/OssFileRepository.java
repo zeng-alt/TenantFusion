@@ -2,6 +2,8 @@ package com.github.zeng.alt.oss.jpa.repository;
 
 import com.github.zeng.alt.domain.base.BaseRepository;
 import com.github.zeng.alt.oss.jpa.entity.OssFileEntity;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -106,4 +108,13 @@ public interface OssFileRepository extends BaseRepository<OssFileEntity, Long> {
      * @return 文件记录列表
      */
     List<OssFileEntity> findByUploadStatus(String uploadStatus);
+
+    List<OssFileEntity> findByFileNameInAndStatus(List<String> names, Integer status);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update OssFileEntity f set f.status = 1
+            where f.status = 0 and f.fileName in :names and coalesce(f.bucketName, '') = :bucket
+            """)
+    void markDeletedInBucket(String bucket, List<String> names);
 }

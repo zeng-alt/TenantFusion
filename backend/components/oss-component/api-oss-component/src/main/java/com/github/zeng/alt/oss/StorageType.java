@@ -1,12 +1,12 @@
 package com.github.zeng.alt.oss;
 
+import java.util.Arrays;
+
 /**
  * 对象存储类型。
  * <p>
  * 区分底层存储实现方式，用于自动选择对应的 {@link OssTemplate} 实现。
- * S3 兼容类型（MINIO / AWS_S3 / ALIYUN_OSS / TENCENT_COS / HUAWEI_OBS）
- * 共享同一套 S3 协议实现，仅 endpoint 和配置不同；
- * FILE 类型使用本地文件系统实现。
+ * FILE 使用本地文件系统，其余类型共享 S3 协议实现。
  *
  * @author zengJiaJun
  * @since 2026-07-02
@@ -30,7 +30,10 @@ public enum StorageType {
     TENCENT_COS("tencent"),
 
     /** 华为云 OBS */
-    HUAWEI_OBS("huawei");
+    HUAWEI_OBS("huawei"),
+
+    /** Cloudflare R2 */
+    CLOUDFLARE_R2("r2");
 
     private final String value;
 
@@ -39,7 +42,7 @@ public enum StorageType {
     }
 
     /**
-     * 获取配置值（用于配置文件中的 {@code oss.s3.storage-type}）。
+     * 获取存储类型的简写，Spring Boot 配置使用枚举名。
      */
     public String getValue() {
         return value;
@@ -62,17 +65,10 @@ public enum StorageType {
         if (value == null || value.isBlank()) {
             return MINIO;
         }
-        String lower = value.trim().toLowerCase();
-        for (StorageType type : values()) {
-            if (type.value.equals(lower)) {
-                return type;
-            }
-        }
-        // 兼容旧配置：直接匹配枚举名
-        try {
-            return valueOf(lower.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return MINIO;
-        }
+        final String name = value.trim();
+        return Arrays.stream(values())
+                .filter(type -> type.value.equalsIgnoreCase(name) || type.name().equalsIgnoreCase(name))
+                .findFirst()
+                .orElse(MINIO);
     }
 }

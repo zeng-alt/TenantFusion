@@ -58,9 +58,9 @@
         <article class="h-full min-w-0 flex flex-col gap-14 card-border rounded-8 auto-bg p-14 text-gray-800 sm:p-16 dark:text-gray-100">
           <header class="flex items-start justify-between gap-12">
             <div class="min-w-0 flex items-center gap-10">
-              <NAvatar :size="40" :src="row.avatar" round class="shrink-0">
+              <UserPhoto :size="40" :src="row.avatar" :user-id="row.userId" round class="shrink-0">
                 {{ row.username?.slice(0, 2).toUpperCase() }}
-              </NAvatar>
+              </UserPhoto>
               <div class="min-w-0">
                 <h3 class="m-0 truncate text-15 font-semibold" :title="row.nickName || row.username">
                   {{ row.nickName || row.username }}
@@ -193,9 +193,10 @@
 </template>
 
 <script setup>
-import { NAvatar, NButton, NSwitch, NTag, NTreeSelect } from 'naive-ui'
+import { NButton, NSwitch, NTag, NTreeSelect } from 'naive-ui'
 import { h, onMounted, ref } from 'vue'
 import { DictSelect, DictTag, EnableSwitch, MeCrud, MeModal, MeQueryItem } from '@/components'
+import UserPhoto from '@/components/common/UserPhoto.vue'
 import { useCrud } from '@/composables'
 import { formatDateTime, isSuperAdmin } from '@/utils'
 import { enabledOptions } from '../options.js'
@@ -365,10 +366,12 @@ const columns = [
     title: '头像',
     key: 'avatar',
     width: 80,
-    render: ({ avatar }) =>
-      h(NAvatar, {
+    render: ({ avatar, userId, nickName, username }) =>
+      h(UserPhoto, {
         size: 'medium',
         src: avatar,
+        userId,
+        name: nickName || username,
       }),
   },
   { title: '用户名', key: 'username', width: 150, ellipsis: { tooltip: true } },

@@ -19,6 +19,7 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 嵌入式历史数据实现
@@ -41,6 +42,9 @@ public class EmbeddedHistoryApi implements HistoryApi {
         org.operaton.bpm.engine.history.HistoricProcessInstanceQuery camundaQuery =
                 historyService.createHistoricProcessInstanceQuery();
 
+        if (StringUtils.hasText(query.getTenantId())) {
+            camundaQuery.tenantIdIn(query.getTenantId());
+        }
         if (StringUtils.hasText(query.getProcessDefinitionKey())) {
             camundaQuery.processDefinitionKey(query.getProcessDefinitionKey());
         }
@@ -73,6 +77,19 @@ public class EmbeddedHistoryApi implements HistoryApi {
         List<HistoricProcessInstance> list = camundaQuery.listPage(firstResult, query.getPageSize());
         List<HistoricProcessInstanceInfo> vos = list.stream().map(this::toInfo).toList();
         return PageRestResponse.of(vos, total, query.getPageSize(), query.getPageNo());
+    }
+
+    @Override
+    public List<HistoricProcessInstanceInfo> listProcessInstances(List<String> ids, String tenantId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        final var query = historyService.createHistoricProcessInstanceQuery()
+                .processInstanceIds(Set.copyOf(ids));
+        if (StringUtils.hasText(tenantId)) {
+            query.tenantIdIn(tenantId);
+        }
+        return query.list().stream().map(this::toInfo).toList();
     }
 
     @Override

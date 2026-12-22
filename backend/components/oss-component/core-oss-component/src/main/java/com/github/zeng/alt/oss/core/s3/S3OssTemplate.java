@@ -4,19 +4,24 @@ import com.github.zeng.alt.oss.OssFileInfo;
 import com.github.zeng.alt.oss.OssProperties;
 import com.github.zeng.alt.oss.OssTemplate;
 import com.github.zeng.alt.oss.core.OssException;
+import com.github.zeng.alt.oss.core.upload.UploadSourceHelper;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.core.log.LogMessage;
+import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URL;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -28,9 +33,7 @@ import java.util.stream.Collectors;
 /**
  * AWS S3 协议 {@link OssTemplate} 实现。
  * <p>
- * 兼容 AWS S3、MinIO、腾讯云 COS、阿里云 OSS、华为云 OBS 等所有支持 S3 协议的对象存储服务。
- * <p>
- * 根据 {@link StorageType} 自动选择：MINIO / AWS_S3 / ALIYUN_OSS / TENCENT_COS / HUAWEI_OBS。
+ * 兼容 AWS S3、Cloudflare R2、MinIO 等 S3 协议存储服务。
  *
  * @author zengJiaJun
  * @since 2026-07-02
@@ -42,11 +45,20 @@ public class S3OssTemplate implements OssTemplate {
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final OssProperties properties;
+    private final S3ObjectHelper objects;
 
     public S3OssTemplate(S3Client s3Client, S3Presigner s3Presigner, OssProperties properties) {
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
         this.properties = properties;
+        this.objects = new S3ObjectHelper(properties);
+    }
+
+    @Override
+    public String resolveBucketName(String alias) {
+        final String bucket = properties.findBucket(alias).getOrElse(properties.getBucketName());
+        Assert.hasText(bucket, "Configure oss.s3.bucket-name or an entry in oss.s3.buckets");
+        return bucket;
     }
 
     @Override
@@ -71,22 +83,22 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(File file, String fileName) {
-        String fullPath = buildFullPath(fileName);
-        String bucketName = properties.getBucketName();
+        return put(properties.getBucketName(), fileName, null, RequestBody.fromFile(file));
+    }
+
+    @Override
+    public OssFileInfo uploadResource(String bucket, Resource source, String name, String contentType) {
+        final String target = bucket == null ? properties.getBucketName() : bucket;
+        if (source instanceof ByteArrayResource bytes) {
+            return upload(target, bytes.getByteArray(), name, contentType);
+        }
+        if (!source.isFile()) {
+            return OssTemplate.super.uploadResource(bucket, source, name, contentType);
+        }
         try {
-            PutObjectResponse response = s3Client.putObject(
-                    PutObjectRequest.builder()
-                            .bucket(bucketName)
-                            .key(fullPath)
-                            .build(),
-                    RequestBody.fromFile(file.toPath())
-            );
-            log.debug(LogMessage.format("OSS upload success: bucket=%s, key=%s, etag=%s", bucketName, fullPath, response.eTag()));
-            OssFileInfo info = buildFileInfo(fullPath, null, response);
-            info.setSize(file.length());
-            return info;
-        } catch (S3Exception e) {
-            throw new OssException("OSS upload failed: " + fullPath, e);
+            return put(target, name, contentType, RequestBody.fromFile(source.getFile()));
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
         }
     }
 
@@ -97,7 +109,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public InputStream download(String bucketName, String fileName) {
-        String fullPath = buildFullPath(fileName);
+        String fullPath = objects.key(fileName);
         try {
             ResponseInputStream<GetObjectResponse> response = s3Client.getObject(
                     GetObjectRequest.builder()
@@ -121,7 +133,7 @@ public class S3OssTemplate implements OssTemplate {
     @Override
     public void delete(List<String> fileNames) {
         List<ObjectIdentifier> keys = fileNames.stream()
-                .map(f -> ObjectIdentifier.builder().key(buildFullPath(f)).build())
+                .map(f -> ObjectIdentifier.builder().key(objects.key(f)).build())
                 .collect(Collectors.toList());
         try {
             s3Client.deleteObjects(
@@ -148,7 +160,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo getFileInfo(String bucketName, String fileName) {
-        String fullPath = buildFullPath(fileName);
+        String fullPath = objects.key(fileName);
         try {
             HeadObjectResponse response = s3Client.headObject(
                     HeadObjectRequest.builder()
@@ -171,16 +183,12 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public String getUrl(String bucketName, String fileName) {
-        String fullPath = buildFullPath(fileName);
-        if (!exists(bucketName, fileName)) {
-            return null;
-        }
-        return buildObjectUrl(bucketName, fullPath);
+        return exists(bucketName, fileName) ? objects.url(bucketName, objects.key(fileName)) : null;
     }
 
     @Override
     public List<OssFileInfo> listFiles(String prefix) {
-        String fullPrefix = buildFullPath(prefix);
+        final String fullPrefix = objects.key(prefix == null ? "" : prefix);
         List<OssFileInfo> result = new ArrayList<>();
         try {
             ListObjectsV2Response response;
@@ -194,15 +202,12 @@ public class S3OssTemplate implements OssTemplate {
                 }
                 response = s3Client.listObjectsV2(builder.build());
                 for (S3Object s3Object : response.contents()) {
-                    OssFileInfo info = new OssFileInfo();
-                    info.setFileName(stripBasePath(s3Object.key()));
+                    final var info = objects.fileInfo(properties.getBucketName(), s3Object.key());
                     info.setSize(s3Object.size());
                     info.setEtag(s3Object.eTag());
                     info.setLastModified(s3Object.lastModified() != null
                             ? LocalDateTime.ofInstant(s3Object.lastModified(), ZoneId.systemDefault())
                             : null);
-                    info.setBucketName(properties.getBucketName());
-                    info.setUrl(buildObjectUrl(s3Object.key()));
                     result.add(info);
                 }
                 continuationToken = response.nextContinuationToken();
@@ -215,19 +220,24 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public void copy(String sourceFileName, String targetFileName) {
-        String sourceFullPath = buildFullPath(sourceFileName);
-        String targetFullPath = buildFullPath(targetFileName);
-        String bucketName = properties.getBucketName();
+        copy(properties.getBucketName(), sourceFileName, properties.getBucketName(), targetFileName);
+    }
+
+    @Override
+    public void copy(String sourceBucket, String sourceFileName, String targetBucket, String targetFileName) {
+        String sourceFullPath = objects.key(sourceFileName);
+        String targetFullPath = objects.key(targetFileName);
         try {
             s3Client.copyObject(
                     CopyObjectRequest.builder()
-                            .sourceBucket(bucketName)
+                            .sourceBucket(sourceBucket)
                             .sourceKey(sourceFullPath)
-                            .destinationBucket(bucketName)
+                            .destinationBucket(targetBucket)
                             .destinationKey(targetFullPath)
                             .build()
             );
-            log.debug(LogMessage.format("OSS copy success: %s/%s -> %s/%s", bucketName, sourceFullPath, bucketName, targetFullPath));
+            log.debug(LogMessage.format("OSS copy success: %s/%s -> %s/%s",
+                    sourceBucket, sourceFullPath, targetBucket, targetFullPath));
         } catch (S3Exception e) {
             throw new OssException("OSS copy failed: " + sourceFullPath + " -> " + targetFullPath, e);
         }
@@ -235,8 +245,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public void move(String sourceFileName, String targetFileName) {
-        copy(sourceFileName, targetFileName);
-        delete(sourceFileName);
+        move(properties.getBucketName(), sourceFileName, properties.getBucketName(), targetFileName);
     }
 
     @Override
@@ -246,7 +255,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public String presignedGetUrl(String bucketName, String fileName, int expiration) {
-        String fullPath = buildFullPath(fileName);
+        String fullPath = objects.key(fileName);
         try {
             GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
                     .signatureDuration(Duration.ofSeconds(expiration))
@@ -265,86 +274,16 @@ public class S3OssTemplate implements OssTemplate {
     // ==================== 内部辅助方法 ====================
 
     /**
-     * 拼接完整路径（basePath + fileName）
-     */
-    private String buildFullPath(String fileName) {
-        String basePath = properties.getBasePath();
-        if (!StringUtils.hasText(basePath)) {
-            return fileName;
-        }
-        String normalizedBase = basePath.endsWith("/") ? basePath : basePath + "/";
-        return normalizedBase + fileName;
-    }
-
-    /**
-     * 移除 basePath 前缀，返回原始 fileName
-     */
-    private String stripBasePath(String fullPath) {
-        String basePath = properties.getBasePath();
-        if (!StringUtils.hasText(basePath) || !fullPath.startsWith(basePath)) {
-            return fullPath;
-        }
-        String stripped = fullPath.substring(basePath.length());
-        return stripped.startsWith("/") ? stripped.substring(1) : stripped;
-    }
-
-    /**
-     * 构建对象访问 URL（使用默认桶）
-     */
-    private String buildObjectUrl(String fullPath) {
-        return buildObjectUrl(properties.getBucketName(), fullPath);
-    }
-
-    /**
-     * 构建对象访问 URL（指定桶名）
-     */
-    private String buildObjectUrl(String bucketName, String fullPath) {
-        String endpoint = properties.getEndpoint();
-        if (endpoint == null) {
-            return null;
-        }
-        String base = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
-        if (properties.isPathStyleAccess()) {
-            return base + "/" + bucketName + "/" + fullPath;
-        } else {
-            return base.replace("://", "://" + bucketName + ".") + "/" + fullPath;
-        }
-    }
-
-    /**
-     * 从上传响应构建 OssFileInfo
-     */
-    private OssFileInfo buildFileInfo(String fullPath, String contentType, PutObjectResponse response) {
-        return buildFileInfo(properties.getBucketName(), fullPath, contentType, response);
-    }
-
-    /**
-     * 从上传响应构建 OssFileInfo（指定桶名）
-     */
-    private OssFileInfo buildFileInfo(String bucketName, String fullPath, String contentType, PutObjectResponse response) {
-        OssFileInfo info = new OssFileInfo();
-        info.setFileName(stripBasePath(fullPath));
-        info.setEtag(response.eTag());
-        info.setContentType(contentType);
-        info.setBucketName(bucketName);
-        info.setUrl(buildObjectUrl(bucketName, fullPath));
-        return info;
-    }
-
-    /**
      * 从 HeadObject 响应构建 OssFileInfo
      */
     private OssFileInfo buildFileInfo(String bucketName, String fullPath, HeadObjectResponse response) {
-        OssFileInfo info = new OssFileInfo();
-        info.setFileName(stripBasePath(fullPath));
+        final var info = objects.fileInfo(bucketName, fullPath);
         info.setSize(response.contentLength());
         info.setContentType(response.contentType());
         info.setEtag(response.eTag());
-        info.setBucketName(bucketName);
         info.setLastModified(response.lastModified() != null
                 ? LocalDateTime.ofInstant(response.lastModified(), ZoneId.systemDefault())
                 : null);
-        info.setUrl(buildObjectUrl(bucketName, fullPath));
         return info;
     }
 
@@ -357,25 +296,10 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(String bucketName, InputStream inputStream, String fileName, String contentType) {
-        String fullPath = buildFullPath(fileName);
-        try {
-            PutObjectRequest.Builder builder = PutObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(fullPath);
-            if (StringUtils.hasText(contentType)) {
-                builder.contentType(contentType);
-            }
-            PutObjectResponse response = s3Client.putObject(
-                    builder.build(),
-                    RequestBody.fromContentProvider(
-                            ContentStreamProvider.fromInputStream(inputStream),
-                            StringUtils.hasText(contentType) ? contentType : "application/octet-stream"
-                    )
-            );
-            log.debug(LogMessage.format("OSS upload (bucket-aware) success: bucket=%s, key=%s, etag=%s", bucketName, fullPath, response.eTag()));
-            return buildFileInfo(bucketName, fullPath, contentType, response);
-        } catch (S3Exception e) {
-            throw new OssException("OSS upload failed to bucket " + bucketName + ": " + fullPath, e);
+        try (var source = UploadSourceHelper.from(inputStream)) {
+            return uploadResource(bucketName, source.resource(), fileName, contentType);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
         }
     }
 
@@ -386,30 +310,30 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(String bucketName, byte[] data, String fileName, String contentType) {
-        String fullPath = buildFullPath(fileName);
+        return put(bucketName, fileName, contentType, RequestBody.fromBytes(data));
+    }
+
+    private OssFileInfo put(String bucket, String name, String contentType, RequestBody body) {
+        final String key = objects.key(name);
+        final var request = PutObjectRequest.builder().bucket(bucket).key(key);
+        if (StringUtils.hasText(contentType)) {
+            request.contentType(contentType);
+        }
         try {
-            PutObjectRequest.Builder builder = PutObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(fullPath);
-            if (StringUtils.hasText(contentType)) {
-                builder.contentType(contentType);
-            }
-            PutObjectResponse response = s3Client.putObject(
-                    builder.build(),
-                    RequestBody.fromBytes(data)
-            );
-            log.debug(LogMessage.format("OSS upload (bucket-aware) success: bucket=%s, key=%s, etag=%s", bucketName, fullPath, response.eTag()));
-            final var uploaded = buildFileInfo(bucketName, fullPath, contentType, response);
-            uploaded.setSize((long) data.length);
+            final var response = s3Client.putObject(request.build(), body);
+            final var uploaded = objects.fileInfo(bucket, key);
+            uploaded.setContentType(contentType);
+            uploaded.setEtag(response.eTag());
+            body.optionalContentLength().ifPresent(uploaded::setSize);
             return uploaded;
-        } catch (S3Exception e) {
-            throw new OssException("OSS upload failed to bucket " + bucketName + ": " + fullPath, e);
+        } catch (S3Exception error) {
+            throw new OssException("OSS upload failed to bucket " + bucket + ": " + key, error);
         }
     }
 
     @Override
     public boolean exists(String bucketName, String fileName) {
-        String fullPath = buildFullPath(fileName);
+        String fullPath = objects.key(fileName);
         try {
             s3Client.headObject(
                     HeadObjectRequest.builder()
@@ -428,7 +352,7 @@ public class S3OssTemplate implements OssTemplate {
 
     @Override
     public void delete(String bucketName, String fileName) {
-        String fullPath = buildFullPath(fileName);
+        String fullPath = objects.key(fileName);
         try {
             s3Client.deleteObject(
                     DeleteObjectRequest.builder()

@@ -35,6 +35,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
 
     private final Supplier<S3Client> client;
     private final OssProperties properties;
+    private final S3ObjectHelper objects;
 
     public S3MultipartUploadService(S3Client s3Client, OssProperties properties) {
         this(() -> s3Client, properties);
@@ -44,6 +45,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
     public S3MultipartUploadService(Supplier<S3Client> client, OssProperties properties) {
         this.client = client;
         this.properties = properties;
+        this.objects = new S3ObjectHelper(properties);
     }
 
     // ==================== 初始化 ====================
@@ -51,7 +53,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
     @Override
     public String initiateUpload(String originalFileName, String contentType, Long totalSize) {
         String bucketName = properties.getBucketName();
-        String fileName = buildFullPath(originalFileName);
+        String fileName = objects.key(originalFileName);
 
         CreateMultipartUploadRequest.Builder builder = CreateMultipartUploadRequest.builder()
                 .bucket(bucketName)
@@ -142,11 +144,8 @@ public class S3MultipartUploadService implements MultipartUploadService {
         log.info(LogMessage.format("Multipart upload completed: bucket=%s, key=%s, uploadId=%s, etag=%s",
                 bucketName, fullPath, uploadId, response.eTag()));
 
-        OssFileInfo info = new OssFileInfo();
-        info.setFileName(stripBasePath(fullPath));
+        final var info = objects.fileInfo(bucketName, fullPath);
         info.setEtag(response.eTag());
-        info.setBucketName(bucketName);
-        info.setUrl(buildObjectUrl(bucketName, fullPath));
         info.setSize(parts.stream().mapToLong(UploadPartInfo::getSize).sum());
         return info;
     }
@@ -229,7 +228,7 @@ public class S3MultipartUploadService implements MultipartUploadService {
         final var session = new UploadSessionInfo();
         session.setUploadId(uploadId);
         session.setBucketName(properties.getBucketName());
-        session.setFileName(stripBasePath(key));
+        session.setFileName(objects.fileName(key));
         session.setUploadStatus(parts.isEmpty() ? "INITIATED" : "IN_PROGRESS");
         session.setUploadedSize(parts.stream().mapToLong(UploadPartInfo::getSize).sum());
         return session;
@@ -261,37 +260,6 @@ public class S3MultipartUploadService implements MultipartUploadService {
             return null;
         } catch (S3Exception e) {
             throw new OssException("Failed to look up multipart upload", e);
-        }
-    }
-
-    private String buildFullPath(String fileName) {
-        String basePath = properties.getBasePath();
-        if (!StringUtils.hasText(basePath)) {
-            return fileName;
-        }
-        String normalizedBase = basePath.endsWith("/") ? basePath : basePath + "/";
-        return normalizedBase + fileName;
-    }
-
-    private String stripBasePath(String fullPath) {
-        String basePath = properties.getBasePath();
-        if (!StringUtils.hasText(basePath) || !fullPath.startsWith(basePath)) {
-            return fullPath;
-        }
-        String stripped = fullPath.substring(basePath.length());
-        return stripped.startsWith("/") ? stripped.substring(1) : stripped;
-    }
-
-    private String buildObjectUrl(String bucketName, String fullPath) {
-        String endpoint = properties.getEndpoint();
-        if (endpoint == null) {
-            return null;
-        }
-        String base = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
-        if (properties.isPathStyleAccess()) {
-            return base + "/" + bucketName + "/" + fullPath;
-        } else {
-            return base.replace("://", "://" + bucketName + ".") + "/" + fullPath;
         }
     }
 }

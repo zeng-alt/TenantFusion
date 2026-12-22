@@ -2,16 +2,16 @@ package com.github.zeng.alt.oss.core;
 
 import com.github.zeng.alt.oss.*;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.core.log.LogMessage;
 
-import javax.imageio.ImageIO;
-import javax.imageio.stream.ImageInputStream;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import javax.imageio.ImageIO;
 
 /**
  * 基于 Java 2D / ImageIO 的默认缩略图生成服务。
@@ -50,6 +50,12 @@ public class DefaultThumbnailService implements ThumbnailService {
     public OssFileInfo generateThumbnail(byte[] originalData, String originalFileName,
                                          String contentType, OssTemplate ossTemplate,
                                          BucketStrategy bucketStrategy) {
+        return generateThumbnail(new ByteArrayResource(originalData), originalFileName, contentType, ossTemplate, bucketStrategy);
+    }
+
+    @Override
+    public OssFileInfo generateThumbnail(Resource source, String originalFileName, String contentType,
+                                         OssTemplate ossTemplate, BucketStrategy bucketStrategy) {
         if (!thumbnailProperties.isEnabled()) {
             log.debug("Thumbnail generation is disabled");
             return null;
@@ -64,9 +70,8 @@ public class DefaultThumbnailService implements ThumbnailService {
         try {
             // 1. 读取原始图片
             BufferedImage originalImage;
-            try (InputStream is = new ByteArrayInputStream(originalData);
-                 ImageInputStream iis = ImageIO.createImageInputStream(is)) {
-                originalImage = ImageIO.read(iis);
+            try (InputStream input = source.getInputStream()) {
+                originalImage = ImageIO.read(input);
             }
 
             if (originalImage == null) {

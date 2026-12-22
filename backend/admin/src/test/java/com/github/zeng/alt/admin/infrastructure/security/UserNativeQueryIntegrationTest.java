@@ -22,7 +22,7 @@ import com.github.zeng.alt.admin.infrastructure.repository.UserQueryRoleResolver
 import com.github.zeng.alt.admin.query.service.UserQueryServiceImpl;
 import com.github.zeng.alt.admin.query.api.dto.UserPageQuery;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
-import com.github.zeng.alt.admin.infrastructure.repository.UserQueryMapper;
+import com.github.zeng.alt.admin.infrastructure.repository.UserQueryMapperImpl;
 import com.github.zeng.alt.security.data.cache.DataPermissionCache;
 import com.github.zeng.alt.security.data.model.DataPermissionRule;
 import com.github.zeng.alt.security.data.model.DataPermissionSubject;
@@ -37,7 +37,6 @@ import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.mapstruct.factory.Mappers;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
 import java.time.Duration;
@@ -152,7 +151,7 @@ class UserNativeQueryIntegrationTest {
         try (final var session = factory.withOptions().tenantIdentifier("master").statementInspector(inspector).openSession()) {
             TenantContextHolder.setTenantId("master");
             final var repository = new JpaRepositoryFactory(session).getRepository(UserRepository.class);
-            final var mapper = Mappers.getMapper(UserQueryMapper.class);
+            final var mapper = new UserQueryMapperImpl(mock());
             final var queries = new JpaUserQueryRepository(repository, mapper,
                     session, new UserQueryRoleResolver(session, mapper));
             final var service = new UserQueryServiceImpl(queries);

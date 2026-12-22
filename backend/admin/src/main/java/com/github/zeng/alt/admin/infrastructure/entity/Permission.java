@@ -2,11 +2,12 @@ package com.github.zeng.alt.admin.infrastructure.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.github.zeng.alt.api.exception.BaseException;
-import com.github.zeng.alt.tenant.row.TenantBaseEntity;
 import com.github.zeng.alt.domain.key.SnowflakeId;
 import com.github.zeng.alt.rest.annotation.QueryField;
 import com.github.zeng.alt.rest.annotation.QueryType;
+import com.github.zeng.alt.tenant.row.TenantBaseEntity;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.SQLDelete;
@@ -54,6 +55,7 @@ public abstract class Permission extends TenantBaseEntity<Long> {
 
     @Transient
     @JsonIgnore
+    @Setter(AccessLevel.NONE)
     private transient String oldCode;
 
     @JsonIgnore
@@ -67,15 +69,23 @@ public abstract class Permission extends TenantBaseEntity<Long> {
     }
 
     @PostLoad
-    public void postLoad() {
-        this.setOldCode(this.getCode());
+    void rememberCode() {
+        oldCode = code;
+    }
+
+    @PreUpdate
+    void validateCode() {
+        if (!Objects.equals(code, oldCode)) {
+            throw new BaseException("权限不能修改标识code字段");
+        }
     }
 
     @PrePersist
     public void prePersist() {
-        if (Objects.equals(this.code, this.oldCode)) {
-            throw new BaseException("权限不能修改标识code字段");
+        if (code == null) {
+            throw new BaseException("权限标识code不能为空");
         }
+        rememberCode();
         enabled = Objects.requireNonNullElse(enabled, true);
         deleted = Objects.requireNonNullElse(deleted, false);
     }

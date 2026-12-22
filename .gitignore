@@ -1,5 +1,6 @@
 HELP.md
 .gradle
+.pnpm-store/*
 build/
 data/
 # 数据权限源码包不是本地数据目录。

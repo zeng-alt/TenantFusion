@@ -25,7 +25,7 @@ import software.amazon.awssdk.services.s3.S3Client;
  * <p>
  * 根据 {@link StorageType} 自动选择底层存储实现：
  * <ul>
- *   <li><b>S3 兼容类型</b>（MINIO / AWS_S3 / ALIYUN_OSS / TENCENT_COS / HUAWEI_OBS）：
+ *   <li><b>S3 兼容类型</b>（含 Cloudflare R2）：
  *       使用 {@link DefaultOssConnectionManager} + {@link S3OssTemplate}，基于 AWS S3 协议</li>
  *   <li><b>本地文件系统</b>（FILE）：
  *       使用 {@link FileSystemOssTemplate}，基于 {@code file://} 协议</li>

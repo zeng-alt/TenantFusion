@@ -1,0 +1,18 @@
+# 与 dev 或 prod 组合启用。也可通过环境变量提供 DBBYTE_* 配置。
+spring:
+  config:
+    import: optional:file:${user.home}/.config/tenantfusion/dbbyte.properties
+
+oss:
+  s3:
+    enabled: true
+    storage-type: AWS_S3
+    endpoint: https://s3.dbbyte.com
+    region: auto
+    access-key: ${DBBYTE_ACCESS_KEY_ID}
+    secret-key: ${DBBYTE_SECRET_ACCESS_KEY}
+    bucket-name: ${DBBYTE_BUCKET}
+    path-style-access: true
+    chunked-encoding-enabled: false
+    auto-create-bucket: false
+    public-domain: ${DBBYTE_PUBLIC_DOMAIN:}

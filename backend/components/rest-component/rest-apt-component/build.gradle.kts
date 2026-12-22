@@ -6,6 +6,9 @@ description = "REST 注解 APT 处理器"
 
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation(project(":backend:components:domain-component"))
+    testImplementation("org.springframework.data:spring-data-jpa")
+    testImplementation(libs.mapstruct)
     testImplementation("org.assertj:assertj-core")
 
     api(project(":backend:components:rest-component:rest-annotation-component"))
@@ -20,4 +23,9 @@ dependencies {
     implementation("org.springframework.data:spring-data-commons")
     implementation("org.springframework:spring-context")
     implementation("jakarta.servlet:jakarta.servlet-api")
+}
+
+tasks.test {
+    // javac 运行在 Gradle 隔离的测试进程中，显式传递被生成代码使用的依赖。
+    systemProperty("crudRest.testClasspath", classpath.asPath)
 }

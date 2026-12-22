@@ -242,6 +242,8 @@ class FileSystemOssTemplateTest {
 
         // 空目录应被递归清理
         assertFalse(Files.exists(rootDir.resolve("test-bucket/cleanup/sub/dir")));
+        assertTrue(Files.isDirectory(rootDir.resolve("test-bucket")));
+        assertTrue(Files.isDirectory(rootDir));
     }
 
     // ==================== 查询测试 ====================
@@ -469,5 +471,14 @@ class FileSystemOssTemplateTest {
         props.setBucketName(bucketName);
         props.setAutoCreateBucket(false);
         return props;
+    }
+
+    @Test
+    void movingTheLastFilePreservesTheSourceBucket() {
+        template.upload(new byte[]{1}, "old/file.bin");
+        template.move("test-bucket", "old/file.bin", "archive", "file.bin");
+        assertTrue(template.exists("archive", "file.bin"));
+        assertFalse(Files.exists(rootDir.resolve("test-bucket/old")));
+        assertTrue(Files.isDirectory(rootDir.resolve("test-bucket")));
     }
 }

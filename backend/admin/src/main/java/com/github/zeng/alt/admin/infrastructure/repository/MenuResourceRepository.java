@@ -6,7 +6,7 @@ import com.github.zeng.alt.rest.annotation.CrudRest;
 
 import java.util.List;
 
-@CrudRest(path = "/v1/menu", sort = true)
+@CrudRest(path = "/v1/menu", sort = true, patchIgnore = "code")
 public interface MenuResourceRepository extends BaseRepository<MenuResource, Long> {
 
     List<MenuResource> findByParentIsNull();

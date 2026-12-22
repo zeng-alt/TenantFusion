@@ -15,9 +15,9 @@
       <NSpin :show="loading" size="small">
         <template v-if="!loading && user">
           <div class="flex items-center gap-12">
-            <NAvatar round :size="36" :src="user.avatar">
+            <UserPhoto round :size="36" :src="user.avatar" :user-id="user.userId">
               {{ avatarText }}
-            </NAvatar>
+            </UserPhoto>
             <div class="min-w-0">
               <div class="text-14 text-gray-800 font-600 leading-none dark:text-gray-100">
                 {{ user.nickName || user.username }}
@@ -50,9 +50,10 @@
 </template>
 
 <script>
-import { NAvatar, NPopover, NSpin } from 'naive-ui'
+import { NPopover, NSpin } from 'naive-ui'
 import { computed, ref, useAttrs, watch } from 'vue'
 import { request } from '@/utils'
+import UserPhoto from './UserPhoto.vue'
 import { userPopoverCache } from './userPopoverCache'
 </script>
 

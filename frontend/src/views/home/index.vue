@@ -11,7 +11,7 @@
     <div class="flex">
       <n-card class="min-w-200 w-30%">
         <div class="flex items-center">
-          <n-avatar round :size="60" :src="userStore.avatar" class="flex-shrink-0" />
+          <UserPhoto round :size="60" :src="userStore.avatar" class="flex-shrink-0" />
           <div class="ml-20 flex-col">
             <span class="text-20 opacity-80">
               Hello, {{ userStore.nickName ?? userStore.username }}
@@ -144,28 +144,47 @@
       </n-card>
 
       <n-card class="ml-12 w-50%" title="🛠️ 技术栈" segmented>
-        <VChart :option="skillOption" autoresize />
+        <div ref="skillContainer" class="h-full">
+          <VChart v-if="skillReady" :option="skillOption" autoresize />
+        </div>
       </n-card>
     </div>
 
     <n-card class="mt-12" title="⚡️ 趋势" segmented>
-      <div class="h-400">
-        <VChart :option="trendOption" autoresize />
+      <div ref="trendContainer" class="h-400">
+        <VChart v-if="trendReady" :option="trendOption" autoresize />
       </div>
     </n-card>
   </AppPage>
 </template>
 
 <script setup>
+import { useResizeObserver } from '@vueuse/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import * as echarts from 'echarts/core'
 import { UniversalTransition } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
+import { shallowRef, useTemplateRef } from 'vue'
 import VChart from 'vue-echarts'
+import UserPhoto from '@/components/common/UserPhoto.vue'
 import { useUserStore } from '@/store'
 
 const userStore = useUserStore()
+const skillReady = useChartReady(useTemplateRef('skillContainer'))
+const trendReady = useChartReady(useTemplateRef('trendContainer'))
+
+function useChartReady(container) {
+  const ready = shallowRef(false)
+  const { stop } = useResizeObserver(container, ([{ target }]) => {
+    if (!target.clientWidth || !target.clientHeight)
+      return
+
+    ready.value = true
+    stop()
+  })
+  return ready
+}
 
 echarts.use([
   TooltipComponent,

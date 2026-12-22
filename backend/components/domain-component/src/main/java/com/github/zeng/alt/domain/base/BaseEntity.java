@@ -130,22 +130,21 @@ public abstract class BaseEntity<PK extends Serializable> implements Auditable<S
         return getId() == null;
     }
 
-    public boolean equals(Object obj) {
-        if (obj == null) {
-            return false;
-        } else if (this == obj) {
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
             return true;
-        } else if (!this.getClass().equals(ProxyUtils.getUserClass(obj))) {
-            return false;
-        } else {
-            BaseEntity<?> that = (BaseEntity)obj;
-            return this.getId() == null ? false : this.getId().equals(that.getId());
         }
+        if (!(other instanceof BaseEntity<?> entity) || ProxyUtils.getUserClass(this) != ProxyUtils.getUserClass(entity)) {
+            return false;
+        }
+        final PK id = getId();
+        return id != null && id.equals(entity.getId());
     }
 
+    @Override
     public int hashCode() {
-        int hashCode = 17;
-        hashCode += this.getId() == null ? 0 : this.getId().hashCode() * 31;
-        return hashCode;
+        // 持久化分配主键前后必须落在同一个散列桶，代理与实体也必须一致。
+        return ProxyUtils.getUserClass(this).hashCode();
     }
 }

@@ -124,6 +124,7 @@ public class UploadController {
      *
      * @param uploadId   上传会话 ID
      * @param partNumber 分片编号
+     * @param length     已知的分片长度，分块传输时为负数
      * @param body       分片数据字节流
      */
     @PostMapping(value = "/{uploadId}/parts/{partNumber}/raw", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
@@ -132,14 +133,15 @@ public class UploadController {
     public RestResponse<UploadPartInfo> uploadPartRaw(
             @PathVariable("uploadId") String uploadId,
             @PathVariable("partNumber") int partNumber,
+            @RequestHeader(name = "Content-Length", defaultValue = "-1") long length,
             InputStream body) throws IOException {
-
-        // 读取原始流数据
-        byte[] data = body.readAllBytes();
-        long partSize = data.length;
-        try (InputStream dataStream = new java.io.ByteArrayInputStream(data)) {
-            UploadPartInfo result = multipartUploadService.uploadPart(uploadId, partNumber, partSize, dataStream);
-            return RestResponse.success(result);
+        if (length >= 0) {
+            return RestResponse.success(multipartUploadService.uploadPart(uploadId, partNumber, length, body));
+        }
+        try (var source = UploadSourceHelper.from(body);
+             var stream = source.resource().getInputStream()) {
+            final long size = source.resource().contentLength();
+            return RestResponse.success(multipartUploadService.uploadPart(uploadId, partNumber, size, stream));
         }
     }
 

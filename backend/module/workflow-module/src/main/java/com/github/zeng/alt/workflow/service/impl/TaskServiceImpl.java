@@ -1,8 +1,9 @@
 package com.github.zeng.alt.workflow.service.impl;
 
-import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.exception.BaseException;
+import com.github.zeng.alt.api.rest.PageQuery;
 import com.github.zeng.alt.api.rest.PageRestResponse;
+import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoryApi;
 import com.github.zeng.alt.camunda.engine.api.task.CommentInfo;
 import com.github.zeng.alt.camunda.engine.api.task.TaskApi;
@@ -14,15 +15,14 @@ import com.github.zeng.alt.workflow.model.*;
 import com.github.zeng.alt.workflow.service.TaskFormResolver;
 import com.github.zeng.alt.workflow.service.TaskService;
 import com.github.zeng.alt.workflow.service.WorkflowFormXss;
+import io.vavr.control.Try;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -67,9 +67,10 @@ public class TaskServiceImpl implements TaskService {
                 .build());
 
         List<TaskVO> vos = page.getData().getPageData().stream().map(this::toVO).toList();
-        Map<String, String> initiators = loadInitiatorMap(
-                vos.stream().map(TaskVO::getProcessInstanceId).filter(Objects::nonNull).distinct().toList());
-        vos.forEach(vo -> vo.setInitiator(initiators.get(vo.getProcessInstanceId())));
+        final var ids = vos.stream().map(TaskVO::getProcessInstanceId).filter(Objects::nonNull).distinct().toList();
+        final var initiators = loadInitiatorMap(ids, query.getTenantId());
+        vos.stream().filter(vo -> vo.getProcessInstanceId() != null)
+                .forEach(vo -> vo.setInitiator(initiators.get(vo.getProcessInstanceId())));
 
         return PageRestResponse.of(vos, page.getData().getTotal(), query.getPageSize(), query.getPageNo());
     }
@@ -79,7 +80,8 @@ public class TaskServiceImpl implements TaskService {
         TaskInfo task = taskApi.get(id);
         TaskVO vo = toVO(task);
         if (vo.getProcessInstanceId() != null) {
-            vo.setInitiator(loadInitiatorMap(List.of(vo.getProcessInstanceId())).get(vo.getProcessInstanceId()));
+            vo.setInitiator(loadInitiatorMap(List.of(vo.getProcessInstanceId()), task.getTenantId())
+                    .get(vo.getProcessInstanceId()));
         }
         return vo;
     }
@@ -199,21 +201,14 @@ public class TaskServiceImpl implements TaskService {
                 .build();
     }
 
-    private Map<String, String> loadInitiatorMap(List<String> processInstanceIds) {
-        if (processInstanceIds == null || processInstanceIds.isEmpty()) {
+    private Map<String, String> loadInitiatorMap(List<String> ids, String tenantId) {
+        if (ids.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> map = new HashMap<>();
-        for (String id : processInstanceIds) {
-            try {
-                String initiator = historyApi.getProcessInstance(id).getInitiator();
-                if (initiator != null) {
-                    map.put(id, initiator);
-                }
-            } catch (Exception e) {
-                log.debug("加载发起人失败: " + id, e);
-            }
-        }
-        return map;
+        return Try.of(() -> historyApi.listProcessInstances(ids, tenantId))
+                .onFailure(error -> log.debug("加载任务发起人失败", error))
+                .getOrElse(List.of()).stream()
+                .filter(instance -> instance.getInitiator() != null)
+                .collect(Collectors.toMap(HistoricProcessInstanceInfo::getId, HistoricProcessInstanceInfo::getInitiator));
     }
 }

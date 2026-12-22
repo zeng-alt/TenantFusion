@@ -14,7 +14,7 @@ import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserResource;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
 import com.github.zeng.alt.admin.query.service.MenuResourceServiceImpl;
-import com.github.zeng.alt.admin.query.service.transformation.MenuResourceDtoTransformation;
+import com.github.zeng.alt.admin.query.service.transformation.MenuResourceDtoTransformationImpl;
 import com.github.zeng.alt.security.core.properties.SecurityProperties;
 import com.github.zeng.alt.security.core.TenantSwitchTemplate;
 import com.github.zeng.alt.security.api.SecurityUser;
@@ -172,7 +172,7 @@ class MenuTenantIsolationTest {
             final var properties = new SecurityProperties();
             properties.getAdmin().setCode("ADMIN");
             final var service = new MenuResourceServiceImpl(repositories.getRepository(MenuResourceRepository.class),
-                    repository, mock(MenuResourceDtoTransformation.class), properties);
+                    repository, new MenuResourceDtoTransformationImpl(), properties);
             assertThat(service.tree(tenant.equals("master") ? "1" : "2001", "ADMIN"))
                     .extracting(menu -> menu.getId())
                     .containsExactlyInAnyOrder(expected);

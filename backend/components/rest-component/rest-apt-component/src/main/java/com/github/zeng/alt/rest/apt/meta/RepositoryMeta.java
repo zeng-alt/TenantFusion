@@ -31,6 +31,7 @@ public class RepositoryMeta {
     private final ClassName createType;
     private final ClassName updateType;
     private final ClassName patchType;
+    private final List<String> patchIgnore;
     private final ClassName detailType;
     private final ClassName listType;
     private final ClassName searchType;
@@ -61,6 +62,7 @@ public class RepositoryMeta {
         this.queryType = builder.queryType;
         this.createType = builder.createType;
         this.updateType = builder.updateType;
+        this.patchIgnore = builder.patchIgnore;
         this.patchType = builder.patchType != null ? builder.patchType : builder.updateType;
         this.detailType = builder.detailType;
         this.listType = builder.listType;
@@ -138,6 +140,10 @@ public class RepositoryMeta {
 
     public ClassName getUpdateType() {
         return updateType;
+    }
+
+    public List<String> getPatchIgnore() {
+        return patchIgnore;
     }
 
     /** PATCH 显式类型优先，未配置时继承更新 DTO。 */
@@ -243,6 +249,7 @@ public class RepositoryMeta {
         private ClassName createType;
         private ClassName updateType;
         private ClassName patchType;
+        private List<String> patchIgnore = List.of();
         private ClassName detailType;
         private ClassName listType;
         private ClassName searchType;
@@ -323,6 +330,11 @@ public class RepositoryMeta {
 
         public Builder updateType(ClassName updateType) {
             this.updateType = updateType;
+            return this;
+        }
+
+        public Builder patchIgnore(String... fields) {
+            this.patchIgnore = List.of(fields);
             return this;
         }
 

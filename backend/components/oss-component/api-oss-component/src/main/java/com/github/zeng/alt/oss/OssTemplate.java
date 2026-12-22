@@ -1,7 +1,11 @@
 package com.github.zeng.alt.oss;
 
+import org.springframework.core.io.Resource;
+
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.List;
 
 /**
@@ -15,6 +19,16 @@ import java.util.List;
  * @version 1.0
  */
 public interface OssTemplate {
+
+    /** 按业务别名选择桶。未配置时使用默认桶，操作语义与显式指定桶名一致。 */
+    default OssBucketTemplate bucket(String alias) {
+        return new OssBucketTemplate(this, alias);
+    }
+
+    /** 解析业务别名，保留已有指定实际桶名的重载语义。 */
+    default String resolveBucketName(String alias) {
+        throw new UnsupportedOperationException("Business buckets not implemented");
+    }
 
     // ==================== 上传 ====================
 
@@ -252,5 +266,28 @@ public interface OssTemplate {
     /** 使用文件记录中保存的实际桶名。 */
     default String presignedGetUrl(String bucketName, String fileName, int expiration) {
         throw new UnsupportedOperationException("Bucket-aware presignedGetUrl not implemented");
+    }
+
+    /** 复制到指定桶，两个文件名均为不含存储前缀的对象键。 */
+    default void copy(String sourceBucket, String source, String targetBucket, String target) {
+        throw new UnsupportedOperationException("Bucket-aware copy not implemented");
+    }
+
+    /** 仅在复制成功后删除源对象。 */
+    default void move(String sourceBucket, String source, String targetBucket, String target) {
+        if (sourceBucket.equals(targetBucket) && source.equals(target)) {
+            return;
+        }
+        copy(sourceBucket, source, targetBucket, target);
+        delete(sourceBucket, source);
+    }
+
+    /** 上传可重复读取的内容，未指定桶时使用默认桶。 */
+    default OssFileInfo uploadResource(String bucket, Resource source, String name, String contentType) {
+        try (var input = source.getInputStream()) {
+            return bucket == null ? upload(input, name, contentType) : upload(bucket, input, name, contentType);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
     }
 }

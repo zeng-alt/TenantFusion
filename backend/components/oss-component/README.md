@@ -1,6 +1,6 @@
 # OSS 组件模块
 
-统一对象存储服务组件，支持多种存储后端：**本地文件系统**、**MinIO**、**AWS S3**、**阿里云 OSS**、**腾讯云 COS**、**华为云 OBS**。提供**文件上传下载**、**分片上传与断点续传**、**图片缩略图生成**、**自动桶策略**等能力。
+组件支持本地文件系统、MinIO、AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS 和华为云 OBS，提供文件上传下载、分片上传与断点续传、图片缩略图和自动分桶功能。
 
 ## 模块结构
 
@@ -91,32 +91,59 @@ public class OssDemoController {
 
 ---
 
-### 3. 配置存储类型
+## 存储后端支持
 
-通过 `oss.s3.storage-type` 选择存储后端：
+| 存储类型 | `oss.s3.storage-type` | `endpoint` 示例 | 默认访问方式 |
+|---------|--------|--------------|------|
+| 本地文件系统 | `FILE` | `file:///d:/data/oss` | 本地路径 |
+| MinIO | `MINIO` | `http://localhost:9000` | 路径风格 |
+| Cloudflare R2 | `CLOUDFLARE_R2` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | 路径风格 |
+| AWS S3 | `AWS_S3` | `https://s3.amazonaws.com` | 虚拟主机风格 |
+| 阿里云 OSS | `ALIYUN_OSS` | `https://oss-cn-hangzhou.aliyuncs.com` | 虚拟主机风格 |
+| 腾讯云 COS | `TENCENT_COS` | `https://cos.ap-guangzhou.myqcloud.com` | 虚拟主机风格 |
+| 华为云 OBS | `HUAWEI_OBS` | `https://obs.cn-north-4.myhuaweicloud.com` | 虚拟主机风格 |
+| 京东云 OSS | `AWS_S3` | `https://s3.cn-north-1.jdcloud-oss.com` | 虚拟主机风格 |
+
+### Cloudflare R2
+
+先在 Cloudflare 创建桶，再为该桶[创建具有 Object Read & Write 权限的 R2 凭据](https://developers.cloudflare.com/r2/api/tokens/)。应用使用生成的 Access Key ID 和 Secret Access Key。
+
+Admin 已提供 [application-r2.yml](../../admin/src/main/resources/application-r2.yml)。开发环境设置 `SPRING_PROFILES_ACTIVE=dev,r2`，生产环境使用 `prod,r2`。将下列变量注入 Admin 进程，密钥留在部署环境中。
+
+```properties
+R2_ACCOUNT_ID=<账户 ID>
+R2_BUCKET_NAME=<已创建的桶名>
+R2_ACCESS_KEY_ID=<Access Key ID>
+R2_SECRET_ACCESS_KEY=<Secret Access Key>
+```
+
+如需使用其他区域的 S3 地址，可直接设置 `R2_ENDPOINT` 代替 `R2_ACCOUNT_ID`，地址中不带桶名。其他服务可直接使用以下配置。
 
 ```yaml
 oss:
   s3:
-    storage-type: minio        # 可选值：file / minio / aws / aliyun / tencent / huawei
+    enabled: true
+    storage-type: CLOUDFLARE_R2
+    endpoint: https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com
+    access-key: ${R2_ACCESS_KEY_ID}
+    secret-key: ${R2_SECRET_ACCESS_KEY}
+    bucket-name: ${R2_BUCKET_NAME}
+    public-domain: ${R2_PUBLIC_DOMAIN:}
 ```
 
----
+| `oss.s3` 配置 | R2 默认值 | 作用 |
+|---|---|---|
+| `region` | `auto` | S3 签名区域 |
+| `path-style-access` | `true` | S3 请求路径包含桶名 |
+| `chunked-encoding-enabled` | `false` | 关闭 [R2 不兼容的请求体编码](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-java/)，仍可分片上传 |
+| `auto-create-bucket` | `false` | 启动时跳过检查和建桶，使用已有桶 |
+| `public-domain` | 留空 | 默认桶的公开访问地址 |
 
-## 存储后端支持
+显式配置优先于表中默认值。R2 客户端仅在 API 要求时计算请求校验和，无需设置全局变量 `AWS_REQUEST_CHECKSUM_CALCULATION`。
 
-组件支持以下存储后端，通过 `oss.s3.storage-type` 切换：
-
-| 存储类型 | 配置值 | endpoint 示例 | 说明 |
-|---------|--------|--------------|------|
-| **本地文件系统** | `file` | `file:///d:/data/oss` | 无需额外服务，适合开发测试 |
-| **MinIO** | `minio` | `http://localhost:9000` | 自建 S3 兼容服务 |
-| **AWS S3** | `aws` | `https://s3.amazonaws.com` | AWS 官方 S3 |
-| **阿里云 OSS** | `aliyun` | `https://oss-cn-hangzhou.aliyuncs.com` | - |
-| **腾讯云 COS** | `tencent` | `https://cos.ap-guangzhou.myqcloud.com` | - |
-| **华为云 OBS** | `huawei` | `https://obs.cn-north-4.myhuaweicloud.com` | - |
-
-> **注意**: 切换存储类型后，`pathStyleAccess`、`region` 等参数需根据目标服务调整。
+- **私有桶**留空 `R2_PUBLIC_DOMAIN`，通过 `ossTemplate.presignedGetUrl(fileName, 600)` 生成 10 分钟有效的[预签名链接](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)。预签名始终使用 S3 接口地址。
+- **公开桶**先在 Cloudflare [绑定自定义域名](https://developers.cloudflare.com/r2/buckets/public-buckets/)，再配置 `R2_PUBLIC_DOMAIN=https://static.example.com`。这项配置只改变生成的链接，不会修改桶权限。
+- **链接格式**以 `base-path=dev` 和文件 `docs/a b.pdf` 为例，普通上传、分片完成、查询和列表会返回 `https://static.example.com/dev/docs/a%20b.pdf`。其他桶继续使用各自的 S3 地址。切换域名不会重写数据库中已保存的链接。
 
 ### 本地文件系统
 
@@ -156,7 +183,7 @@ oss:
 ```yaml
 oss:
   s3:
-    storage-type: minio         # 或 aws / aliyun / tencent / huawei
+    storage-type: MINIO
     endpoint: http://localhost:9000
     access-key: your-access-key
     secret-key: your-secret-key
@@ -200,6 +227,34 @@ boolean exists(String bucketName, String fileName);
 void delete(String bucketName, String fileName);
 void ensureBucketExists(String bucketName);
 ```
+
+### 业务桶
+
+`oss.s3.buckets` 是可选的 `Map<String, String>`。键由调用方约定，值是实际桶名。多个键可以指向同一个桶。
+
+```yaml
+oss:
+  s3:
+    bucket-name: tenant-fusion
+    buckets:
+      avatar: tenant-fusion-images
+      project-files: tenant-fusion-files
+      reports: tenant-fusion-files
+```
+
+```java
+ossTemplate.bucket("avatar").upload(bytes, "user.png", "image/png");
+final var files = ossTemplate.bucket("project-files");
+try (var stream = files.download("contract.pdf").getOrElseThrow(FileNotFoundException::new)) {
+    stream.transferTo(output);
+}
+ossTemplate.bucket("reports").delete("old.csv");
+```
+
+- 省略整个映射、缺少对应键或值为空白时使用 `bucket-name`。已配置的桶如果不存在或无访问权限，操作会报错。
+- `bucket(alias)` 使用已有的指定桶接口，复用当前连接及凭据。调用前请准备好目标桶及权限。它不触发 JPA 文件记录、去重、缩略图或按类型分桶。
+- `download`、`getFileInfo`、`getUrl` 和 `presignedGetUrl` 返回 Vavr 的 `Option`。原有带桶名的重载继续接受实际桶名。
+- Admin 约定使用 `avatar`。已有头像键仍从默认桶读取，独立桶的头像会记录上传时的桶名，后续更改映射无需迁移旧文件。请保留对旧桶的访问权限。
 
 ### OssFileInfo — 文件信息
 
@@ -585,14 +640,17 @@ connectionManager.destroy();
 oss:
   s3:
     enabled: true                       # 是否启用 OSS
-    storage-type: minio                 # 存储类型：file/minio/aws/aliyun/tencent/huawei
+    storage-type: MINIO                 # 以下示例为 MinIO
     endpoint: http://localhost:9000      # S3 服务地址（file:///path 用于本地文件系统）
     region: us-east-1                   # 区域
     access-key:                         # Access Key
     secret-key:                         # Secret Key
     bucket-name: default-bucket         # 默认桶名
+    buckets: {}                         # 可选，业务别名到实际桶名的映射
     base-path: ""                       # 基础路径前缀
     path-style-access: true             # 路径风格（MinIO）=true，虚拟主机风格（AWS）=false
+    chunked-encoding-enabled: true      # R2 默认 false，其他 S3 后端默认 true
+    public-domain: ""                   # 默认桶公开地址，例如 https://static.example.com
     max-upload-size: 104857600          # 最大上传大小（100MB）
     presigned-url-expiration: 600       # 预签名 URL 过期秒数
     connection-timeout: 5000            # 连接超时（ms）
@@ -641,20 +699,6 @@ oss:
     endpoint: ${OSS_ENDPOINT}
     bucket-name: ${OSS_BUCKET_NAME}
 ```
-
----
-
-## 兼容性说明
-
-| 存储服务 | endpoint 示例 | pathStyleAccess | 备注 |
-|---------|--------------|----------------|------|
-| **本地文件系统** | `file:///d:/data/oss` | `file` | 自动 | 开发测试首选 |
-| **MinIO** | `http://localhost:9000` | `minio` | 自动=true | 开发首选 |
-| **AWS S3** | `https://s3.amazonaws.com` | `aws` | 自动=false | - |
-| **阿里云 OSS** | `https://oss-cn-hangzhou.aliyuncs.com` | `aliyun` | 自动=false | - |
-| **腾讯云 COS** | `https://cos.ap-guangzhou.myqcloud.com` | `tencent` | 自动=false | - |
-| **华为云 OBS** | `https://obs.cn-north-4.myhuaweicloud.com` | `huawei` | 自动=false | - |
-| **京东云 OSS** | `https://s3.cn-north-1.jdcloud-oss.com` | `false` | - |
 
 ---
 

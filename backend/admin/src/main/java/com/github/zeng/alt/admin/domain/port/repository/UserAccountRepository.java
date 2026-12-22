@@ -13,4 +13,7 @@ public interface UserAccountRepository {
     Option<UserAccount> findById(Long id);
 
     UserAccount save(UserAccount account);
+
+    /** 只更新头像对象键，返回被替换的旧值。 */
+    Option<String> replaceAvatar(Long id, String key);
 }

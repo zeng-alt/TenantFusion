@@ -11,6 +11,7 @@ import com.github.zeng.alt.security.abac.AbacAuthorize;
 import com.github.zeng.alt.security.api.AuthHelper;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import io.vavr.control.Either;
+import io.vavr.control.Option;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -84,6 +85,12 @@ public class UserCommandHandler {
         }
         return users.findById(id).toEither(MISSING_USER)
                 .map(account -> users.save(account.changeProfile(profile)).id().get());
+    }
+
+    /** 仅在替换对象键时开启事务，上传与旧文件清理在事务外执行。 */
+    @Transactional(rollbackFor = Exception.class)
+    public Option<String> replaceAvatar(Long id, String key) {
+        return users.replaceAvatar(id, key);
     }
 
     @Transactional(rollbackFor = Exception.class)

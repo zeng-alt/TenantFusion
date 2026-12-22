@@ -1,6 +1,17 @@
 package com.github.zeng.alt.oss;
 
+import io.vavr.control.Option;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
+
+import java.net.URI;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * OSS 配置属性。
@@ -11,6 +22,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @since 2026-07-02
  * @version 1.0
  */
+@Getter
+@Setter
 @ConfigurationProperties(prefix = "oss.s3")
 public class OssProperties {
 
@@ -20,11 +33,14 @@ public class OssProperties {
     /** 对象存储服务的 URL 或者 file:///d:/data/oss */
     private String endpoint;
 
-    /** 存储类型，可选：file / minio / aws / aliyun / tencent / huawei，默认 minio */
+    /** 默认桶的公开访问地址，需包含 http 或 https 协议。 */
+    private String publicDomain;
+
+    /** 存储后端，默认使用 MinIO。 */
     private StorageType storageType = StorageType.MINIO;
 
-    /** 区域 */
-    private String region = "us-east-1";
+    /** 签名区域，R2 默认 auto，其他后端默认 us-east-1。 */
+    private String region;
 
     /** Access Key */
     private String accessKey;
@@ -35,21 +51,19 @@ public class OssProperties {
     /** 默认存储桶名称 */
     private String bucketName;
 
+    /** 业务别名到实际桶名的映射，未指定或值为空时使用默认桶。 */
+    private Map<String, String> buckets = new HashMap<>();
+
     /** 基础路径（可选，所有文件上传时自动拼接此前缀） */
     private String basePath = "";
 
-    /**
-     * 路径风格访问。
-     * <p>
-     * 当未显式设置时，根据 {@link #storageType} 自动推导：
-     * <ul>
-     *   <li>{@code MINIO} → {@code true}（路径风格）</li>
-     *   <li>{@code AWS_S3 / ALIYUN_OSS / TENCENT_COS / HUAWEI_OBS} → {@code false}（虚拟主机风格）</li>
-     *   <li>{@code FILE} → 不适用</li>
-     * </ul>
-     * 显式设置此值将覆盖自动推导。
-     */
+    /** MinIO 和 R2 默认使用路径风格访问。 */
+    @Getter(AccessLevel.NONE)
     private Boolean pathStyleAccess;
+
+    /** S3 请求体的 aws-chunked 编码，R2 默认关闭。独立于分片上传。 */
+    @Getter(AccessLevel.NONE)
+    private Boolean chunkedEncodingEnabled;
 
     /** 最大上传文件大小（字节），默认 100MB */
     private long maxUploadSize = 104_857_600;
@@ -66,8 +80,9 @@ public class OssProperties {
     /** 上传分片大小（字节），默认 5MB */
     private int multipartPartSize = 5_242_880;
 
-    /** 是否在启动时自动创建默认 Bucket */
-    private boolean autoCreateBucket = true;
+    /** 启动时检查并创建默认桶。R2 默认复用已授权的桶。 */
+    @Getter(AccessLevel.NONE)
+    private Boolean autoCreateBucket;
 
     // ==================== 桶策略 ====================
 
@@ -81,83 +96,25 @@ public class OssProperties {
     private boolean datePathEnabled = true;
 
     /** 桶名后缀映射（覆盖默认的文件类型后缀），例如 {@code image: pictures, document: files} */
-    private java.util.Map<String, String> bucketSuffixOverride = new java.util.HashMap<>();
+    private Map<String, String> bucketSuffixOverride = new HashMap<>();
 
     // ==================== 管理端点 ====================
 
     /** 是否启用管理端点（{@code POST /api/oss/refresh}），默认 false */
     private boolean managementEnabled = false;
 
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public String getEndpoint() {
-        return endpoint;
-    }
-
-    public void setEndpoint(String endpoint) {
-        this.endpoint = endpoint;
-    }
-
-    public StorageType getStorageType() {
-        return storageType;
-    }
-
-    public void setStorageType(StorageType storageType) {
-        this.storageType = storageType;
+    /** 业务别名由调用方约定，未命中的别名不能直接当作实际桶名。 */
+    public Option<String> findBucket(String alias) {
+        return Option.of(buckets.get(alias)).filter(StringUtils::hasText).map(String::strip);
     }
 
     public String getRegion() {
-        return region;
-    }
-
-    public void setRegion(String region) {
-        this.region = region;
-    }
-
-    public String getAccessKey() {
-        return accessKey;
-    }
-
-    public void setAccessKey(String accessKey) {
-        this.accessKey = accessKey;
-    }
-
-    public String getSecretKey() {
-        return secretKey;
-    }
-
-    public void setSecretKey(String secretKey) {
-        this.secretKey = secretKey;
-    }
-
-    public String getBucketName() {
-        return bucketName;
-    }
-
-    public void setBucketName(String bucketName) {
-        this.bucketName = bucketName;
-    }
-
-    public String getBasePath() {
-        return basePath;
-    }
-
-    public void setBasePath(String basePath) {
-        this.basePath = basePath;
+        return Objects.requireNonNullElse(region, storageType == StorageType.CLOUDFLARE_R2 ? "auto" : "us-east-1");
     }
 
     public boolean isPathStyleAccess() {
-        if (pathStyleAccess != null) {
-            return pathStyleAccess;
-        }
-        // 未显式设置时，根据存储类型自动推导
-        return storageType == StorageType.MINIO;
+        return pathStyleAccess != null ? pathStyleAccess
+                : storageType == StorageType.MINIO || storageType == StorageType.CLOUDFLARE_R2;
     }
 
     /**
@@ -167,95 +124,30 @@ public class OssProperties {
         return pathStyleAccess;
     }
 
-    public void setPathStyleAccess(Boolean pathStyleAccess) {
-        this.pathStyleAccess = pathStyleAccess;
-    }
-
-    public long getMaxUploadSize() {
-        return maxUploadSize;
-    }
-
-    public void setMaxUploadSize(long maxUploadSize) {
-        this.maxUploadSize = maxUploadSize;
-    }
-
-    public int getPresignedUrlExpiration() {
-        return presignedUrlExpiration;
-    }
-
-    public void setPresignedUrlExpiration(int presignedUrlExpiration) {
-        this.presignedUrlExpiration = presignedUrlExpiration;
-    }
-
-    public long getConnectionTimeout() {
-        return connectionTimeout;
-    }
-
-    public void setConnectionTimeout(long connectionTimeout) {
-        this.connectionTimeout = connectionTimeout;
-    }
-
-    public long getReadTimeout() {
-        return readTimeout;
-    }
-
-    public void setReadTimeout(long readTimeout) {
-        this.readTimeout = readTimeout;
-    }
-
-    public int getMultipartPartSize() {
-        return multipartPartSize;
-    }
-
-    public void setMultipartPartSize(int multipartPartSize) {
-        this.multipartPartSize = multipartPartSize;
+    public boolean isChunkedEncodingEnabled() {
+        return chunkedEncodingEnabled != null ? chunkedEncodingEnabled : storageType != StorageType.CLOUDFLARE_R2;
     }
 
     public boolean isAutoCreateBucket() {
-        return autoCreateBucket;
+        return autoCreateBucket != null ? autoCreateBucket : storageType != StorageType.CLOUDFLARE_R2;
     }
 
     public void setAutoCreateBucket(boolean autoCreateBucket) {
         this.autoCreateBucket = autoCreateBucket;
     }
 
-    public boolean isBucketStrategyEnabled() {
-        return bucketStrategyEnabled;
-    }
-
-    public void setBucketStrategyEnabled(boolean bucketStrategyEnabled) {
-        this.bucketStrategyEnabled = bucketStrategyEnabled;
-    }
-
-    public String getBucketPrefix() {
-        return bucketPrefix;
-    }
-
-    public void setBucketPrefix(String bucketPrefix) {
-        this.bucketPrefix = bucketPrefix;
-    }
-
-    public boolean isDatePathEnabled() {
-        return datePathEnabled;
-    }
-
-    public void setDatePathEnabled(boolean datePathEnabled) {
-        this.datePathEnabled = datePathEnabled;
-    }
-
-    public java.util.Map<String, String> getBucketSuffixOverride() {
-        return bucketSuffixOverride;
-    }
-
-    public void setBucketSuffixOverride(java.util.Map<String, String> bucketSuffixOverride) {
-        this.bucketSuffixOverride = bucketSuffixOverride;
-    }
-
-    public boolean isManagementEnabled() {
-        return managementEnabled;
-    }
-
-    public void setManagementEnabled(boolean managementEnabled) {
-        this.managementEnabled = managementEnabled;
+    /** 空值沿用 S3 地址，公开地址只接受不含凭据、查询串和片段的 HTTP(S) URL。 */
+    public void setPublicDomain(String publicDomain) {
+        if (!StringUtils.hasText(publicDomain)) {
+            this.publicDomain = null;
+            return;
+        }
+        final String address = publicDomain.strip();
+        final URI uri = URI.create(address);
+        Assert.isTrue(("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
+                        && uri.getHost() != null && uri.getUserInfo() == null
+                        && uri.getQuery() == null && uri.getFragment() == null,
+                "oss.s3.public-domain must be an HTTP(S) URL without credentials, query or fragment");
+        this.publicDomain = address.endsWith("/") ? address.substring(0, address.length() - 1) : address;
     }
 }

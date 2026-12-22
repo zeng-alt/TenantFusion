@@ -1,8 +1,10 @@
 package com.github.zeng.alt.admin.query.service;
 
+import com.github.zeng.alt.admin.domain.command.handler.UserCommandHandler;
 import com.github.zeng.alt.admin.domain.port.query.UserInfoDto;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
 import com.github.zeng.alt.admin.infrastructure.entity.UserRole;
+import com.github.zeng.alt.admin.infrastructure.repository.UserAvatarTemplate;
 import com.github.zeng.alt.admin.infrastructure.repository.UserRepository;
 import com.github.zeng.alt.admin.query.api.UserQueryService;
 import com.github.zeng.alt.admin.query.api.UserService;
@@ -13,11 +15,15 @@ import com.github.zeng.alt.security.abac.AbacAuthorize;
 import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.core.properties.SecurityProperties;
+import com.github.zeng.alt.tenant.api.TenantContextHolder;
+import io.vavr.control.Either;
+import io.vavr.control.Try;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.BooleanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.*;
 
@@ -33,6 +39,23 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final UserQueryService userQueries;
     private final SecurityProperties securityProperties;
+    private final UserAvatarTemplate avatars;
+    private final UserCommandHandler commands;
+
+    @Override
+    public Either<String, String> updateAvatar(MultipartFile file) {
+        final var current = UserContextHolder.getSecurityUser();
+        if (current == null || !Objects.equals(current.getTenant(), TenantContextHolder.getTenantId())) {
+            return Either.left("请在登录租户下修改本人的头像");
+        }
+        final long id = Long.parseLong(current.getId());
+        return avatars.upload(id, file).map(key -> {
+            final var previous = Try.of(() -> commands.replaceAvatar(id, key))
+                    .onFailure(error -> avatars.delete(id, key)).get();
+            previous.forEach(old -> avatars.delete(id, old));
+            return avatars.url(key);
+        });
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -85,6 +108,7 @@ public class UserServiceImpl implements UserService {
                 ProfileDto.class
         );
 
+        profile.setAvatar(avatars.url(user.getAvatar()));
         dto.setProfile(profile);
 
         List<UserRole> userRoles = Optional.ofNullable(user.getUserRoles())

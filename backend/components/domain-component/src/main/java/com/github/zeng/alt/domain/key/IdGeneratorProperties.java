@@ -1,143 +1,61 @@
 package com.github.zeng.alt.domain.key;
 
-import lombok.Data;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
-@Data
-@Component
+/** 位宽和机器号在 Spring 完成绑定后统一校验，避免依赖属性绑定顺序。 */
+@Getter
+@Setter
+@NoArgsConstructor
 @ConfigurationProperties(prefix = "id")
 public class IdGeneratorProperties {
-	
-	public static final int LENGTH_TIME_BIT_SLOT = 39;
-	
-    /**
-     *-1 ^  (-1 << self::LENGTH_TIMESTAMP_IN_10MS)
-     */
-	public static final long MAX_NUMBER_TIME_BIT_SLOT = 549755813887L;
-	
-	public static final int LENGTH_OTHER_BIT_SLOT = 24;
 
-	private volatile int lengthSequenceBit = 8;
-	
-	private volatile long maxNumberSequenceBit = 255;
+    public static final int LENGTH_TIME_BIT_SLOT = 39;
+    public static final long MAX_NUMBER_TIME_BIT_SLOT = (1L << LENGTH_TIME_BIT_SLOT) - 1;
+    public static final int LENGTH_OTHER_BIT_SLOT = 24;
 
-	private volatile int lengthMachineIdBit = 16;
-	
-	private volatile long maxNumberMachineIdBit = 65535;
+    private int lengthSequenceBit = 8;
+    private int lengthMachineIdBit = 16;
+    // 历史起点以 10ms 为单位，不能按 Unix 秒重新换算。
+    private long startTimestampIn10ms = 1409529600L;
+    private long machineId;
+    private boolean waitForNextTimeBitSlotIfUnusual = true;
 
-	/**
-	 * 起始值（10ms）
-	 * 历史默认值 1409529600 直接按 10ms 计，保持已有 ID 的时间基准。
-	 */
-	private volatile long startTimestampIn10ms = 1409529600;
-	
-	private volatile long machineId = 0;
-	
-	private volatile boolean waitForNextTimeBitSlotIfUnusual = true;
-	
-	private volatile boolean lock = false;
-	
-	public IdGeneratorProperties() {
-		
-	}
-	
-	public IdGeneratorProperties(int lengthSequenceBit, int lengthMachineIdBit) {
-		this.setLengthBit(lengthSequenceBit, lengthMachineIdBit);
-	}
-	
-	private void setLengthBit(int lengthSequenceBit, int lengthMachineIdBit) {
-		
-		if(lengthSequenceBit <= 0) {
-			throw new IllegalArgumentException("Param lengthSequenceBit should be greater than 0");
-		}
-		
-		if(lengthMachineIdBit <= 0) {
-			throw new IllegalArgumentException("Param lengthMachineIdBit should be greater than 0");
-		}
-		
-		if(lengthSequenceBit + lengthMachineIdBit  != LENGTH_OTHER_BIT_SLOT) {
-			throw new IllegalArgumentException("Param lengthSequenceBit + lengthMachineIdBit  should be equal to " + LENGTH_OTHER_BIT_SLOT);
-		}
-		
-		this.lengthSequenceBit = lengthSequenceBit;
-		this.maxNumberSequenceBit = ~(-1 << lengthSequenceBit);
-		
-		this.lengthMachineIdBit = lengthMachineIdBit;
-		this.maxNumberMachineIdBit = ~(-1 << lengthMachineIdBit);
-		
-	}
+    public IdGeneratorProperties(int lengthSequenceBit, int lengthMachineIdBit) {
+        this.lengthSequenceBit = lengthSequenceBit;
+        this.lengthMachineIdBit = lengthMachineIdBit;
+        validate();
+    }
 
-	public void setMachineId(long machindId) {
-		
-		if(this.lock) {
-			throw new RuntimeException("This prop has been in used, can not set any more");
-		}
-		
-		if(machindId < 0) {
-			throw new IllegalArgumentException("machine id must greater than or equal to 0");
-		}
-		
-		if(machindId > this.maxNumberMachineIdBit) {
-			throw new IllegalArgumentException("machine id must lower than " + this.maxNumberMachineIdBit);
-		}
-		
-		this.machineId = machindId;
-	}
+    void validate() {
+        if (lengthSequenceBit <= 0 || lengthMachineIdBit <= 0
+                || lengthSequenceBit + lengthMachineIdBit != LENGTH_OTHER_BIT_SLOT) {
+            throw new IllegalArgumentException("序列号和机器号的位数必须为正，合计为 24");
+        }
+        if (machineId < 0 || machineId > getMaxNumberMachineIdBit()) {
+            throw new IllegalArgumentException("机器号必须在 0 到 " + getMaxNumberMachineIdBit() + " 之间");
+        }
+    }
 
+    public long getMaxNumberSequenceBit() {
+        return (1L << lengthSequenceBit) - 1;
+    }
 
-    public void setStartTimestampByMilsec(long milsec) {
+    public long getMaxNumberMachineIdBit() {
+        return (1L << lengthMachineIdBit) - 1;
+    }
 
-		if(this.lock) {
-			throw new RuntimeException("This prop has been in used, can not set any more");
-		}
-		
-		this.startTimestampIn10ms = milsec / 10L;
-	}
-	
-	public void setStartTimestampByUnixTimestamp(long sec) {
+    public void setStartTimestampByMilsec(long millis) {
+        startTimestampIn10ms = millis / 10;
+    }
 
-		if(this.lock) {
-			throw new RuntimeException("This prop has been in used, can not set any more");
-		}
-		
-		this.startTimestampIn10ms = sec * 100L;
-		
-	}
+    public void setStartTimestampByUnixTimestamp(long seconds) {
+        startTimestampIn10ms = seconds * 100;
+    }
 
-    public int[] getBitAllocationConfig() {
-		int[] bitAllocation = {
-				LENGTH_TIME_BIT_SLOT, 
-				this.lengthSequenceBit, 
-				this.lengthMachineIdBit
-		};
-		return bitAllocation;
-	}
-	
-	public long[] getBitAllocationMaxNumber() {
-		long[] bitAllocationMaxNumber = {
-				MAX_NUMBER_TIME_BIT_SLOT, 
-				this.maxNumberSequenceBit, 
-				this.maxNumberMachineIdBit
-		};
-		return bitAllocationMaxNumber;
-	}
-	
-	public boolean getWaitForNextTimeBitSlotIfUnusual() {
-		return this.waitForNextTimeBitSlotIfUnusual;
-	}
-	
-	public void setWaitForNextTimeBitSlotIfUnusual(boolean val) {
-
-		if(this.lock) {
-			throw new RuntimeException("This prop has been in used, can not set any more");
-		}
-		
-		this.waitForNextTimeBitSlotIfUnusual = val;
-	}
-	
-	public void enableLock() {
-		this.lock = true;
-	}
-	
+    public boolean getWaitForNextTimeBitSlotIfUnusual() {
+        return waitForNextTimeBitSlotIfUnusual;
+    }
 }

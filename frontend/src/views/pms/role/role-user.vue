@@ -61,9 +61,10 @@
 </template>
 
 <script setup>
-import { NAvatar, NButton, NSwitch, NTag } from 'naive-ui'
+import { NButton, NSwitch, NTag } from 'naive-ui'
 import { h } from 'vue'
 import { CommonPage, DictSelect, DictTag, MeCrud, MeQueryItem } from '@/components'
+import UserPhoto from '@/components/common/UserPhoto.vue'
 import { formatDateTime, isSuperAdmin } from '@/utils'
 import { enabledOptions } from '../options.js'
 import api from './api'
@@ -91,10 +92,12 @@ const columns = [
     title: '头像',
     key: 'avatar',
     width: 80,
-    render: ({ avatar }) =>
-      h(NAvatar, {
+    render: ({ avatar, userId, nickName, username }) =>
+      h(UserPhoto, {
         size: 'medium',
         src: avatar,
+        userId,
+        name: nickName || username,
       }),
   },
   { title: '用户名', key: 'username', width: 150, ellipsis: { tooltip: true } },

@@ -68,4 +68,7 @@ public interface TaskApi {
      * 查询流程实例当前活动任务
      */
     List<TaskInfo> getActiveTasks(String processInstanceId);
+
+    /** 按本页流程实例 ID 批量读取活动任务，空集合不发起查询。 */
+    List<TaskInfo> listActiveTasks(List<String> processInstanceIds, String tenantId);
 }

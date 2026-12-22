@@ -7,11 +7,14 @@ import com.github.zeng.alt.oss.jpa.repository.OssFileRepository;
 import io.vavr.control.Option;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.core.log.LogMessage;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * OSS 文件记录 JPA 实现。
@@ -43,14 +46,46 @@ public class JpaOssFileRecordService implements OssFileRecordService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void markDeletedByFileName(String fileName) {
-        List<OssFileEntity> records = repository.findByFileName(fileName);
-        for (OssFileEntity record : records) {
-            record.setStatus(1);
-            repository.save(record);
+        repository.findByFileName(fileName).forEach(record -> record.setStatus(1));
+    }
+
+    @Override
+    public Map<String, String> findBucketsByFileNames(List<String> names) {
+        return repository.findByFileNameInAndStatus(names, 0).stream()
+                .filter(record -> StringUtils.hasText(record.getBucketName()))
+                .collect(Collectors.toMap(OssFileEntity::getFileName, OssFileEntity::getBucketName, (first, next) -> first));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void markDeletedByFileNames(String bucket, List<String> names) {
+        if (!names.isEmpty()) {
+            repository.markDeletedInBucket(bucket, names);
         }
-        if (!records.isEmpty()) {
-            log.debug(LogMessage.format("OSS file records marked as deleted: fileName=%s, count=%s", fileName, records.size()));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void recordTransfer(String sourceBucket, String source, OssFileInfo target, boolean move) {
+        final var originals = repository.findByFileNameInAndStatus(List.of(source), 0).stream()
+                .filter(record -> Objects.equals(sourceBucket, Objects.toString(record.getBucketName(), "")))
+                .toList();
+        final var copied = convert(target, target.getOriginalFileName(), "s3");
+        copied.setStatus(0);
+        if (!originals.isEmpty()) {
+            final var original = originals.getFirst();
+            copied.setMd5(original.getMd5());
+            copied.setContentType(original.getContentType());
+            copied.setFileType(original.getFileType());
+            copied.setTenantId(original.getTenantId());
+            copied.setStorageType(original.getStorageType());
+        }
+        repository.markDeletedInBucket(target.getBucketName(), List.of(target.getFileName()));
+        repository.save(copied);
+        if (move) {
+            originals.forEach(record -> record.setStatus(1));
         }
     }
 

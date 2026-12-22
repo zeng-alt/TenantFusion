@@ -82,8 +82,6 @@ public class CrudRestProcessor extends AbstractProcessor {
 
             RepositoryMeta meta = buildMeta(typeElement, annotation);
             if (meta == null) {
-                messager.printMessage(Diagnostic.Kind.ERROR,
-                        "无法解析 BaseRepository 泛型参数: " + typeElement.getSimpleName(), element);
                 return;
             }
 
@@ -113,6 +111,8 @@ public class CrudRestProcessor extends AbstractProcessor {
                             + " -> " + meta.getGeneratedPackageName()
                             + "." + meta.getHandlerSimpleName()
                             + ", " + meta.getRouterSimpleName());
+        } catch (IllegalArgumentException e) {
+            messager.printMessage(Diagnostic.Kind.ERROR, e.getMessage(), element);
         } catch (IOException e) {
             messager.printMessage(Diagnostic.Kind.ERROR,
                     "生成代码时发生 I/O 错误: " + e.getMessage(), element);
@@ -123,6 +123,7 @@ public class CrudRestProcessor extends AbstractProcessor {
         List<? extends TypeMirror> typeArgs =
                 RepositoryValidator.getBaseRepositoryTypeArgs(typeElement, typeUtils, elementUtils);
         if (typeArgs == null || typeArgs.size() < 2) {
+            messager.printMessage(Diagnostic.Kind.ERROR, "无法解析 BaseRepository 泛型参数", typeElement);
             return null;
         }
 
@@ -130,7 +131,11 @@ public class CrudRestProcessor extends AbstractProcessor {
         TypeMirror idMirror = typeArgs.get(1);
 
         ClassName entityType = ClassName.get((TypeElement) typeUtils.asElement(entityMirror));
-        ClassName idType = ClassName.get((TypeElement) typeUtils.asElement(idMirror));
+        if (!(typeUtils.asElement(idMirror) instanceof TypeElement idElement)) {
+            messager.printMessage(Diagnostic.Kind.ERROR, "未定义 REST 路径主键格式: " + idMirror, typeElement);
+            return null;
+        }
+        ClassName idType = ClassName.get(idElement);
 
         String repoPackage = elementUtils.getPackageOf(typeElement).getQualifiedName().toString();
 
@@ -140,6 +145,7 @@ public class CrudRestProcessor extends AbstractProcessor {
                 .generatedPackageName(repoPackage)
                 .entityType(entityType)
                 .idType(idType)
+                .patchIgnore(annotation.patchIgnore())
                 .path(annotation.path())
                 .pageable(annotation.pageable())
                 .sort(annotation.sort())

@@ -8,13 +8,12 @@ import com.github.zeng.alt.oss.jpa.service.JpaOssFileRecordService;
 import com.github.zeng.alt.oss.jpa.service.PersistingOssTemplate;
 import com.github.zeng.alt.oss.jpa.testapp.OssJpaTestApplication;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.AuditorAware;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -26,6 +25,8 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 /**
  * {@link com.github.zeng.alt.oss.jpa.service.PersistingOssTemplate} 集成测试。
@@ -57,7 +58,6 @@ import static org.junit.jupiter.api.Assertions.*;
 @Import(PersistingOssTemplateTest.TestConfig.class)
 class PersistingOssTemplateTest {
 
-
     /**
      * 本测试私有的配置：MD5 去重用到的用户 ID 提供者。
      * <p>
@@ -75,21 +75,8 @@ class PersistingOssTemplateTest {
         }
     }
 
+    @TempDir
     private static Path tempDir;
-
-    @BeforeAll
-    static void setUpTempDir() throws IOException {
-        tempDir = Files.createTempDirectory("jpa-oss-persist-test-");
-    }
-
-    @AfterAll
-    static void cleanUpTempDir() throws IOException {
-        if (tempDir != null && Files.exists(tempDir)) {
-            Files.walk(tempDir)
-                    .sorted(Comparator.reverseOrder())
-                    .forEach(path -> path.toFile().delete());
-        }
-    }
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -106,22 +93,15 @@ class PersistingOssTemplateTest {
     private JpaOssFileRecordService recordService;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws IOException {
         // 清理数据库记录
         recordService.listAll().forEach(e -> recordService.deleteById(e.getFileId()));
-        // 清理文件系统
-        if (tempDir != null && Files.exists(tempDir)) {
-            try {
-                Files.walk(tempDir)
-                        .sorted(Comparator.reverseOrder())
-                        .filter(p -> !p.equals(tempDir))
-                        .forEach(path -> path.toFile().delete());
-            } catch (IOException ignored) {
-            }
+        try (var paths = Files.walk(tempDir)) {
+            paths.sorted(Comparator.reverseOrder())
+                    .filter(path -> !path.equals(tempDir))
+                    .forEach(path -> path.toFile().delete());
         }
     }
-
-    // ==================== 上传测试 ====================
 
     @Test
     void upload_byteArray_shouldUploadAndPersistRecord() {
@@ -192,12 +172,9 @@ class PersistingOssTemplateTest {
         OssFileInfo info = ossTemplate.upload(data, "test/image.png");
 
         assertNotNull(info);
-        // PersistingOssTemplate should detect PNG mime type
-        // Note: we just verify the upload works, contentType detection varies
+        assertEquals("image/png", info.getContentType());
         assertTrue(ossTemplate.exists(info.getFileName()));
     }
-
-    // ==================== MD5 去重测试 ====================
 
     @Test
     void upload_duplicateContent_shouldReturnExistingRecord() {
@@ -236,8 +213,6 @@ class PersistingOssTemplateTest {
         assertEquals(2, recordService.listAll().size());
     }
 
-    // ==================== 下载测试 ====================
-
     @Test
     void download_shouldReturnOriginalContent() {
         byte[] data = "Download test content".getBytes(StandardCharsets.UTF_8);
@@ -257,8 +232,6 @@ class PersistingOssTemplateTest {
         InputStream is = ossTemplate.download("nonexistent/file.txt");
         assertNull(is);
     }
-
-    // ==================== 删除测试 ====================
 
     @Test
     void delete_shouldRemoveFileAndMarkRecord() {
@@ -296,8 +269,6 @@ class PersistingOssTemplateTest {
         // 所有记录应标记为已删除
         assertTrue(recordService.listAll().stream().allMatch(e -> e.getStatus() == 1));
     }
-
-    // ==================== 查询测试 ====================
 
     @Test
     void exists_withExistingFile_shouldReturnTrue() {
@@ -362,8 +333,6 @@ class PersistingOssTemplateTest {
         assertEquals(2, files.size());
     }
 
-    // ==================== 复制/移动测试 ====================
-
     @Test
     void copy_shouldDuplicateFile() {
         ossTemplate.upload("Copy test".getBytes(StandardCharsets.UTF_8), "test/source.txt");
@@ -372,6 +341,7 @@ class PersistingOssTemplateTest {
 
         assertTrue(ossTemplate.exists("test/source.txt"));
         assertTrue(ossTemplate.exists("test/target.txt"));
+        assertEquals(0, recordService.getByFileName("test/target.txt").getFirst().getStatus());
     }
 
     @Test
@@ -381,10 +351,10 @@ class PersistingOssTemplateTest {
         ossTemplate.move("test/move-source.txt", "test/move-target.txt");
 
         assertFalse(ossTemplate.exists("test/move-source.txt"));
+        assertEquals(1, recordService.getByFileName("test/move-source.txt").getFirst().getStatus());
+        assertEquals(0, recordService.getByFileName("test/move-target.txt").getFirst().getStatus());
         assertTrue(ossTemplate.exists("test/move-target.txt"));
     }
-
-    // ==================== 预签名 URL 测试 ====================
 
     @Test
     void presignedGetUrl_shouldReturnDirectUrl() {
@@ -394,8 +364,6 @@ class PersistingOssTemplateTest {
         assertNotNull(url);
         assertTrue(url.startsWith("file:///"));
     }
-
-    // ==================== 桶感知操作测试 ====================
 
     @Test
     void upload_toSpecificBucket_shouldWork() {
@@ -435,20 +403,6 @@ class PersistingOssTemplateTest {
         assertTrue(ossTemplate.exists("new-bucket", "test.txt"));
     }
 
-    // ==================== 桶策略测试 ====================
-
-    @Test
-    void upload_withBucketStrategy_shouldUseCustomBucket() {
-        // 上传图片文件，PersistingOssTemplate 会通过桶策略分配到图片桶
-        // 注意：需要 oss.s3.bucket-strategy-enabled=true 才能启用桶策略
-        // 此测试仅验证基本上传功能在 PersistingOssTemplate 中正常工作
-        byte[] data = "Bucket strategy test".getBytes(StandardCharsets.UTF_8);
-        OssFileInfo info = ossTemplate.upload(data, "test/strategy-test.txt");
-
-        assertNotNull(info);
-        assertEquals(1, recordService.listAll().size());
-    }
-
     @Test
     void usesRecordedBucketForReadAndDeleteAcrossTemplateInstances() throws IOException {
         final var properties = new OssProperties();
@@ -477,5 +431,66 @@ class PersistingOssTemplateTest {
         reloaded.delete(List.of(key));
         assertFalse(Files.exists(physical));
         assertEquals(1, recordService.getByFileName(key).getFirst().getStatus());
+    }
+
+    @Test
+    void copiesAndMovesInTheOriginalBucketAndKeepsRecordsConsistent() throws IOException {
+        final var properties = new OssProperties();
+        properties.setBucketName("main");
+        properties.setEndpoint(tempDir.toUri().toString());
+        properties.setBasePath("base");
+        final var storage = new FileSystemOssTemplate(properties);
+        final var template = new PersistingOssTemplate(storage, recordService, () -> "a",
+                new DefaultBucketStrategy(properties), null, null);
+        final var content = "copy".getBytes(StandardCharsets.UTF_8);
+        final var source = template.upload(content, "source.pdf");
+        final String key = source.getFileName();
+        template.copy(key, "copy.pdf");
+        assertTrue(template.exists(key));
+        assertEquals(source.getBucketName(), template.getFileInfo("copy.pdf").getBucketName());
+        assertEquals(source.getMd5(), recordService.getByFileName("copy.pdf").getFirst().getMd5());
+        template.move(key, "moved.pdf");
+        assertFalse(template.exists(key));
+        assertEquals(1, recordService.getByFileName(key).getFirst().getStatus());
+        assertEquals(source.getBucketName(), recordService.findBucketByFileName("moved.pdf").get());
+        try (final var stream = template.download("moved.pdf")) {
+            assertArrayEquals(content, stream.readAllBytes());
+        }
+        assertThrows(RuntimeException.class, () -> template.move("missing.pdf", "bad.pdf"));
+        assertTrue(recordService.getByFileName("bad.pdf").isEmpty());
+    }
+
+    @Test
+    void recordsOnlyCompletedDeletesWhenStorageFails() {
+        final var storage = mock(OssTemplate.class);
+        final var template = new PersistingOssTemplate(storage, recordService, () -> "a", null, null, null);
+        final var first = ossTemplate.upload(new byte[]{1}, "one.txt");
+        final var second = ossTemplate.upload(new byte[]{2}, "two.txt");
+        doThrow(new IllegalStateException("failed")).when(storage)
+                .delete(second.getBucketName(), second.getFileName());
+        assertThrows(IllegalStateException.class, () -> template.delete(List.of(first.getFileName(), second.getFileName())));
+        assertEquals(1, recordService.getByFileName(first.getFileName()).getFirst().getStatus());
+        assertEquals(0, recordService.getByFileName(second.getFileName()).getFirst().getStatus());
+    }
+
+    @Test
+    void uploadsLargeStreamsWithDigest() {
+        final var stream = new ByteArrayInputStream(new byte[2 * 1024 * 1024]);
+        final var uploaded = ossTemplate.upload(stream, "stream.dat");
+        assertEquals(2 * 1024 * 1024L, uploaded.getSize());
+        assertNotNull(uploaded.getMd5());
+    }
+
+    @Test
+    void upload_withBucketStrategy_shouldUseCustomBucket() {
+        final var properties = new OssProperties();
+        properties.setEndpoint(tempDir.toUri().toString());
+        properties.setBucketName("main");
+        final var template = new PersistingOssTemplate(new FileSystemOssTemplate(properties),
+                recordService, () -> "test-user", new DefaultBucketStrategy(properties), null, null);
+        final var file = template.upload(new byte[]{1}, "document.PDF");
+        assertEquals("app-documents", file.getBucketName());
+        assertEquals("application/pdf", file.getContentType());
+        assertEquals(file.getBucketName(), recordService.findBucketByFileName(file.getFileName()).get());
     }
 }

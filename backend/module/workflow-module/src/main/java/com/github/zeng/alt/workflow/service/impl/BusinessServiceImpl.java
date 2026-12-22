@@ -14,14 +14,16 @@ import com.github.zeng.alt.workflow.service.BusinessService;
 import com.github.zeng.alt.workflow.service.FormConfigService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.core.log.LogMessage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -43,7 +45,7 @@ public class BusinessServiceImpl implements BusinessService {
     @Override
     @Transactional(readOnly = true)
     public List<BusinessVO> list() {
-        return buildList(toVOList(businessRepository.findAll()));
+        return toVOList(businessRepository.findAll());
     }
 
     @Override
@@ -59,88 +61,81 @@ public class BusinessServiceImpl implements BusinessService {
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BusinessVO create(BusinessCreateCmd cmd) {
         if (businessRepository.existsByCode(cmd.getCode())) {
             throw new BaseException("业务编码已存在: " + cmd.getCode());
         }
-        validateParent(cmd.getParentId());
-        BusinessEntity entity = businessMapper.toEntity(cmd);
+        validateParent(cmd.getParentId(), null);
+        final BusinessEntity entity = businessMapper.toEntity(cmd);
         if (entity.getSortOrder() == null) {
             entity.setSortOrder(0);
         }
-        BusinessEntity saved = businessRepository.save(entity);
-        log.info("创建业务: " + saved.getCode() + ", id=" + saved.getBusinessId());
+        final BusinessEntity saved = businessRepository.save(entity);
+        log.info(LogMessage.format("创建业务 code=%s, id=%s", saved.getCode(), saved.getBusinessId()));
         return toVO(saved);
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BusinessVO update(Long id, BusinessUpdateCmd cmd) {
-        BusinessEntity entity = getRequiredEntity(id);
-        if (cmd.getParentId() != null && cmd.getParentId().equals(id)) {
-            throw new BaseException("父业务不能是自己");
-        }
+        final BusinessEntity entity = getRequiredEntity(id);
         validateParent(cmd.getParentId(), id);
         // parentId / formConfigId 允许置空（移动为根节点 / 解除表单关联），故显式赋值
         entity.setParentId(cmd.getParentId());
         entity.setFormConfigId(cmd.getFormConfigId());
         businessMapper.merge(cmd, entity);
-        BusinessEntity saved = businessRepository.save(entity);
-        log.info("更新业务: " + saved.getCode() + ", id=" + id);
+        final BusinessEntity saved = businessRepository.save(entity);
+        log.info(LogMessage.format("更新业务 code=%s, id=%s", saved.getCode(), id));
         return toVO(saved);
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         getRequiredEntity(id);
-        boolean hasChildren = businessRepository.findAll().stream()
-                .anyMatch(b -> id.equals(b.getParentId()));
-        if (hasChildren) {
+        if (businessRepository.existsByParentId(id)) {
             throw new BaseException("存在子业务，无法删除");
         }
         businessRepository.deleteById(id);
-        log.info("删除业务: id=" + id);
+        log.info(LogMessage.format("删除业务 id=%s", id));
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BusinessVO createAndBindFormConfig(Long id, FormConfigCreateCmd cmd) {
-        BusinessEntity entity = getRequiredEntity(id);
+        final BusinessEntity entity = getRequiredEntity(id);
         // 复用配置表单创建逻辑，自动生成 v1 草稿版本
-        FormConfigVO config = formConfigService.create(cmd);
+        final FormConfigVO config = formConfigService.create(cmd);
         entity.setFormConfigId(config.getFormConfigId());
-        BusinessEntity saved = businessRepository.save(entity);
-        log.info("创建并关联配置表单: businessId=" + id + ", formConfigId=" + config.getFormConfigId()
-                + ", code=" + config.getCode());
+        final BusinessEntity saved = businessRepository.save(entity);
+        log.info(LogMessage.format("创建并关联配置表单 businessId=%s, formConfigId=%s, code=%s",
+                id, config.getFormConfigId(), config.getCode()));
         return toVO(saved);
     }
 
-    /**
-     * 校验父业务存在（创建场景）
-     */
-    private void validateParent(Long parentId) {
-        validateParent(parentId, null);
-    }
-
-    /**
-     * 校验父业务存在且不是自身（更新场景 excludeId 排除自身）
-     */
-    private void validateParent(Long parentId, Long excludeId) {
-        if (parentId == null) {
-            return;
-        }
-        if (excludeId != null && parentId.equals(excludeId)) {
-            return;
-        }
-        if (businessRepository.findById(parentId).isEmpty()) {
-            throw new BaseException("父业务不存在: " + parentId);
+    private void validateParent(Long parentId, Long businessId) {
+        final var visited = new HashSet<Long>();
+        Long ancestorId = parentId;
+        while (ancestorId != null) {
+            if (ancestorId.equals(businessId)) {
+                throw new BaseException("父业务不能是自己或自己的下级业务");
+            }
+            if (!visited.add(ancestorId)) {
+                throw new BaseException("上级业务已存在循环引用");
+            }
+            final Long id = ancestorId;
+            final var parent = businessRepository.findById(id)
+                    .getOrElseThrow(() -> new BaseException("父业务不存在: " + id));
+            if (businessId == null) {
+                return;
+            }
+            ancestorId = parent.getParentId();
         }
     }
 
     private List<BusinessVO> toVOList(List<BusinessEntity> entities) {
-        Map<Long, String> configNameMap = loadConfigNameMap(entities);
+        final Map<Long, String> configNameMap = loadConfigNameMap(entities);
         return entities.stream()
                 .sorted(Comparator.comparing(BusinessEntity::getSortOrder,
                         Comparator.nullsLast(Comparator.naturalOrder())))
@@ -154,10 +149,7 @@ public class BusinessServiceImpl implements BusinessService {
     }
 
     private BusinessVO toVO(BusinessEntity entity) {
-        if (entity == null) {
-            return null;
-        }
-        BusinessVO vo = businessMapper.toVO(entity);
+        final BusinessVO vo = businessMapper.toVO(entity);
         if (entity.getFormConfigId() != null) {
             vo.setFormConfigName(formConfigRepository.findById(entity.getFormConfigId())
                     .map(config -> config.getName())
@@ -167,13 +159,13 @@ public class BusinessServiceImpl implements BusinessService {
     }
 
     private Map<Long, String> loadConfigNameMap(List<BusinessEntity> entities) {
-        List<Long> configIds = entities.stream()
+        final List<Long> configIds = entities.stream()
                 .map(BusinessEntity::getFormConfigId)
-                .filter(id -> id != null)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (configIds.isEmpty()) {
-            return new HashMap<>();
+            return Map.of();
         }
         return formConfigRepository.findByIdIn(configIds).stream()
                 .collect(Collectors.toMap(
@@ -183,45 +175,24 @@ public class BusinessServiceImpl implements BusinessService {
     }
 
     /**
-     * 扁平列表 → 树形结构（顶层按 sortOrder 升序）
+     * 输入已按 sortOrder 排序，按遍历顺序挂接即可保持同级有序。
      */
     private List<BusinessVO> buildTree(List<BusinessVO> vos) {
-        if (vos == null || vos.isEmpty()) {
-            return new ArrayList<>();
-        }
-        Map<Long, BusinessVO> map = vos.stream()
-                .filter(vo -> vo.getBusinessId() != null)
+        final var byId = vos.stream()
                 .collect(Collectors.toMap(BusinessVO::getBusinessId, Function.identity()));
-        List<BusinessVO> roots = new ArrayList<>();
+        final List<BusinessVO> roots = new ArrayList<>();
         for (BusinessVO vo : vos) {
-            Long parentId = vo.getParentId();
-            if (parentId == null || !map.containsKey(parentId)) {
+            final var parent = byId.get(vo.getParentId());
+            if (parent == null) {
                 roots.add(vo);
                 continue;
             }
-            BusinessVO parent = map.get(parentId);
             if (parent.getChildren() == null) {
                 parent.setChildren(new ArrayList<>());
             }
             parent.getChildren().add(vo);
         }
-        roots.forEach(BusinessServiceImpl::sortChildren);
         return roots;
-    }
-
-    private static void sortChildren(BusinessVO vo) {
-        if (vo.getChildren() != null) {
-            vo.getChildren().sort(Comparator.comparing(BusinessVO::getSortOrder,
-                    Comparator.nullsLast(Comparator.naturalOrder())));
-            vo.getChildren().forEach(BusinessServiceImpl::sortChildren);
-        }
-    }
-
-    /**
-     * 扁平列表按 sortOrder 升序（树接口的兄弟节点已在 buildTree 内排序）
-     */
-    private List<BusinessVO> buildList(List<BusinessVO> vos) {
-        return vos;
     }
 
     private BusinessEntity getRequiredEntity(Long id) {

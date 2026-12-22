@@ -1,5 +1,6 @@
 package com.github.zeng.alt.admin.infrastructure.entity;
 
+import com.github.zeng.alt.admin.infrastructure.repository.MenuResourcePatchMapperImpl;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterAll;
@@ -9,10 +10,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Example;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.util.HashSet;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 验证 Admin 实体的首次持久化默认值和按样例查询行为。
@@ -126,5 +130,56 @@ class AdminEntityTest {
         session.clear();
         assertThat(session.find(MenuResource.class, menu.getId()).getShow()).isTrue();
         assertThat(session.find(DataPermissionResource.class, permission.getId()).getEnabled()).isFalse();
+    }
+
+    @Test
+    void preservesSetMembershipAfterIdGenerationAndReload() {
+        final var role = new Role();
+        final var roles = new HashSet<Role>();
+        roles.add(role);
+        session.persist(role);
+        session.flush();
+        session.clear();
+        final Role reference = session.getReference(Role.class, role.getId());
+        assertThat(roles.contains(role)).isTrue();
+        assertThat(roles.contains(reference)).isTrue();
+        assertThat(role).isEqualTo(reference);
+        assertThat(reference).isEqualTo(role);
+        assertThat(roles.add(new Role())).isTrue();
+    }
+
+    @Test
+    void rejectsPermissionCodeChangesAfterReload() {
+        final var menu = new MenuResource();
+        menu.setCode("menu");
+        session.persist(menu);
+        session.flush();
+        session.clear();
+        final var loaded = session.find(MenuResource.class, menu.getId());
+        loaded.setName("编辑名称");
+        session.flush();
+        loaded.setCode("changed");
+        assertThatThrownBy(session::flush).hasMessageContaining("不能修改");
+    }
+
+    @Test
+    void rejectsCodeChangesInTheCreationTransaction() {
+        final var menu = new MenuResource();
+        menu.setCode("menu");
+        session.persist(menu);
+        session.flush();
+        menu.setCode("changed");
+        assertThatThrownBy(session::flush).hasMessageContaining("不能修改");
+    }
+
+    @Test
+    void generatedPatchDoesNotOverwritePermissionCode() {
+        final var menu = new MenuResource();
+        menu.setCode("stable");
+        final var json = JsonMapper.builder().build();
+        final var fields = json.createObjectNode().put("code", "changed").put("name", "新名称");
+        new MenuResourcePatchMapperImpl().patchMergeEntity(json.treeToValue(fields, MenuResource.class), menu, fields);
+        assertThat(menu.getCode()).isEqualTo("stable");
+        assertThat(menu.getName()).isEqualTo("新名称");
     }
 }

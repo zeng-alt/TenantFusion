@@ -1,6 +1,5 @@
 package com.github.zeng.alt.workflow.service.impl;
 
-import com.github.zeng.alt.api.exception.BaseException;
 import com.github.zeng.alt.api.rest.PageRestResponse;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricActivityInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceInfo;
@@ -11,9 +10,9 @@ import com.github.zeng.alt.camunda.engine.api.history.HistoryApi;
 import com.github.zeng.alt.camunda.engine.api.repository.ProcessDefinitionApi;
 import com.github.zeng.alt.camunda.engine.api.task.TaskApi;
 import com.github.zeng.alt.camunda.engine.api.task.TaskInfo;
+import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import com.github.zeng.alt.workflow.mapper.WorkflowHistoryMapper;
 import com.github.zeng.alt.workflow.model.ExecutionStatus;
-import com.github.zeng.alt.workflow.model.FlowExecutionState;
 import com.github.zeng.alt.workflow.model.HistoricActivityVO;
 import com.github.zeng.alt.workflow.model.HistoricProcessInstanceVO;
 import com.github.zeng.alt.workflow.model.HistoricVariableVO;
@@ -61,8 +60,10 @@ public class WorkflowHistoryServiceImpl implements WorkflowHistoryService {
     public PageRestResponse<HistoricProcessInstanceVO> queryHistoricInstances(
             com.github.zeng.alt.workflow.model.HistoricProcessInstanceQuery query) {
 
+        final String tenantId = TenantContextHolder.getTenantId();
         PageRestResponse<HistoricProcessInstanceInfo> page = historyApi.queryProcessInstances(
                 HistoricProcessInstanceQuery.builder()
+                        .tenantId(tenantId)
                         .processDefinitionKey(query.getProcessDefinitionKey())
                         .processDefinitionName(query.getProcessDefinitionName())
                         .businessKey(query.getBusinessKey())
@@ -75,46 +76,33 @@ public class WorkflowHistoryServiceImpl implements WorkflowHistoryService {
         List<HistoricProcessInstanceVO> vos = page.getData().getPageData().stream()
                 .map(workflowHistoryMapper::toProcessInstanceVO).toList();
 
-        Map<String, String[]> currentTasks = loadCurrentTasks(vos);
-        vos.forEach(vo -> {
-            String[] current = currentTasks.get(vo.getId());
-            if (current != null) {
-                vo.setCurrentTaskName(current[0]);
-                vo.setCurrentAssignee(current[1]);
-            }
-        });
+        final var running = vos.stream().filter(vo -> vo.getEndTime() == null).toList();
+        if (!running.isEmpty()) {
+            final var ids = running.stream().map(HistoricProcessInstanceVO::getId).distinct().toList();
+            final var tasksByInstance = taskApi.listActiveTasks(ids, tenantId).stream()
+                    .collect(Collectors.groupingBy(TaskInfo::getProcessInstanceId));
+            running.forEach(vo -> CurrentTasks.of(tasksByInstance.getOrDefault(vo.getId(), List.of())).applyTo(vo));
+        }
 
         return PageRestResponse.of(vos, page.getData().getTotal(), query.getPageSize(), query.getPageNo());
     }
 
-    /**
-     * 批量加载进行中流程实例的当前节点与处理人
-     */
-    private Map<String, String[]> loadCurrentTasks(List<HistoricProcessInstanceVO> vos) {
-        List<String> runningIds = vos.stream()
-                .filter(vo -> vo.getEndTime() == null)
-                .map(HistoricProcessInstanceVO::getId)
-                .toList();
-        if (runningIds.isEmpty()) {
-            return Map.of();
+    private record CurrentTasks(
+            String names,
+            String assignees
+    ) {
+        static CurrentTasks of(List<TaskInfo> tasks) {
+            final String names = tasks.stream().map(TaskInfo::getName).filter(Objects::nonNull)
+                    .distinct().collect(Collectors.joining("、"));
+            final String assignees = tasks.stream().map(TaskInfo::getAssignee).filter(Objects::nonNull)
+                    .distinct().collect(Collectors.joining("、"));
+            return new CurrentTasks(names, assignees);
         }
-        Map<String, List<TaskInfo>> tasksByPi = runningIds.stream().collect(Collectors.toMap(
-                id -> id,
-                id -> taskApi.getActiveTasks(id),
-                (a, b) -> a,
-                LinkedHashMap::new));
 
-        return tasksByPi.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey,
-                entry -> {
-                    String names = entry.getValue().stream()
-                            .map(TaskInfo::getName).filter(Objects::nonNull).distinct()
-                            .collect(Collectors.joining("、"));
-                    String assignees = entry.getValue().stream()
-                            .map(TaskInfo::getAssignee).filter(Objects::nonNull).distinct()
-                            .collect(Collectors.joining("、"));
-                    return new String[]{names, assignees};
-                }));
+        void applyTo(HistoricProcessInstanceVO instance) {
+            instance.setCurrentTaskName(names);
+            instance.setCurrentAssignee(assignees);
+        }
     }
 
     @Override
@@ -123,34 +111,16 @@ public class WorkflowHistoryServiceImpl implements WorkflowHistoryService {
         HistoricProcessInstanceVO vo = workflowHistoryMapper.toProcessInstanceVO(info);
         vo.setBpmnXml(loadBpmnXml(info.getProcessDefinitionKey(), info.getProcessDefinitionId()));
         vo.setProcessForm(loadProcessForm(id));
-        vo.setCurrentTaskForms(taskFormResolver.resolveByProcessInstanceId(id));
+        final var activeTasks = taskApi.getActiveTasks(id);
+        vo.setCurrentTaskForms(taskFormResolver.resolveActiveTasks(activeTasks));
         vo.setConfigForm(taskFormResolver.resolveConfigForm(id));
         vo.setGlobalForm(globalFormResolver.resolve(vo.getBpmnXml()));
         vo.setGlobalFormData(globalFormDataService.getByProcessInstanceId(id));
         vo.setExecutionState(buildExecutionState(id));
-        String[] current = loadCurrentTask(id);
-        if (current != null) {
-            vo.setCurrentTaskName(current[0]);
-            vo.setCurrentAssignee(current[1]);
+        if (!activeTasks.isEmpty()) {
+            CurrentTasks.of(activeTasks).applyTo(vo);
         }
         return vo;
-    }
-
-    /**
-     * 加载单个流程实例当前活动节点与处理人
-     */
-    private String[] loadCurrentTask(String processInstanceId) {
-        List<TaskInfo> activeTasks = taskApi.getActiveTasks(processInstanceId);
-        if (activeTasks.isEmpty()) {
-            return null;
-        }
-        String names = activeTasks.stream()
-                .map(TaskInfo::getName).filter(Objects::nonNull).distinct()
-                .collect(Collectors.joining("、"));
-        String assignees = activeTasks.stream()
-                .map(TaskInfo::getAssignee).filter(Objects::nonNull).distinct()
-                .collect(Collectors.joining("、"));
-        return new String[]{names, assignees};
     }
 
     /**

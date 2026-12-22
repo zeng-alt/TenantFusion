@@ -12,18 +12,13 @@ import com.github.zeng.alt.rest.apt.meta.SchemaFieldMeta;
 import com.squareup.javapoet.AnnotationSpec;
 import com.squareup.javapoet.ArrayTypeName;
 import com.squareup.javapoet.ClassName;
+import com.squareup.javapoet.CodeBlock;
 import com.squareup.javapoet.JavaFile;
 import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.ParameterSpec;
 import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeName;
 import com.squareup.javapoet.TypeSpec;
-
-import javax.annotation.processing.Generated;
-import javax.lang.model.element.Modifier;
-import javax.lang.model.element.TypeElement;
-import javax.lang.model.util.Elements;
-
 import io.vavr.control.Option;
 import jakarta.servlet.ServletException;
 import org.springframework.data.domain.Page;
@@ -36,6 +31,10 @@ import org.springframework.web.servlet.function.ServerResponse;
 import java.io.IOException;
 import java.util.*;
 import java.util.stream.Collectors;
+import javax.annotation.processing.Generated;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.util.Elements;
 
 import static com.github.zeng.alt.rest.apt.generator.GeneratorUtils.*;
 
@@ -317,14 +316,27 @@ public final class HandlerGenerator {
     //  DETAIL
     // ========================================================================
 
+    private static MethodSpec.Builder addPathId(MethodSpec.Builder builder, TypeName type) {
+        return builder.addStatement("$T id = $L", type, parseId(type, CodeBlock.of("request.pathVariable($S)", "id")));
+    }
+
+    private static CodeBlock parseId(TypeName type, CodeBlock value) {
+        return switch (type.toString()) {
+            case "java.lang.String" -> value;
+            case "java.util.UUID" -> CodeBlock.of("$T.fromString($L)", type, value);
+            case "java.lang.Long", "java.lang.Integer", "java.lang.Short", "java.lang.Byte" ->
+                    CodeBlock.of("$T.valueOf($L)", type, value);
+            default -> throw new IllegalArgumentException("未定义 REST 路径主键格式: " + type);
+        };
+    }
+
     private static void buildDetailMethod(RepositoryMeta meta, MethodSpec.Builder builder, boolean useMapStruct, Elements elements) {
         TypeName entityType = meta.getEntityType();
         TypeName idType = meta.getIdType();
         TypeName optionType = ParameterizedTypeName.get(ClassName.get(Option.class), entityType);
         ClassName detailType = meta.getDetailType();
 
-        builder.addStatement("$T id = $T.valueOf(request.pathVariable($S))",
-                        idType, ClassName.get(Long.class), "id")
+        addPathId(builder, idType)
                 .addStatement("$T result = repository.findById(id)", optionType);
 
         if (detailType != null) {
@@ -497,8 +509,7 @@ public final class HandlerGenerator {
                                 Exception.class)
                         .build());
 
-        builder.addStatement("$T id = $T.valueOf(request.pathVariable($S))",
-                idType, ClassName.get(Long.class), "id");
+        addPathId(builder, idType);
 
         if (updateType != null) {
             // DTO 模式：读取 DTO，合并到已有实体
@@ -556,8 +567,7 @@ public final class HandlerGenerator {
                                 Exception.class)
                         .build());
 
-        builder.addStatement("$T id = $T.valueOf(request.pathVariable($S))",
-                        idType, ClassName.get(Long.class), "id");
+        addPathId(builder, idType);
         if (entityBody) {
             // 实体的默认值与初始化集合无法表示字段缺失，合并时同时检查原始 JSON。
             builder.addStatement("var fields = request.body($T.class)", ClassName.get("tools.jackson.databind", "JsonNode"))
@@ -593,8 +603,10 @@ public final class HandlerGenerator {
             Set<String> sameTypeFields = new HashSet<>();
             List<SchemaFieldMeta> nestedFields = new ArrayList<>();
             for (SchemaFieldMeta dtoField : patchFields) {
-                if (patchSkipFields.contains(dtoField.getFieldName())) continue;
-                String fieldName = dtoField.getFieldName();
+                final String fieldName = dtoField.getFieldName();
+                if (patchSkipFields.contains(fieldName) || meta.getPatchIgnore().contains(fieldName)) {
+                    continue;
+                }
                 SchemaFieldMeta entityField = entityFieldMap.get(fieldName);
                 if (entityField == null) continue;
 
@@ -1195,7 +1207,6 @@ public final class HandlerGenerator {
         TypeName idType = meta.getIdType();
         ClassName stringType = ClassName.get(String.class);
         ClassName arraysType = ClassName.get(Arrays.class);
-        ClassName longType = ClassName.get(Long.class);
 
         builder.addAnnotation(
                         AnnotationSpec.builder(TRANSACTIONAL)
@@ -1205,11 +1216,10 @@ public final class HandlerGenerator {
                                         Exception.class)
                                 .build())
                 .addStatement("$T idsParam = request.pathVariable($S)", stringType, "ids")
-                .addStatement("$T<$T> idList = $T.stream(idsParam.split($S))\n.map($T::trim)\n.filter(s -> !s.isEmpty())\n.map($T::valueOf)\n.toList()",
-                        ClassName.get(List.class), idType,
-                        arraysType, ",",
-                        stringType,
-                        longType)
+                .addStatement("$T<$T> idList = $T.stream(idsParam.split($S))\n"
+                                + ".map($T::trim)\n.filter(s -> !s.isEmpty())\n.map(value -> $L)\n.toList()",
+                        ClassName.get(List.class), idType, arraysType, ",", stringType,
+                        parseId(idType, CodeBlock.of("value")))
                 .beginControlFlow("if (idList.isEmpty())")
                 .addStatement("return $T.badRequest().body($T.fail($S))",
                         SERVER_RESPONSE, REST_RESPONSE, "ids parameter is required")

@@ -3,6 +3,7 @@ package com.github.zeng.alt.admin.infrastructure.repository;
 import com.github.zeng.alt.admin.domain.model.aggregate.UserAccount;
 import com.github.zeng.alt.admin.domain.port.repository.UserAccountRepository;
 import com.github.zeng.alt.admin.infrastructure.entity.User;
+import com.github.zeng.alt.api.exception.BaseException;
 import io.vavr.control.Option;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,15 @@ public class JpaUserAccountRepository implements UserAccountRepository {
     @Override
     public Option<UserAccount> findById(Long id) {
         return users.findById(id).map(mapper::toAccount);
+    }
+
+    @Override
+    public Option<String> replaceAvatar(Long id, String key) {
+        final var user = users.findById(id).filter(account -> Boolean.TRUE.equals(account.getEnabled()))
+                .getOrElseThrow(() -> new BaseException("当前用户不存在或已停用"));
+        final var previous = Option.of(user.getAvatar());
+        user.setAvatar(key);
+        return previous;
     }
 
     @Override

@@ -1,6 +1,9 @@
 package com.github.zeng.alt.workflow.service.impl;
 
 import com.github.zeng.alt.api.exception.BaseException;
+import com.github.zeng.alt.api.rest.PageRestResponse;
+import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceInfo;
+import com.github.zeng.alt.camunda.engine.api.history.HistoryApi;
 import com.github.zeng.alt.camunda.engine.api.task.TaskApi;
 import com.github.zeng.alt.camunda.engine.api.task.TaskInfo;
 import com.github.zeng.alt.security.api.AuthorityResolver;
@@ -8,6 +11,7 @@ import com.github.zeng.alt.security.api.SecurityUser;
 import com.github.zeng.alt.security.api.UserContextHolder;
 import com.github.zeng.alt.security.core.AuthHelperImpl;
 import com.github.zeng.alt.security.core.properties.SecurityProperties;
+import com.github.zeng.alt.workflow.model.TaskQuery;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,10 +20,13 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
+import java.util.List;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,8 +41,9 @@ import static org.mockito.Mockito.when;
 class TaskServiceImplTest {
 
     private final TaskApi tasks = mock(TaskApi.class);
+    private final HistoryApi history = mock();
     private final SecurityProperties properties = new SecurityProperties();
-    private final TaskServiceImpl service = new TaskServiceImpl(tasks, mock(), mock(), new AuthHelperImpl(
+    private final TaskServiceImpl service = new TaskServiceImpl(tasks, history, mock(), new AuthHelperImpl(
             properties, new StaticListableBeanFactory().getBeanProvider(AuthorityResolver.class)), mock(), mock());
 
     TaskServiceImplTest() {
@@ -78,5 +86,20 @@ class TaskServiceImplTest {
                 .roles(currentRole == null ? Set.of() : Set.of(currentRole)).currentRole(currentRole).build();
         UserContextHolder.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 user, null, user.getAuthorities()));
+    }
+
+    @Test
+    void resolvesDistinctInstancesWithOneHistoryQuery() {
+        final var query = new TaskQuery();
+        query.setTenantId("demo");
+        final var a = TaskInfo.builder().processInstanceId("a").build();
+        final var b = TaskInfo.builder().processInstanceId("b").build();
+        when(tasks.query(any())).thenReturn(PageRestResponse.of(List.of(a, b, a), 3L, 20, 1));
+        when(history.listProcessInstances(List.of("a", "b"), "demo"))
+                .thenReturn(List.of(HistoricProcessInstanceInfo.builder().id("a").initiator("u").build()));
+        assertThat(service.queryTasks(query).getData().getPageData()).extracting("initiator")
+                .containsExactly("u", null, "u");
+        verify(history).listProcessInstances(List.of("a", "b"), "demo");
+        verify(history, never()).getProcessInstance(any());
     }
 }

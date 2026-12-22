@@ -41,6 +41,9 @@ public @interface CrudRest {
      */
     boolean patch() default true;
 
+    /** PATCH 不允许写入的实体属性，例如仅创建时指定的业务编码。 */
+    String[] patchIgnore() default {};
+
     /**
      * 是否生成 delete 接口
      */

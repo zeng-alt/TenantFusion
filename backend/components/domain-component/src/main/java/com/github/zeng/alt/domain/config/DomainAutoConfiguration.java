@@ -5,6 +5,7 @@ import com.github.zeng.alt.domain.advice.DomainExceptionAdvice;
 import com.github.zeng.alt.domain.key.IdGenerator;
 import com.github.zeng.alt.domain.key.IdGeneratorProperties;
 import com.github.zeng.alt.domain.key.SnowflakeIdGenerator;
+import com.github.zeng.alt.domain.key.UuidV7IdGenerator;
 import com.github.zeng.alt.domain.sort.AutoSortRuntimeHints;
 import com.github.zeng.alt.domain.validation.EntityManagerUniqueCheckRepository;
 import com.github.zeng.alt.domain.validation.IUniqueCheckRepository;
@@ -14,6 +15,8 @@ import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import org.hibernate.cfg.MultiTenancySettings;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
+import org.springframework.aot.hint.MemberCategory;
+import org.springframework.aot.hint.annotation.RegisterReflection;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -38,6 +41,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 @EnableJpaAuditing
 @EnableConfigurationProperties(IdGeneratorProperties.class)
 @ImportRuntimeHints({AutoSortRuntimeHints.class, ValidationRuntimeHints.class})
+@RegisterReflection(classes = UuidV7IdGenerator.class, memberCategories = MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS)
 @RegisterReflectionForBinding({
         JPASearchInput.class,
         JPASearchInput.RootFilter.class,

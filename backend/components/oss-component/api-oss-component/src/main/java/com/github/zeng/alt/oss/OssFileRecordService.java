@@ -3,6 +3,9 @@ package com.github.zeng.alt.oss;
 import io.vavr.control.Option;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * OSS 文件记录持久化服务接口。
@@ -56,5 +59,25 @@ public interface OssFileRecordService {
     /** 查找活动记录的实际存储桶，旧实现未记录时退回默认桶。 */
     default Option<String> findBucketByFileName(String fileName) {
         return Option.none();
+    }
+
+    /** 批量查找活动文件的实际存储桶。 */
+    default Map<String, String> findBucketsByFileNames(List<String> names) {
+        final var buckets = new HashMap<String, String>();
+        names.forEach(name -> findBucketByFileName(name).forEach(bucket -> buckets.put(name, bucket)));
+        return buckets;
+    }
+
+    /** 只标记在指定桶内已成功删除的对象。 */
+    default void markDeletedByFileNames(String bucket, List<String> names) {
+        names.forEach(this::markDeletedByFileName);
+    }
+
+    /** 存储操作成功后同步目标记录及源文件状态。 */
+    default void recordTransfer(String sourceBucket, String source, OssFileInfo target, boolean move) {
+        saveRecord(target, target.getOriginalFileName());
+        if (move) {
+            markDeletedByFileNames(sourceBucket, List.of(source));
+        }
     }
 }

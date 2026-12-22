@@ -1,0 +1,11 @@
+# 与 dev 或 prod 组合启用，例如 SPRING_PROFILES_ACTIVE=dev,r2。
+oss:
+  s3:
+    enabled: true
+    storage-type: CLOUDFLARE_R2
+    endpoint: ${R2_ENDPOINT:https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com}
+    access-key: ${R2_ACCESS_KEY_ID}
+    secret-key: ${R2_SECRET_ACCESS_KEY}
+    bucket-name: ${R2_BUCKET_NAME}
+    # 仅在桶已绑定公开域名时填写，私有桶使用预签名链接。
+    public-domain: ${R2_PUBLIC_DOMAIN:}

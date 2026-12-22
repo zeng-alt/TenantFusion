@@ -187,6 +187,18 @@ public class EmbeddedTaskApi implements TaskApi {
     }
 
     @Override
+    public List<TaskInfo> listActiveTasks(List<String> ids, String tenantId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        final var query = taskService.createTaskQuery().active().processInstanceIdIn(ids.toArray(String[]::new));
+        if (StringUtils.hasText(tenantId)) {
+            query.tenantIdIn(tenantId);
+        }
+        return toTaskInfos(query.list());
+    }
+
+    @Override
     public List<TaskInfo> getActiveTasks(String processInstanceId) {
         return toTaskInfos(taskService.createTaskQuery().active().processInstanceId(processInstanceId).list());
     }

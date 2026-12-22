@@ -85,6 +85,8 @@ security:
       - method: PATCH
         path: /v1/user/profile/{id}
       - method: POST
+        path: /v1/user/profile/avatar
+      - method: POST
         path: /v1/auth/password
       - method: GET
         path: /v1/user/detail

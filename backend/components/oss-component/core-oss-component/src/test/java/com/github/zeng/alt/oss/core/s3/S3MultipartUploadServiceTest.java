@@ -37,6 +37,7 @@ class S3MultipartUploadServiceTest {
         final var properties = new OssProperties();
         properties.setBucketName("main");
         properties.setBasePath("prefix");
+        properties.setPublicDomain("https://cdn.example.com");
         final var service = new S3MultipartUploadService(s3, properties);
         when(s3.listMultipartUploads(any(ListMultipartUploadsRequest.class))).thenReturn(
                 ListMultipartUploadsResponse.builder()
@@ -51,6 +52,7 @@ class S3MultipartUploadServiceTest {
         assertThat(completion.getValue().bucket()).isEqualTo("main");
         assertThat(completion.getValue().key()).isEqualTo("prefix/original.pdf");
         assertThat(file.getFileName()).isEqualTo("original.pdf");
+        assertThat(file.getUrl()).isEqualTo("https://cdn.example.com/prefix/original.pdf");
     }
 
     @Test

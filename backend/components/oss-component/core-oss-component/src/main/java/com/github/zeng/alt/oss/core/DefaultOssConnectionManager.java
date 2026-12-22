@@ -3,12 +3,14 @@ package com.github.zeng.alt.oss.core;
 import com.github.zeng.alt.oss.OssConnectionManager;
 import com.github.zeng.alt.oss.OssProperties;
 import com.github.zeng.alt.oss.OssTemplate;
+import com.github.zeng.alt.oss.StorageType;
 import com.github.zeng.alt.oss.core.s3.S3OssTemplate;
 import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.core.log.LogMessage;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -103,49 +105,34 @@ public class DefaultOssConnectionManager implements OssConnectionManager {
     /**
      * 根据配置创建 {@link S3OssTemplate} 实例。
      */
-    private S3OssTemplate createS3Template(OssProperties props) {
-        S3Client s3Client = buildS3Client(props);
-        S3Presigner s3Presigner = buildS3Presigner(props);
-        return new S3OssTemplate(s3Client, s3Presigner, props);
-    }
-
-    /**
-     * 构建 S3 客户端。
-     */
-    static S3Client buildS3Client(OssProperties properties) {
-        var builder = S3Client.builder()
-                .region(Region.of(properties.getRegion()))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(properties.getAccessKey(), properties.getSecretKey())
-                ))
-                .serviceConfiguration(S3Configuration.builder()
-                        .pathStyleAccessEnabled(properties.isPathStyleAccess())
-                        .build())
+    private S3OssTemplate createS3Template(OssProperties properties) {
+        final URI endpoint = URI.create(properties.getEndpoint());
+        final Region region = Region.of(properties.getRegion());
+        final var credentials = StaticCredentialsProvider.create(
+                AwsBasicCredentials.create(properties.getAccessKey(), properties.getSecretKey())
+        );
+        final var config = S3Configuration.builder()
+                .pathStyleAccessEnabled(properties.isPathStyleAccess())
+                .chunkedEncodingEnabled(properties.isChunkedEncodingEnabled())
+                .build();
+        final var client = S3Client.builder()
+                .endpointOverride(endpoint)
+                .region(region)
+                .credentialsProvider(credentials)
+                .serviceConfiguration(config)
                 .overrideConfiguration(c -> c
                         .apiCallAttemptTimeout(Duration.ofMillis(properties.getReadTimeout()))
                         .apiCallTimeout(Duration.ofMillis(properties.getConnectionTimeout() + properties.getReadTimeout())));
-
-        if (properties.getEndpoint() != null) {
-            builder = builder.endpointOverride(URI.create(properties.getEndpoint()));
+        if (properties.getStorageType() == StorageType.CLOUDFLARE_R2) {
+            // R2 不支持 SDK 默认的整对象 CRC32，仅在 API 要求时发送请求校验和。
+            client.requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED);
         }
-
-        return builder.build();
-    }
-
-    /**
-     * 构建 S3 预签名 URL 生成器。
-     */
-    static S3Presigner buildS3Presigner(OssProperties properties) {
-        var s3Config = S3Configuration.builder()
-                .pathStyleAccessEnabled(properties.isPathStyleAccess())
+        final var presigner = S3Presigner.builder()
+                .endpointOverride(endpoint)
+                .region(region)
+                .credentialsProvider(credentials)
+                .serviceConfiguration(config)
                 .build();
-        return S3Presigner.builder()
-                .region(Region.of(properties.getRegion()))
-                .endpointOverride(URI.create(properties.getEndpoint()))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(properties.getAccessKey(), properties.getSecretKey())
-                ))
-                .serviceConfiguration(s3Config)
-                .build();
+        return new S3OssTemplate(client.build(), presigner, properties);
     }
 }

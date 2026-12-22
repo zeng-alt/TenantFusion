@@ -44,4 +44,7 @@ public interface HistoryApi {
      * 查询流程实例的全部历史变量
      */
     List<HistoricVariableInfo> variables(String processInstanceId);
+
+    /** 按本页流程实例 ID 批量读取历史记录，空集合不发起查询。 */
+    List<HistoricProcessInstanceInfo> listProcessInstances(List<String> processInstanceIds, String tenantId);
 }

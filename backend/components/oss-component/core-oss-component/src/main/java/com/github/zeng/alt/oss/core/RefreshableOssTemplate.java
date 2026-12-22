@@ -3,6 +3,7 @@ package com.github.zeng.alt.oss.core;
 import com.github.zeng.alt.oss.OssFileInfo;
 import com.github.zeng.alt.oss.OssTemplate;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.core.io.Resource;
 import org.springframework.core.log.LogMessage;
 
 import java.io.File;
@@ -55,6 +56,11 @@ public class RefreshableOssTemplate implements OssTemplate {
         log.debug(LogMessage.format("OSS template delegate swapped: %s -> %s",
                 old.getClass().getSimpleName(), newDelegate.getClass().getSimpleName()));
         return old;
+    }
+
+    @Override
+    public String resolveBucketName(String alias) {
+        return delegateRef.get().resolveBucketName(alias);
     }
 
     @Override
@@ -187,5 +193,20 @@ public class RefreshableOssTemplate implements OssTemplate {
     @Override
     public String presignedGetUrl(String bucketName, String fileName, int expiration) {
         return delegateRef.get().presignedGetUrl(bucketName, fileName, expiration);
+    }
+
+    @Override
+    public void copy(String sourceBucket, String source, String targetBucket, String target) {
+        delegateRef.get().copy(sourceBucket, source, targetBucket, target);
+    }
+
+    @Override
+    public void move(String sourceBucket, String source, String targetBucket, String target) {
+        delegateRef.get().move(sourceBucket, source, targetBucket, target);
+    }
+
+    @Override
+    public OssFileInfo uploadResource(String bucket, Resource source, String name, String contentType) {
+        return delegateRef.get().uploadResource(bucket, source, name, contentType);
     }
 }

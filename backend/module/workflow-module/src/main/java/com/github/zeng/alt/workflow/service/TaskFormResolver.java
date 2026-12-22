@@ -82,7 +82,11 @@ public class TaskFormResolver {
         if (!StringUtils.hasText(processInstanceId)) {
             return List.of();
         }
-        List<TaskInfo> activeTasks = taskApi.getActiveTasks(processInstanceId);
+        return resolveActiveTasks(taskApi.getActiveTasks(processInstanceId));
+    }
+
+    /** 复用详情页已经查询过的活动任务。 */
+    public List<TaskFormDefinitionVO> resolveActiveTasks(List<TaskInfo> activeTasks) {
         if (activeTasks.isEmpty()) {
             return List.of();
         }

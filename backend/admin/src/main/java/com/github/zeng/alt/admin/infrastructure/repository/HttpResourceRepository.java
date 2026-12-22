@@ -8,9 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 
-@CrudRest(
-        path = "/v1/http"
-)
+@CrudRest(path = "/v1/http", patchIgnore = "code")
 @Repository
 public interface HttpResourceRepository extends BaseRepository<HttpResource, Long> {
 

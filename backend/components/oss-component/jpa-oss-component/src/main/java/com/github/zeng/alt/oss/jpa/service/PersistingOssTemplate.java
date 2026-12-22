@@ -1,16 +1,25 @@
 package com.github.zeng.alt.oss.jpa.service;
 
 import com.github.zeng.alt.oss.*;
+import com.github.zeng.alt.oss.core.upload.UploadSourceHelper;
 import lombok.extern.apachecommons.CommonsLog;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.core.log.LogMessage;
+import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 
-import java.io.*;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-
+import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 持久化增强的 {@link OssTemplate} 装饰器。
@@ -64,6 +73,11 @@ public class PersistingOssTemplate implements OssTemplate {
         this.thumbnailProperties = thumbnailProperties;
     }
 
+    @Override
+    public String resolveBucketName(String alias) {
+        return delegate.resolveBucketName(alias);
+    }
+
     // ==================== 上传（MD5 去重 + 桶策略 + 缩略图） ====================
 
     @Override
@@ -73,106 +87,71 @@ public class PersistingOssTemplate implements OssTemplate {
 
     @Override
     public OssFileInfo upload(InputStream inputStream, String fileName, String contentType) {
-        try {
-            byte[] data = inputStream.readAllBytes();
-            return uploadWithEnhancements(data, fileName, contentType);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read input stream", e);
+        try (var source = UploadSourceHelper.from(inputStream)) {
+            return uploadWithEnhancements(source.resource(), fileName, contentType);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
         }
     }
 
     @Override
     public OssFileInfo upload(byte[] data, String fileName) {
-        return uploadWithEnhancements(data, fileName, null);
+        return upload(data, fileName, null);
     }
 
     @Override
     public OssFileInfo upload(byte[] data, String fileName, String contentType) {
-        return uploadWithEnhancements(data, fileName, contentType);
+        return uploadWithEnhancements(new ByteArrayResource(data), fileName, contentType);
     }
 
     @Override
     public OssFileInfo upload(File file, String fileName) {
-        try (InputStream is = new FileInputStream(file)) {
-            byte[] data = is.readAllBytes();
-            OssFileInfo info = uploadWithEnhancements(data, fileName, null);
-            if (info.getSize() == null) {
-                info.setSize(file.length());
-            }
-            return info;
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read file", e);
-        }
+        return uploadWithEnhancements(new FileSystemResource(file), fileName, null);
     }
 
-    /**
-     * 上传核心：MD5 去重 → 桶策略 → S3 上传 → 缩略图生成 → 保存记录。
-     */
-    private OssFileInfo uploadWithEnhancements(byte[] data, String fileName, String contentType) {
-        String md5 = computeMd5(data);
-        String userId = userIdProvider.getUserId();
-
-        // 去重检查
+    private OssFileInfo uploadWithEnhancements(Resource source, String fileName, String contentType) {
+        final String md5;
+        try (var stream = source.getInputStream()) {
+            md5 = DigestUtils.md5DigestAsHex(stream);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        final String userId = userIdProvider.getUserId();
         if (userId != null) {
-            OssFileInfo existing = recordService.findExistingByMd5(md5, userId);
+            final var existing = recordService.findExistingByMd5(md5, userId);
             if (existing != null) {
-                log.info(LogMessage.format("Duplicate file detected (md5=%s), returning existing record: %s", md5, existing.getFileName()));
                 return existing;
             }
         }
-
-        // 文件类型检测
-        String originalName = extractOriginalName(fileName);
-        FileType fileType = FileType.detect(originalName, contentType);
-        String detectedContentType = contentType;
-        if (detectedContentType == null) {
-            detectedContentType = detectMimeType(originalName, fileType);
+        final String original = extractOriginalName(fileName);
+        final FileType type = FileType.detect(original, contentType);
+        final String mime = contentType == null ? detectMimeType(original, type) : contentType;
+        final String bucket = bucketStrategy == null ? null : bucketStrategy.determineBucketName(original, mime, type);
+        final String key = bucketStrategy == null ? fileName : bucketStrategy.determinePathPrefix(original, type) + fileName;
+        if (bucket != null) {
+            delegate.ensureBucketExists(bucket);
         }
-
-        // 桶策略：确定桶名和路径
-        String targetBucket;
-        String storageFileName;
-        if (bucketStrategy != null) {
-            targetBucket = bucketStrategy.determineBucketName(originalName, detectedContentType, fileType);
-            String pathPrefix = bucketStrategy.determinePathPrefix(originalName, fileType);
-            storageFileName = pathPrefix + fileName;
-        } else {
-            targetBucket = null; // 使用默认桶
-            storageFileName = fileName;
+        final var uploaded = delegate.uploadResource(bucket, source, key, mime);
+        uploaded.setMd5(md5);
+        uploaded.setOriginalFileName(original);
+        if (type.isImage()) {
+            generateThumbnail(source, key, mime);
         }
+        recordService.saveRecord(uploaded, original);
+        return uploaded;
+    }
 
-        // 上传到 OSS
-        OssFileInfo info;
-        if (targetBucket != null) {
-            delegate.ensureBucketExists(targetBucket);
-            info = delegate.upload(targetBucket, data, storageFileName, detectedContentType);
-        } else {
-            if (detectedContentType != null) {
-                info = delegate.upload(data, storageFileName, detectedContentType);
-            } else {
-                info = delegate.upload(data, storageFileName);
+    private void generateThumbnail(Resource source, String key, String mime) {
+        if (thumbnailService == null || thumbnailProperties == null || !thumbnailProperties.isEnabled()) {
+            return;
+        }
+        try {
+            if (source.contentLength() > 0) {
+                thumbnailService.generateThumbnail(source, key, mime, delegate, bucketStrategy);
             }
+        } catch (Exception error) {
+            log.warn(LogMessage.format("Failed to generate thumbnail for %s", key), error);
         }
-
-        info.setMd5(md5);
-        info.setOriginalFileName(originalName);
-
-        // 缩略图生成（仅图片类型）
-        OssFileInfo thumbInfo = null;
-        if (thumbnailService != null && thumbnailProperties != null && thumbnailProperties.isEnabled()
-                && fileType.isImage() && data.length > 0) {
-            try {
-                thumbInfo = thumbnailService.generateThumbnail(data, storageFileName,
-                        detectedContentType, delegate, bucketStrategy);
-            } catch (Exception e) {
-                log.warn(LogMessage.format("Failed to generate thumbnail for %s: %s", storageFileName, e.getMessage()));
-            }
-        }
-
-        // 保存文件记录
-        recordService.saveRecord(info, originalName);
-
-        return info;
     }
 
     // ==================== 下载 ====================
@@ -189,21 +168,37 @@ public class PersistingOssTemplate implements OssTemplate {
 
     @Override
     public void delete(String fileName) {
-        final var bucket = recordService.findBucketByFileName(fileName);
-        if (bucket.isDefined()) {
-            delegate.delete(bucket.get(), fileName);
-        } else {
-            delegate.delete(fileName);
-        }
-        recordService.markDeletedByFileName(fileName);
+        delete(List.of(fileName));
     }
 
     @Override
     public void delete(List<String> fileNames) {
-        fileNames.forEach(this::delete);
+        if (fileNames.isEmpty()) {
+            return;
+        }
+        final var buckets = recordService.findBucketsByFileNames(fileNames);
+        fileNames.stream().distinct().collect(Collectors.groupingBy(
+                name -> buckets.getOrDefault(name, ""), LinkedHashMap::new, Collectors.toList()
+        )).forEach(this::deleteFromBucket);
     }
 
-    // ==================== 查询 ====================
+    private void deleteFromBucket(String bucket, List<String> names) {
+        final var deleted = new ArrayList<String>();
+        try {
+            for (final String name : names) {
+                if (bucket.isEmpty()) {
+                    delegate.delete(name);
+                } else {
+                    delegate.delete(bucket, name);
+                }
+                deleted.add(name);
+            }
+        } finally {
+            if (!deleted.isEmpty()) {
+                recordService.markDeletedByFileNames(bucket, deleted);
+            }
+        }
+    }
 
     @Override
     public boolean exists(String fileName) {
@@ -237,13 +232,58 @@ public class PersistingOssTemplate implements OssTemplate {
     // ==================== 其他操作 ====================
 
     @Override
-    public void copy(String sourceFileName, String targetFileName) {
-        delegate.copy(sourceFileName, targetFileName);
+    public void copy(String source, String target) {
+        transfer(source, target, false);
     }
 
     @Override
-    public void move(String sourceFileName, String targetFileName) {
-        delegate.move(sourceFileName, targetFileName);
+    public void move(String source, String target) {
+        transfer(source, target, true);
+    }
+
+    private void transfer(String source, String target, boolean move) {
+        if (source.equals(target)) {
+            return;
+        }
+        final var buckets = recordService.findBucketsByFileNames(List.of(source, target));
+        final String sourceBucket = buckets.get(source);
+        if (sourceBucket != null) {
+            transfer(sourceBucket, source, buckets.getOrDefault(target, sourceBucket), target, move);
+            return;
+        }
+        if (move) {
+            delegate.move(source, target);
+        } else {
+            delegate.copy(source, target);
+        }
+        recordTransfer("", source, delegate.getFileInfo(target), move);
+    }
+
+    @Override
+    public void copy(String sourceBucket, String source, String targetBucket, String target) {
+        transfer(sourceBucket, source, targetBucket, target, false);
+    }
+
+    @Override
+    public void move(String sourceBucket, String source, String targetBucket, String target) {
+        transfer(sourceBucket, source, targetBucket, target, true);
+    }
+
+    private void transfer(String sourceBucket, String source, String targetBucket, String target, boolean move) {
+        if (sourceBucket.equals(targetBucket) && source.equals(target)) {
+            return;
+        }
+        if (move) {
+            delegate.move(sourceBucket, source, targetBucket, target);
+        } else {
+            delegate.copy(sourceBucket, source, targetBucket, target);
+        }
+        recordTransfer(sourceBucket, source, delegate.getFileInfo(targetBucket, target), move);
+    }
+
+    private void recordTransfer(String sourceBucket, String source, OssFileInfo target, boolean move) {
+        target.setOriginalFileName(extractOriginalName(target.getFileName()));
+        recordService.recordTransfer(sourceBucket, source, target, move);
     }
 
     @Override
@@ -293,78 +333,44 @@ public class PersistingOssTemplate implements OssTemplate {
 
     // ==================== 内部方法 ====================
 
-    /**
-     * 计算字节数组的 MD5 哈希（小写十六进制）。
-     */
-    private String computeMd5(byte[] data) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("MD5");
-            byte[] digest = md.digest(data);
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("MD5 algorithm not available", e);
-        }
-    }
-
-    /**
-     * 从完整路径中提取原始文件名（最后一段）。
-     */
     private String extractOriginalName(String fileName) {
-        if (fileName == null) return "";
-        int idx = fileName.lastIndexOf('/');
-        return idx >= 0 ? fileName.substring(idx + 1) : fileName;
+        return Objects.requireNonNullElse(StringUtils.getFilename(fileName), "");
     }
 
-    /**
-     * 根据文件名和文件类型推测 MIME 类型。
-     */
-    private String detectMimeType(String fileName, FileType fileType) {
-        if (!StringUtils.hasText(fileName)) return null;
-        String lower = fileName.toLowerCase();
-        return switch (fileType) {
-            case IMAGE -> {
-                if (lower.endsWith(".png")) yield "image/png";
-                if (lower.endsWith(".gif")) yield "image/gif";
-                if (lower.endsWith(".webp")) yield "image/webp";
-                if (lower.endsWith(".bmp")) yield "image/bmp";
-                if (lower.endsWith(".svg")) yield "image/svg+xml";
-                if (lower.endsWith(".ico")) yield "image/x-icon";
-                yield "image/jpeg";
-            }
-            case DOCUMENT -> {
-                if (lower.endsWith(".pdf")) yield "application/pdf";
-                if (lower.endsWith(".doc") || lower.endsWith(".docx")) yield "application/msword";
-                if (lower.endsWith(".xls") || lower.endsWith(".xlsx")) yield "application/vnd.ms-excel";
-                if (lower.endsWith(".ppt") || lower.endsWith(".pptx"))
-                    yield "application/vnd.ms-powerpoint";
-                if (lower.endsWith(".txt")) yield "text/plain";
-                if (lower.endsWith(".csv")) yield "text/csv";
-                yield "application/octet-stream";
-            }
-            case ARCHIVE -> {
-                if (lower.endsWith(".zip")) yield "application/zip";
-                if (lower.endsWith(".rar")) yield "application/vnd.rar";
-                if (lower.endsWith(".tar")) yield "application/x-tar";
-                if (lower.endsWith(".gz")) yield "application/gzip";
-                yield "application/octet-stream";
-            }
-            case AUDIO -> {
-                if (lower.endsWith(".mp3")) yield "audio/mpeg";
-                if (lower.endsWith(".wav")) yield "audio/wav";
-                if (lower.endsWith(".ogg")) yield "audio/ogg";
-                if (lower.endsWith(".flac")) yield "audio/flac";
-                if (lower.endsWith(".aac")) yield "audio/aac";
-                yield "audio/mpeg";
-            }
-            case VIDEO -> {
-                if (lower.endsWith(".mp4")) yield "video/mp4";
-                if (lower.endsWith(".avi")) yield "video/x-msvideo";
-                if (lower.endsWith(".mkv")) yield "video/x-matroska";
-                if (lower.endsWith(".webm")) yield "video/webm";
-                if (lower.endsWith(".mov")) yield "video/quicktime";
-                yield "video/mp4";
-            }
-            default -> null;
+    private String detectMimeType(String fileName, FileType type) {
+        final String extension = StringUtils.getFilenameExtension(fileName);
+        return switch (Objects.requireNonNullElse(extension, "").toLowerCase(Locale.ROOT)) {
+            case "png" -> "image/png";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            case "bmp" -> "image/bmp";
+            case "svg" -> "image/svg+xml";
+            case "ico" -> "image/x-icon";
+            case "pdf" -> "application/pdf";
+            case "doc", "docx" -> "application/msword";
+            case "xls", "xlsx" -> "application/vnd.ms-excel";
+            case "ppt", "pptx" -> "application/vnd.ms-powerpoint";
+            case "txt" -> "text/plain";
+            case "csv" -> "text/csv";
+            case "zip" -> "application/zip";
+            case "rar" -> "application/vnd.rar";
+            case "tar" -> "application/x-tar";
+            case "gz" -> "application/gzip";
+            case "wav" -> "audio/wav";
+            case "ogg" -> "audio/ogg";
+            case "flac" -> "audio/flac";
+            case "aac" -> "audio/aac";
+            case "avi" -> "video/x-msvideo";
+            case "mkv" -> "video/x-matroska";
+            case "webm" -> "video/webm";
+            case "mov" -> "video/quicktime";
+            default -> switch (type) {
+                case IMAGE -> "image/jpeg";
+                case DOCUMENT, ARCHIVE -> "application/octet-stream";
+                case AUDIO -> "audio/mpeg";
+                case VIDEO -> "video/mp4";
+                case OTHER -> null;
+            };
         };
     }
 

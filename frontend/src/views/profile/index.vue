@@ -10,7 +10,7 @@
   <AppPage show-footer>
     <n-card>
       <n-space align="center">
-        <n-avatar round :size="100" :src="userStore.avatar" />
+        <UserPhoto round :size="100" :src="userStore.avatar" />
         <div class="ml-20">
           <div class="flex items-center text-16">
             <span>用户名:</span>
@@ -21,11 +21,11 @@
             </n-button>
           </div>
           <div class="mt-16 flex items-center">
-            <n-button type="primary" ghost @click="avatarModalRef.open()">
+            <n-button type="primary" ghost :disabled="uploading" @click="openAvatar">
               更改头像
             </n-button>
             <span class="ml-12 opacity-60">
-              修改头像只支持在线链接，不提供上传图片功能，如有需要可自行对接！
+              支持 JPG、PNG，最大 1 MB
             </span>
           </div>
         </div>
@@ -61,8 +61,21 @@
       </n-descriptions>
     </n-card>
 
-    <MeModal ref="avatarModalRef" width="420px" title="更改头像" @ok="handleAvatarSave()">
-      <n-input v-model:value="newAvatar" />
+    <MeModal ref="avatarModalRef" width="420px" title="更改头像" ok-text="保存头像" @ok="handleAvatarSave">
+      <div class="flex flex-col items-center gap-16 py-8">
+        <UserPhoto round :size="144" :src="preview || userStore.avatar" />
+        <input ref="fileInput" type="file" hidden accept="image/jpeg,image/png" @change="selectAvatar">
+        <n-button :disabled="uploading" @click="fileInput.click()">
+          <template #icon>
+            <i class="i-fe:upload" />
+          </template>
+          {{ avatarFile ? '重新选择' : '选择图片' }}
+        </n-button>
+        <div class="text-center text-13 opacity-65">
+          支持 JPG、PNG，最大 1 MB，宽高不超过 4096 像素
+          <br>将按预览居中裁剪为 256 × 256 像素
+        </div>
+      </div>
     </MeModal>
 
     <MeModal ref="pwdModalRef" title="修改密码" width="420px" @ok="handlePwdSave()">
@@ -105,7 +118,10 @@
 </template>
 
 <script setup>
+import { useObjectUrl } from '@vueuse/core'
 import { MeModal } from '@/components'
+import UserPhoto from '@/components/common/UserPhoto.vue'
+import { userPopoverCache } from '@/components/common/userPopoverCache'
 import { useForm, useModal } from '@/composables'
 import { useUserStore } from '@/store'
 import { getUserInfo } from '@/store/helper'
@@ -128,16 +144,44 @@ async function handlePwdSave() {
   refreshUserInfo()
 }
 
-const newAvatar = ref(userStore.avatar)
-const [avatarModalRef] = useModal()
+const [avatarModalRef, uploading] = useModal()
+const fileInput = ref(null)
+const avatarFile = shallowRef()
+const preview = useObjectUrl(avatarFile)
+
+function openAvatar() {
+  avatarFile.value = undefined
+  avatarModalRef.value.open()
+}
+
+function selectAvatar(event) {
+  const [file] = event.target.files
+  event.target.value = ''
+  if (!file)
+    return
+  if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 1024 * 1024) {
+    $message.error('请选择不超过 1 MB 的 JPG 或 PNG 图片')
+    return
+  }
+  avatarFile.value = file
+}
+
 async function handleAvatarSave() {
-  if (!newAvatar.value) {
-    $message.error('请输入头像地址')
+  if (!avatarFile.value) {
+    $message.warning('请先选择头像图片')
     return false
   }
-  await api.updateProfile({ id: userStore.userId, avatar: newAvatar.value })
-  $message.success('头像修改成功')
-  refreshUserInfo()
+  uploading.value = true
+  try {
+    const { data } = await api.uploadAvatar(avatarFile.value)
+    userStore.userInfo.avatar = data
+    userPopoverCache.clear()
+    avatarFile.value = undefined
+    $message.success('头像修改成功')
+  }
+  finally {
+    uploading.value = false
+  }
 }
 
 const genders = [

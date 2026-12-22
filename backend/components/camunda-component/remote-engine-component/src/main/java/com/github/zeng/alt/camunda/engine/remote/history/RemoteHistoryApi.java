@@ -46,6 +46,9 @@ public class RemoteHistoryApi implements HistoryApi {
     public PageRestResponse<HistoricProcessInstanceInfo> queryProcessInstances(HistoricProcessInstanceQuery query) {
         HistoricProcessInstanceQueryDto dto = new HistoricProcessInstanceQueryDto();
         dto.setProcessDefinitionKey(query.getProcessDefinitionKey());
+        if (StringUtils.hasText(query.getTenantId())) {
+            dto.setTenantIdIn(List.of(query.getTenantId()));
+        }
         if (StringUtils.hasText(query.getProcessDefinitionName())) {
             dto.setProcessDefinitionNameLike("%" + query.getProcessDefinitionName() + "%");
         }
@@ -76,6 +79,20 @@ public class RemoteHistoryApi implements HistoryApi {
                 .queryHistoricProcessInstances(firstResult, query.getPageSize(), dto).getBody();
         List<HistoricProcessInstanceInfo> vos = list.stream().map(this::toProcessInstanceInfo).toList();
         return PageRestResponse.of(vos, total, query.getPageSize(), query.getPageNo());
+    }
+
+    @Override
+    public List<HistoricProcessInstanceInfo> listProcessInstances(List<String> ids, String tenantId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        final var query = new HistoricProcessInstanceQueryDto();
+        query.setProcessInstanceIds(ids);
+        if (StringUtils.hasText(tenantId)) {
+            query.setTenantIdIn(List.of(tenantId));
+        }
+        return historyApiClient.queryHistoricProcessInstances(0, ids.size(), query).getBody().stream()
+                .map(this::toProcessInstanceInfo).toList();
     }
 
     @Override

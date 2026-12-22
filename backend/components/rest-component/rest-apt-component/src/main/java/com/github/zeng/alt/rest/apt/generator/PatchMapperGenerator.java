@@ -66,6 +66,7 @@ public final class PatchMapperGenerator {
                 .addParameter(ParameterSpec.builder(entity, "entity")
                         .addAnnotation(MAPPING_TARGET)
                         .build());
+        final var ignored = new LinkedHashSet<>(meta.getPatchIgnore());
         if (meta.getPatchBodyType().equals(entity)) {
             final var fields = ParameterSpec.builder(ClassName.get("tools.jackson.databind", "JsonNode"), "fields")
                     .addAnnotation(ClassName.get("org.mapstruct", "Context")).build();
@@ -73,9 +74,8 @@ public final class PatchMapperGenerator {
             // 实体作请求体时，不合并 Jackson 忽略的关联，避免沿自引用递归更新。
             meta.getEntityAllFields().stream()
                     .filter(field -> !meta.getEntityFields().contains(field))
-                    .forEach(field -> patch.addAnnotation(AnnotationSpec.builder(ClassName.get("org.mapstruct", "Mapping"))
-                            .addMember("target", "$S", field.getFieldName())
-                            .addMember("ignore", "true").build()));
+                    .map(SchemaFieldMeta::getFieldName)
+                    .forEach(ignored::add);
             builder.addMethod(MethodSpec.methodBuilder("isPresent")
                     .addModifiers(Modifier.PUBLIC, Modifier.DEFAULT)
                     .addAnnotation(ClassName.get("org.mapstruct", "Condition"))
@@ -86,6 +86,9 @@ public final class PatchMapperGenerator {
                     .addStatement("return fields.hasNonNull(name)")
                     .build());
         }
+        ignored.forEach(field -> patch.addAnnotation(AnnotationSpec.builder(ClassName.get("org.mapstruct", "Mapping"))
+                .addMember("target", "$S", field)
+                .addMember("ignore", "true").build()));
         builder.addMethod(patch.build());
 
         addPatchNestedMethods(builder, meta, elements);

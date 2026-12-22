@@ -209,6 +209,20 @@ public class RemoteTaskApi implements TaskApi {
     }
 
     @Override
+    public List<TaskInfo> listActiveTasks(List<String> ids, String tenantId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        final var query = new TaskQueryDto();
+        query.setProcessInstanceIdIn(ids);
+        query.setActive(true);
+        if (StringUtils.hasText(tenantId)) {
+            query.setTenantIdIn(List.of(tenantId));
+        }
+        return taskApiClient.queryTasks(0, Integer.MAX_VALUE, query).getBody().stream().map(this::toInfo).toList();
+    }
+
+    @Override
     public List<TaskInfo> getActiveTasks(String processInstanceId) {
         TaskQueryDto dto = new TaskQueryDto();
         dto.setProcessInstanceId(processInstanceId);

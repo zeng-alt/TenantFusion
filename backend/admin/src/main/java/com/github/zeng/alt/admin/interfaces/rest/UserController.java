@@ -12,7 +12,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * @author zengJiaJun
@@ -62,6 +64,12 @@ public class UserController {
     @Log(title = "重置用户密码", businessType = BusinessType.UPDATE, isSaveRequestData = false)
     public RestResponse<?> resetPassword(@PathVariable Long id, @Valid @RequestBody ResetUserPasswordDto dto) {
         return commands.resetPassword(id, dto.getPassword()).fold(RestResponse::fail, RestResponse::success);
+    }
+
+    @Operation(summary = "上传当前用户头像")
+    @PostMapping(path = "/profile/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public RestResponse<?> updateAvatar(@RequestParam("file") MultipartFile file) {
+        return userService.updateAvatar(file).fold(RestResponse::fail, RestResponse::success);
     }
 
     @Operation(summary = "修改自己的用户信息")

@@ -14,6 +14,8 @@ public interface BusinessRepository extends BaseRepository<BusinessEntity, Long>
 
     boolean existsByCode(String code);
 
+    boolean existsByParentId(Long parentId);
+
     /**
      * 按业务编码查询（编码全局唯一）
      *

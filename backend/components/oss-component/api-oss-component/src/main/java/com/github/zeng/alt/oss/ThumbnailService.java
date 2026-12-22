@@ -1,6 +1,8 @@
 package com.github.zeng.alt.oss;
 
-import java.io.InputStream;
+import org.springframework.core.io.Resource;
+
+import java.io.IOException;
 
 /**
  * 缩略图生成服务。
@@ -43,4 +45,10 @@ public interface ThumbnailService {
      * @return true 支持
      */
     boolean supports(String fileName, String contentType);
+
+    /** 支持从可重复读取的上传源生成缩略图，保留原有字节数组实现的兼容性。 */
+    default OssFileInfo generateThumbnail(Resource source, String name, String contentType,
+                                        OssTemplate template, BucketStrategy strategy) throws IOException {
+        return generateThumbnail(source.getContentAsByteArray(), name, contentType, template, strategy);
+    }
 }

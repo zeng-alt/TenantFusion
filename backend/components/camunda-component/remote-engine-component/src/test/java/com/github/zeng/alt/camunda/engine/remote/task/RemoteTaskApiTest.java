@@ -1,12 +1,14 @@
 package com.github.zeng.alt.camunda.engine.remote.task;
 
 import com.github.zeng.alt.camunda.engine.api.task.TaskQuery;
+import com.github.zeng.alt.camunda.engine.remote.history.RemoteHistoryApi;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
 import org.camunda.community.rest.client.api.HistoryApiClient;
 import org.camunda.community.rest.client.api.TaskApiClient;
 import org.camunda.community.rest.client.model.CountResultDto;
+import org.camunda.community.rest.client.model.HistoricProcessInstanceQueryDto;
 import org.camunda.community.rest.client.model.HistoricTaskInstanceDto;
 import org.camunda.community.rest.client.model.HistoricTaskInstanceQueryDto;
 import org.camunda.community.rest.client.model.TaskQueryDto;
@@ -63,5 +65,26 @@ class RemoteTaskApiTest {
         final var query = ArgumentCaptor.forClass(HistoricTaskInstanceQueryDto.class);
         verify(history).queryHistoricTaskInstances(eq(0), eq(1), query.capture());
         assertThat(query.getValue().getTaskId()).isEqualTo("old");
+    }
+
+    @Test
+    void batchesBothLookupsAndScopesThemToTheTenant() {
+        final var ids = List.of("p1", "p2");
+        final var instances = new RemoteHistoryApi(history);
+        when(tasks.queryTasks(eq(0), eq(Integer.MAX_VALUE), any())).thenReturn(ResponseEntity.ok(List.of()));
+        when(history.queryHistoricProcessInstances(eq(0), eq(2), any())).thenReturn(ResponseEntity.ok(List.of()));
+        api.listActiveTasks(List.of(), "demo");
+        instances.listProcessInstances(List.of(), "demo");
+        api.listActiveTasks(ids, "demo");
+        instances.listProcessInstances(ids, "demo");
+        final var active = ArgumentCaptor.forClass(TaskQueryDto.class);
+        verify(tasks).queryTasks(eq(0), eq(Integer.MAX_VALUE), active.capture());
+        assertThat(active.getValue().getProcessInstanceIdIn()).isEqualTo(ids);
+        assertThat(active.getValue().getTenantIdIn()).containsExactly("demo");
+        assertThat(active.getValue().getActive()).isTrue();
+        final var past = ArgumentCaptor.forClass(HistoricProcessInstanceQueryDto.class);
+        verify(history).queryHistoricProcessInstances(eq(0), eq(2), past.capture());
+        assertThat(past.getValue().getProcessInstanceIds()).isEqualTo(ids);
+        assertThat(past.getValue().getTenantIdIn()).containsExactly("demo");
     }
 }

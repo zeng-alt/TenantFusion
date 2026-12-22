@@ -44,6 +44,8 @@ import java.util.stream.Stream;
 @CommonsLog
 public class FileSystemOssTemplate implements OssTemplate {
 
+    private final OssProperties properties;
+
     /** 基础存储路径 */
     private final Path basePath;
 
@@ -63,6 +65,7 @@ public class FileSystemOssTemplate implements OssTemplate {
      * @throws OssException 如果 endpoint 不是有效的 file:// URI
      */
     public FileSystemOssTemplate(OssProperties properties) {
+        this.properties = properties;
         this.bucketName = properties.getBucketName() != null ? properties.getBucketName() : "default";
         final String prefix = properties.getBasePath();
         this.basePrefix = !StringUtils.hasText(prefix) ? "" : prefix.endsWith("/") ? prefix : prefix + "/";
@@ -92,6 +95,11 @@ public class FileSystemOssTemplate implements OssTemplate {
         if (this.autoCreateBucket) {
             ensureBucketExists(this.bucketName);
         }
+    }
+
+    @Override
+    public String resolveBucketName(String alias) {
+        return properties.findBucket(alias).getOrElse(bucketName);
     }
 
     // ==================== 上传 ====================
@@ -248,10 +256,15 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public void copy(String sourceFileName, String targetFileName) {
+        copy(bucketName, sourceFileName, bucketName, targetFileName);
+    }
+
+    @Override
+    public void copy(String sourceBucket, String sourceFileName, String targetBucket, String targetFileName) {
         String sourceFullPath = buildFullPath(sourceFileName);
         String targetFullPath = buildFullPath(targetFileName);
-        Path sourceFile = resolvePath(bucketName, sourceFullPath);
-        Path targetFile = resolvePath(bucketName, targetFullPath);
+        Path sourceFile = resolvePath(sourceBucket, sourceFullPath);
+        Path targetFile = resolvePath(targetBucket, targetFullPath);
         try {
             Files.createDirectories(targetFile.getParent());
             Files.copy(sourceFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
@@ -263,15 +276,20 @@ public class FileSystemOssTemplate implements OssTemplate {
 
     @Override
     public void move(String sourceFileName, String targetFileName) {
+        move(bucketName, sourceFileName, bucketName, targetFileName);
+    }
+
+    @Override
+    public void move(String sourceBucket, String sourceFileName, String targetBucket, String targetFileName) {
         String sourceFullPath = buildFullPath(sourceFileName);
         String targetFullPath = buildFullPath(targetFileName);
-        Path sourceFile = resolvePath(bucketName, sourceFullPath);
-        Path targetFile = resolvePath(bucketName, targetFullPath);
+        Path sourceFile = resolvePath(sourceBucket, sourceFullPath);
+        Path targetFile = resolvePath(targetBucket, targetFullPath);
         try {
             Files.createDirectories(targetFile.getParent());
             Files.move(sourceFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
             log.debug(LogMessage.format("File move success: %s -> %s", sourceFullPath, targetFullPath));
-            cleanEmptyParent(sourceFile.getParent());
+            cleanEmptyParents(sourceBucket, sourceFile.getParent());
         } catch (IOException e) {
             throw new OssException("File move failed: " + sourceFullPath + " -> " + targetFullPath, e);
         }
@@ -340,7 +358,7 @@ public class FileSystemOssTemplate implements OssTemplate {
         Path targetFile = resolvePath(bucketName, buildFullPath(fileName));
         try {
             Files.deleteIfExists(targetFile);
-            cleanEmptyParent(targetFile.getParent());
+            cleanEmptyParents(bucketName, targetFile.getParent());
         } catch (IOException e) {
             throw new OssException("File delete failed from bucket " + bucketName + ": " + fileName, e);
         }
@@ -416,18 +434,22 @@ public class FileSystemOssTemplate implements OssTemplate {
         return bucket.replaceAll("[<>:\"/\\\\|?*]", "_");
     }
 
-    /**
-     * 清理空父目录（递归）。
-     */
-    private void cleanEmptyParent(Path dir) {
+    /** 只回收桶内的空目录，保留桶和配置的存储根目录。 */
+    private void cleanEmptyParents(String bucket, Path parent) {
+        final Path root = resolvePath(bucket, "");
+        Path directory = parent;
         try {
-            if (dir != null && Files.isDirectory(dir) && Files.list(dir).findAny().isEmpty()) {
-                Files.delete(dir);
-                log.debug(LogMessage.format("Removed empty directory: %s", dir));
-                // 递归清理祖父目录
-                cleanEmptyParent(dir.getParent());
+            while (directory != null && directory.startsWith(root) && !directory.equals(root)) {
+                try (var entries = Files.list(directory)) {
+                    if (entries.findAny().isPresent()) {
+                        return;
+                    }
+                }
+                Files.delete(directory);
+                directory = directory.getParent();
             }
-        } catch (IOException ignored) {
+        } catch (IOException error) {
+            log.debug(LogMessage.format("Cannot remove empty directory %s", directory), error);
         }
     }
 }

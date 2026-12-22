@@ -34,6 +34,7 @@ class AdminWhiteListConfigurationTest {
             new WhiteListRule("GET", "/v1/auth/tenant"),
             new WhiteListRule("GET", "/v1/auth/tenants"),
             new WhiteListRule("PATCH", "/v1/user/profile/7"),
+            new WhiteListRule("POST", "/v1/user/profile/avatar"),
             new WhiteListRule("POST", "/v1/auth/password"),
             new WhiteListRule("GET", "/v1/user/detail"),
             new WhiteListRule("GET", "/v1/menu/resource/tree"),
