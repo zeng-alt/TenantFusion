@@ -8,6 +8,7 @@ import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceQue
 import com.github.zeng.alt.camunda.engine.api.history.HistoricTaskInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricVariableInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoryApi;
+import com.github.zeng.alt.camunda.engine.api.history.TaskHistoryQuery;
 import com.github.zeng.alt.camunda.engine.remote.RemoteSupport;
 import org.camunda.community.rest.client.api.HistoryApiClient;
 import org.camunda.community.rest.client.model.HistoricActivityInstanceDto;
@@ -55,8 +56,14 @@ public class RemoteHistoryApi implements HistoryApi {
         dto.setProcessInstanceBusinessKey(query.getBusinessKey());
         if (StringUtils.hasText(query.getState())) {
             switch (query.getState()) {
-                case "running" -> dto.setUnfinished(true);
-                case "completed", "terminated" -> dto.setFinished(true);
+                case "running" -> dto.setActive(true);
+                case "completed" -> dto.setCompleted(true);
+                case "terminated" -> {
+                    final var termination = new HistoricProcessInstanceQueryDto();
+                    termination.setExternallyTerminated(true);
+                    termination.setInternallyTerminated(true);
+                    dto.setOrQueries(List.of(termination));
+                }
                 case "suspended" -> dto.setSuspended(true);
                 default -> {
                 }
@@ -105,9 +112,14 @@ public class RemoteHistoryApi implements HistoryApi {
     }
 
     @Override
-    public PageRestResponse<HistoricTaskInfo> queryTasks(String assignee, String processInstanceId, Boolean finished,
-                                                         int pageNo, int pageSize) {
+    public PageRestResponse<HistoricTaskInfo> queryTasks(TaskHistoryQuery query, int pageNo, int pageSize) {
+        final String assignee = query.assignee();
+        final String processInstanceId = query.instance();
+        final Boolean finished = query.finished();
         HistoricTaskInstanceQueryDto dto = new HistoricTaskInstanceQueryDto();
+        if (StringUtils.hasText(query.tenant())) {
+            dto.setTenantIdIn(List.of(query.tenant()));
+        }
         dto.setTaskAssignee(assignee);
         dto.setProcessInstanceId(processInstanceId);
         if (finished != null && finished) {
@@ -126,6 +138,20 @@ public class RemoteHistoryApi implements HistoryApi {
                 .queryHistoricTaskInstances(firstResult, pageSize, dto).getBody();
         List<HistoricTaskInfo> vos = list.stream().map(this::toTaskInfo).toList();
         return PageRestResponse.of(vos, total, pageSize, pageNo);
+    }
+
+    @Override
+    public List<HistoricTaskInfo> completedBy(String tenant, String user, int offset, int limit) {
+        final var dto = new HistoricTaskInstanceQueryDto();
+        dto.setTenantIdIn(List.of(tenant));
+        dto.setTaskAssignee(user);
+        dto.setFinished(true);
+        final var sorting = new HistoricTaskInstanceQueryDtoSortingInner();
+        sorting.setSortBy(HistoricTaskInstanceQueryDtoSortingInner.SortByEnum.END_TIME);
+        sorting.setSortOrder(HistoricTaskInstanceQueryDtoSortingInner.SortOrderEnum.DESC);
+        dto.setSorting(List.of(sorting));
+        return historyApiClient.queryHistoricTaskInstances(offset, limit, dto).getBody().stream()
+                .map(this::toTaskInfo).toList();
     }
 
     @Override
@@ -176,12 +202,14 @@ public class RemoteHistoryApi implements HistoryApi {
                 .startUserId(dto.getStartUserId())
                 .initiator(dto.getStartUserId())
                 .deleteReason(dto.getDeleteReason())
+                .state(dto.getState() == null ? "" : dto.getState().name())
                 .tenantId(dto.getTenantId())
                 .build();
     }
 
     private HistoricTaskInfo toTaskInfo(HistoricTaskInstanceDto dto) {
         return HistoricTaskInfo.builder()
+                .deleteReason(dto.getDeleteReason())
                 .id(dto.getId())
                 .name(dto.getName())
                 .description(dto.getDescription())
@@ -203,6 +231,7 @@ public class RemoteHistoryApi implements HistoryApi {
                 .activityId(dto.getActivityId())
                 .activityName(dto.getActivityName())
                 .activityType(dto.getActivityType())
+                .canceled(dto.getCanceled())
                 .assignee(dto.getAssignee())
                 .processInstanceId(dto.getProcessInstanceId())
                 .executionId(dto.getExecutionId())

@@ -45,6 +45,7 @@ tasks.withType<JavaExec>().configureEach {
         systemProperty("spring.aot.jpa.repositories.enabled", "false")
         // 避免 Feign 把构建机地址写入生成的 Bean，启动时从客户端配置读取。
         systemProperty("alt.tenant.remote.base-url", "")
+        systemProperty("alt.notification.remote.base-url", "")
         systemProperty("security.data-permission.client.base-url", "")
     }
 }
@@ -56,6 +57,7 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 dependencies {
     runtimeOnly(project(":backend:components:log-component:jpa-log-component"))
     implementation(project(":backend:components:event-component:jdbc-event-component"))
+    implementation(project(":backend:components:notification-component:remote-notification-component"))
     // Web管理平台
     implementation(project(":backend:components:security-component:jwt-auth-security-component"))
     implementation(project(":backend:components:security-component:xss-security-component"))

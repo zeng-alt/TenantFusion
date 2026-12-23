@@ -14,6 +14,8 @@ import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 import org.mapstruct.ReportingPolicy;
 
+import java.util.Objects;
+
 /**
  * 历史数据 MapStruct 映射：引擎 SPI 信息 → VO。
  *
@@ -32,18 +34,25 @@ public interface WorkflowHistoryMapper {
 
     @AfterMapping
     default void fillProcessInstanceState(HistoricProcessInstanceInfo info, @MappingTarget HistoricProcessInstanceVO vo) {
-        if (info.getEndTime() != null) {
-            if (info.getDeleteReason() != null) {
-                vo.setState("deleted");
-                vo.setStatus("terminated");
-            } else {
-                vo.setState("completed");
-                vo.setStatus("completed");
+        final String status = switch (Objects.toString(info.getState(), "")) {
+            case "ACTIVE" -> "running";
+            case "SUSPENDED" -> "suspended";
+            case "COMPLETED" -> "completed";
+            case "EXTERNALLY_TERMINATED", "INTERNALLY_TERMINATED" -> "terminated";
+            // 兼容没有提供原始状态的历史记录。
+            default -> {
+                if (info.getEndTime() == null) {
+                    yield "running";
+                }
+                yield info.getDeleteReason() == null ? "completed" : "terminated";
             }
-        } else {
-            vo.setState("active");
-            vo.setStatus("running");
-        }
+        };
+        vo.setStatus(status);
+        vo.setState(switch (status) {
+            case "running" -> "active";
+            case "terminated" -> "deleted";
+            default -> status;
+        });
     }
 
     @Mapping(target = "createTime", source = "startTime")

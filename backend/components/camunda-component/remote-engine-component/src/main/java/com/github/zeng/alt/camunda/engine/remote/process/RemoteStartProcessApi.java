@@ -49,6 +49,10 @@ public class RemoteStartProcessApi implements StartProcessApi {
         StartProcessInstanceDto dto = new StartProcessInstanceDto();
         dto.setBusinessKey(cmd.getBusinessKey());
         dto.setVariables(RemoteSupport.toVariableMap(withInitiator(cmd.getVariables(), cmd.getInitiator())));
+        if (StringUtils.hasText(cmd.getProcessDefinitionId())) {
+            return toProcessInformation(processDefinitionApiClient
+                    .startProcessInstance(cmd.getProcessDefinitionId(), dto).getBody());
+        }
         ProcessInstanceWithVariablesDto pi;
         if (StringUtils.hasText(cmd.getTenantId())) {
             pi = processDefinitionApiClient

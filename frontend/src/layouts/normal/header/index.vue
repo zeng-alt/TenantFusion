@@ -32,6 +32,7 @@
 
       <ThemeSetting class="mr-16" />
 
+      <NotificationInbox />
       <UserAvatar />
     </div>
   </AppCard>
@@ -40,6 +41,7 @@
 <script setup>
 import { ToggleTheme } from '@/components'
 import { AppTab, BeginnerGuide, Fullscreen, MenuCollapse, UserAvatar } from '@/layouts/components'
+import NotificationInbox from '@/layouts/components/NotificationInbox.vue'
 
 function handleLinkClick(link) {
   window.open(link)

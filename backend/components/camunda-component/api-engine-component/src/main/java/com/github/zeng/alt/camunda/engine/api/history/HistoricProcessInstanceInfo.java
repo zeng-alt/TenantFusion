@@ -33,5 +33,7 @@ public class HistoricProcessInstanceInfo implements Serializable {
      */
     private String initiator;
     private String deleteReason;
+    /** 引擎原始状态，用于区分挂起、正常完成与两种终止方式。 */
+    private String state;
     private String tenantId;
 }

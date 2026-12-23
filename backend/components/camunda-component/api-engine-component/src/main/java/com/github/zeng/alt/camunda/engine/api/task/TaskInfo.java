@@ -32,5 +32,6 @@ public class TaskInfo implements Serializable {
     private String processDefinitionName;
     private String businessKey;
     private Boolean suspended;
+    private Boolean pending;
     private String tenantId;
 }

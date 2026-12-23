@@ -1,37 +1,36 @@
 <template>
-  <CommonPage back>
-    <template #title-suffix>
-      <NTag v-if="statusCfg" class="ml-12" :type="statusCfg.type" size="small" bordered>
-        {{ statusCfg.text }}
-      </NTag>
+  <FlowPage>
+    <template #bar>
+      <NButton quaternary :disabled="busy" @click="back">
+        <i class="i-carbon:arrow-left mr-6" />返回
+      </NButton>
+      <h3 class="flow-grow">
+        流程详情
+      </h3>
+      <NButton secondary type="primary" :disabled="busy" @click="router.push('/my-flow/start')">
+        <i class="i-carbon:add mr-4" />发起流程
+      </NButton>
     </template>
-
-    <div class="h-full flex flex-col gap-12">
-      <ProcessRuntimeViewer
-        v-model:approval-collapsed="approvalCollapsed"
-        class="min-h-0 flex-1"
-        :process-instance-id="processInstanceId"
-        @status="status = $event"
-      />
-    </div>
-  </CommonPage>
+    <ProcessRuntimeViewer v-model:busy="busy" :process-instance-id="processId" />
+  </FlowPage>
 </template>
 
 <script setup>
-import { NTag } from 'naive-ui'
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { CommonPage } from '@/components'
+import { NButton } from 'naive-ui'
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ProcessRuntimeViewer } from '../components'
-import { PROCESS_STATUS_MAP } from '../renderers'
+import FlowPage from '../components/FlowPage.vue'
 
 defineOptions({ name: 'MyFlowDetail' })
+const router = useRouter()
+const processId = useRoute().params.processInstanceId
+const busy = ref(false)
 
-const route = useRoute()
-
-const processInstanceId = route.params.processInstanceId
-const approvalCollapsed = ref(false)
-const status = ref('')
-
-const statusCfg = computed(() => PROCESS_STATUS_MAP[status.value] || { type: 'default', text: status.value || '' })
+function back() {
+  if (window.history.state?.back)
+    router.back()
+  else
+    router.push('/my-flow/initiated')
+}
 </script>

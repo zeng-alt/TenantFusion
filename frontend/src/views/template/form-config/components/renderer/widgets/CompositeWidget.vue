@@ -86,10 +86,13 @@
               <span class="text-11 text-gray-400">第 {{ rowIndex + 1 }} 行</span>
               <div class="flex-1" />
               <NButton
+                v-if="!disabled"
+                :aria-label="`删除第 ${rowIndex + 1} 行`"
                 size="tiny"
                 quaternary
                 circle
                 type="error"
+                :disabled="field.required && rows.length === 1"
                 @click.stop="emit('removeRow', field, rowIndex)"
               >
                 <template #icon>
@@ -102,6 +105,7 @@
               :mode="mode"
               :selected-field="selectedField"
               :values="row"
+              :errors="showErrors ? collectErrors(field.children, row) : undefined"
               :disabled="disabled"
               :label-placement="labelPlacement"
               :label-width="labelWidth"
@@ -113,7 +117,7 @@
               @move="(child, direction) => emit('move', child, direction)"
               @add-row="(f) => emit('addRow', f)"
               @remove-row="(f, i) => emit('removeRow', f, i)"
-              @update:field-value="payload => emit('update:fieldValue', payload)"
+              @update:field-value="payload => updateRow(rowIndex, payload)"
             />
           </div>
           <NEmpty
@@ -122,6 +126,7 @@
             description="暂无列表数据"
           />
           <NButton
+            v-if="!disabled"
             size="small"
             type="primary"
             dashed
@@ -140,6 +145,7 @@
           :mode="mode"
           :selected-field="selectedField"
           :values="values"
+          :errors="showErrors ? collectErrors(field.children, values) : undefined"
           :disabled="disabled"
           :label-placement="labelPlacement"
           :label-width="labelWidth"
@@ -218,6 +224,7 @@ import { computed } from 'vue'
 import { FIELD_TYPE_META } from '../../../constants'
 import FormRenderer from '../FormRenderer.vue'
 import { fieldValueKey } from '../helpers'
+import { collectErrors } from '../validation'
 
 defineOptions({ name: 'CompositeWidget' })
 
@@ -227,6 +234,7 @@ const props = defineProps({
   selectedField: { type: Object, default: null },
   values: { type: Object, default: null },
   disabled: { type: Boolean, default: false },
+  showErrors: Boolean,
   index: { type: Number, default: 0 },
   total: { type: Number, default: 1 },
   /** 表单级标签配置 */
@@ -252,6 +260,12 @@ const rows = computed(() => {
   const value = props.values?.[fieldValueKey(props.field)]
   return Array.isArray(value) ? value : []
 })
+
+function updateRow(index, { field, value }) {
+  const next = rows.value.slice()
+  next[index] = { ...next[index], [fieldValueKey(field)]: value }
+  emit('update:fieldValue', { field: props.field, value: next })
+}
 
 const childCount = computed(() => {
   const count = (list) => {

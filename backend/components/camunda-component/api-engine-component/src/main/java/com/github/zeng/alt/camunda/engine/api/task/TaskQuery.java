@@ -14,6 +14,7 @@ import java.io.Serializable;
 @Builder
 public class TaskQuery implements Serializable {
 
+    private String id;
     private String name;
     private String processDefinitionName;
     /**
@@ -28,6 +29,7 @@ public class TaskQuery implements Serializable {
     private String assignee;
     private String candidateUser;
     private String candidateGroup;
+    private java.util.List<String> groups;
     private String processInstanceId;
     private String processDefinitionKey;
     private String businessKey;

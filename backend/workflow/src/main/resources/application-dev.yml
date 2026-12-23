@@ -64,6 +64,9 @@ operaton:
       queue-capacity: 3
 
 alt:
+  workflow:
+    examples:
+      enabled: true
   tenant:
     # workflow 无租户库直连权限，经 remote 读 admin；启用 core 的租户上下文链路
     #（JWT -> TenantContextHolder），业务实体按租户隔离。

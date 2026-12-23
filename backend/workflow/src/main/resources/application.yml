@@ -8,6 +8,8 @@ spring:
         config:
           tenant-admin-api:
             url: ${alt.tenant.remote.base-url}
+          notificationAdmin:
+            url: ${alt.notification.remote.base-url}
           dataPermissions:
             url: ${security.data-permission.client.base-url}
   liquibase:
@@ -45,6 +47,9 @@ alt:
     store:
       schema: event_workflow
       table-prefix: ""
+  notification:
+    remote:
+      base-url: ${alt.tenant.remote.base-url}
   tenant:
     root-tenant-id: ""
     remote:

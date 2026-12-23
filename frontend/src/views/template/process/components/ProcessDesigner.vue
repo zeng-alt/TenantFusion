@@ -1,34 +1,18 @@
 <template>
   <div class="relative h-full w-full flex flex-col">
-    <div
-      class="flex items-center justify-between border-b border-gray-200 px-16 py-8 dark:border-gray-700"
+    <DesignerHeader
+      :title="workflow?.workflowName || '新建流程'" :code="workflow?.workflowKey" process
+      :version="versionNumber" :status="status" :saving="saving" :ready="ready"
+      @close="handleClose" @save="handleSave" @publish="handleSaveAndPublish"
     >
-      <div class="flex items-center">
-        <i class="i-carbon:flow-modeler text-18" />
-        <span class="ml-8 text-16 font-600">
-          {{ workflow?.workflowName || '新建流程' }}
-        </span>
-        <NTag v-if="workflow" size="small" type="primary" bordered class="ml-8">
-          v{{ workflow?.latestVersion ?? 1 }}
-        </NTag>
-      </div>
-      <NSpace>
-        <NButton @click="handleClose">
-          取消
-        </NButton>
-        <NButton :loading="saving" type="primary" ghost @click="handleSave">
-          保存
-        </NButton>
-        <NButton :loading="saving" type="primary" @click="handleSaveAndPublish">
-          保存并发布
-        </NButton>
-      </NSpace>
-    </div>
+      <AssigneeHelp />
+    </DesignerHeader>
 
-    <div v-if="loading" class="flex flex-1 items-center justify-center">
+    <div v-if="phase === 'loading'" class="flex flex-1 items-center justify-center">
       <NSpin />
     </div>
-    <div v-else class="relative min-h-0 flex-1">
+    <DesignerLoadError v-else-if="phase === 'error'" @retry="load" @close="handleClose" />
+    <DesignerCanvas v-else process>
       <BpmnModelerProcess
         ref="$bpmnRef"
         :xml="xml"
@@ -44,16 +28,23 @@
         :on-search-form-refs="onSearchFormRefs"
         :on-search-form-keys="onSearchFormKeys"
       />
-    </div>
+    </DesignerCanvas>
   </div>
 </template>
 
 <script setup>
 import { useDark } from '@vueuse/core'
-import { NButton, NSpace, NSpin, NTag } from 'naive-ui'
+import { NSpin } from 'naive-ui'
 import { onMounted, ref } from 'vue'
 import { BpmnModelerProcess } from '@/components/workflow/camunda/modeler'
+import flowApi from '@/views/my-flow/api'
+import { splitOptions, versionOptions } from '@/views/my-flow/approval'
+import DesignerCanvas from '../../components/DesignerCanvas.vue'
+import DesignerHeader from '../../components/DesignerHeader.vue'
+import DesignerLoadError from '../../components/DesignerLoadError.vue'
+import { useDesignerDraft } from '../../useDesignerDraft'
 import api, { defaultBpmnXml } from '../api'
+import AssigneeHelp from './AssigneeHelp.vue'
 
 defineOptions({ name: 'ProcessDesigner' })
 
@@ -68,136 +59,60 @@ const emit = defineEmits(['close', 'saved'])
 
 const $bpmnRef = ref()
 const isDark = useDark()
-const loading = ref(true)
-const saving = ref(false)
+const saving = ref(null)
 const workflow = ref(props.template)
-const xml = ref(props.template ? '' : defaultBpmnXml())
-
-onMounted(async () => {
-  try {
-    xml.value = await loadBpmnXml()
-  }
-  catch (error) {
-    console.error(error)
-    $message.error('加载流程定义失败')
-    xml.value = defaultBpmnXml(workflow.value.workflowKey, workflow.value.workflowName, workflow.value.version)
-  }
-  finally {
-    loading.value = false
-  }
+const { draft: xml, versionNumber, status, phase, ready, load } = useDesignerDraft({
+  versionId: props.template?.id,
+  field: 'bpmnXml',
+  readVersion: api.versionDetail,
+  createDefault: () => defaultBpmnXml(workflow.value?.workflowKey, workflow.value?.workflowName, workflow.value?.version),
 })
 
-function delay(ms = 150) {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
+onMounted(load)
 
-const mockUsers = [
-  { label: '张三', value: 'zhangsan' },
-  { label: '李四', value: 'lisi' },
-  { label: '王五', value: 'wangwu' },
-  { label: '赵六', value: 'zhaoliu' },
-]
-const mockGroups = [
-  { label: '管理层', value: 'management' },
-  { label: '工程部', value: 'engineering' },
-  { label: '人力资源', value: 'hr' },
-  { label: '财务部', value: 'finance' },
-]
-const mockJavaClasses = [
-  { label: '通知服务', value: 'com.example.service.NotificationService' },
-  { label: '审批监听器', value: 'com.example.listener.ApprovalListener' },
-  { label: '邮件发送器', value: 'com.example.util.MailSender' },
-]
-const mockDelegateExpressions = [
-  { label: '用户服务委托', value: `\${userService}` },
-  { label: '审批服务委托', value: `\${approvalService}` },
-]
-const mockTopics = [
-  { label: '订单处理', value: 'order-processing' },
-  { label: '审批流转', value: 'approval-workflow' },
-]
-const mockProcessList = [
-  { label: '请假审批流程', value: 'Process_leave_approval', version: ['1.0', '2.0'] },
-  { label: '报销流程', value: 'Process_expense_claim', version: ['1.0'] },
-]
-const mockDecisions = [
-  { label: '信用评估', value: 'Decision_credit_score', version: ['1.0'] },
-]
-const mockFormRefs = [
-  { label: '请假申请表单', value: 'form-leave-request', version: ['1.0'] },
-]
-const mockFormKeys = [
-  { label: '请假申请', value: 'embedded:app:leave-request.html' },
-]
+let catalog
 
-function filterItems(list, name) {
-  if (!name)
-    return list
-  return list.filter(item => item.label.includes(name) || item.value.toLowerCase().includes(name.toLowerCase()))
+async function options(type, name) {
+  catalog ??= flowApi.catalog().catch((error) => {
+    catalog = undefined
+    throw error
+  })
+  const { data } = await catalog
+  const rows = versionOptions(data[type] || [])
+  return splitOptions(rows, name, 1, rows.length).data
 }
 
 async function onSearchUsers(name, pageNo = 1, pageSize = 20) {
-  await delay()
-  const filtered = filterItems(mockUsers, name)
-  const start = (pageNo - 1) * pageSize
-  return {
-    pageNum: pageNo,
-    pageSize,
-    total: filtered.length,
-    data: filtered.slice(start, start + pageSize),
-  }
+  const { data } = await flowApi.directory()
+  const dynamic = [
+    { label: '发起人本人', value: `\${initiator}` },
+    { label: '发起人直属领导', value: `\${__wfManager}` },
+    { label: '发起人部门负责人', value: `\${__wfDepartmentLeader}` },
+  ]
+  return splitOptions([...dynamic, ...data], name, pageNo, pageSize)
 }
 
 async function onSearchUserGroups(name) {
-  await delay()
-  return filterItems(mockGroups, name)
+  const [roles, departments] = await Promise.all([flowApi.directory('roles'), flowApi.directory('departments')])
+  const groups = [
+    ...roles.data.map(row => ({ ...row, label: `角色 · ${row.label}` })),
+    ...departments.data.map(row => ({ ...row, label: `部门 · ${row.label}` })),
+  ]
+  return splitOptions(groups, name, 1, groups.length).data
 }
 
-async function onSearchJavaClasses(name) {
-  await delay()
-  return filterItems(mockJavaClasses, name)
-}
-
+const onSearchJavaClasses = name => options('classes', name)
 async function onSearchDelegateExpressions(name) {
-  await delay()
-  return filterItems(mockDelegateExpressions, name)
+  return (await options('delegates', name)).map(row => ({ ...row, value: `\${${row.value}}` }))
 }
-
-async function onSearchExternalTopics(name) {
-  await delay()
-  return filterItems(mockTopics, name)
-}
-
-async function onFetchProcessList() {
-  await delay()
-  return mockProcessList
-}
-
-async function onSearchDecisionRefs(name) {
-  await delay()
-  return filterItems(mockDecisions, name)
-}
-
-async function onSearchFormRefs(name) {
-  await delay()
-  return filterItems(mockFormRefs, name)
-}
-
-async function onSearchFormKeys(name) {
-  await delay()
-  return filterItems(mockFormKeys, name)
-}
+const onSearchExternalTopics = name => options('topics', name)
+const onFetchProcessList = () => options('processes')
+const onSearchDecisionRefs = name => options('decisions', name)
+const onSearchFormRefs = name => options('forms', name)
+const onSearchFormKeys = name => options('keys', name)
 
 function handleClose() {
   emit('close')
-}
-
-async function loadBpmnXml() {
-  const wf = workflow.value
-  if (!wf?.workflowId)
-    return defaultBpmnXml()
-  const { data } = await api.versionDetail(workflow.value.id)
-  return data?.bpmnXml || defaultBpmnXml(workflow.value.workflowKey, workflow.value.workflowName, workflow.value.version)
 }
 
 async function saveDraft() {
@@ -209,11 +124,13 @@ async function saveDraft() {
 }
 
 async function handleSave() {
-  if (saving.value)
+  if (!ready.value || saving.value)
     return
-  saving.value = true
+  saving.value = 'draft'
   try {
-    await saveDraft()
+    const draft = await saveDraft()
+    versionNumber.value = draft.version
+    status.value = draft.status
     $message.success('保存成功')
   }
   catch (error) {
@@ -221,19 +138,19 @@ async function handleSave() {
     $message.error(`保存失败: ${error?.message || error}`)
   }
   finally {
-    saving.value = false
+    saving.value = null
   }
 }
 
 async function handleSaveAndPublish() {
-  if (saving.value)
+  if (!ready.value || saving.value)
     return
   const result = await $bpmnRef.value?.validate()
   if (result?.errors > 0) {
     $message.error(`流程校验未通过：${result.errors} 个错误，${result.warnings} 个警告，请先修复后再发布`)
     return
   }
-  saving.value = true
+  saving.value = 'publish'
   try {
     const { xml } = await $bpmnRef.value?.getProcessInfo() || {}
     if (!xml)
@@ -241,14 +158,13 @@ async function handleSaveAndPublish() {
     await api.saveAndPublish(workflow.value?.workflowId, { bpmnXml: xml })
     $message.success('保存并发布成功')
     emit('saved')
-    emit('close')
   }
   catch (error) {
     console.error(error)
     $message.error(`保存并发布失败: ${error?.message || error}`)
   }
   finally {
-    saving.value = false
+    saving.value = null
   }
 }
 </script>

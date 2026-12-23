@@ -51,6 +51,7 @@ public class TaskServiceImpl implements TaskService {
                 .name(query.getName())
                 .processDefinitionName(query.getProcessDefinitionName())
                 .userId(query.getUserId())
+                .groups(query.getUserId() == null ? List.of() : WorkflowIdentity.groups())
                 .initiator(query.getInitiator())
                 .taskDefinitionKey(query.getTaskDefinitionKey())
                 .assignee(query.getAssignee())
@@ -137,7 +138,10 @@ public class TaskServiceImpl implements TaskService {
     @Override
     public void resolveTask(String taskId, Map<String, Object> variables) {
         ProcessInstanceOwnership.checkVariables(variables);
-        taskApi.resolve(taskId, variables);
+        final var cmd = new CompleteTaskCmd();
+        cmd.setTaskId(taskId);
+        cmd.setVariables(variables);
+        taskApi.resolve(taskId, sanitizeVariables(cmd));
         log.info("解决委派任务: " + taskId);
     }
 
@@ -161,7 +165,7 @@ public class TaskServiceImpl implements TaskService {
     @Override
     public void addComment(String taskId, String processInstanceId, String message) {
         taskApi.addComment(taskId, processInstanceId, message);
-        log.info("添加批注: task=" + taskId + ", msg=" + message);
+
     }
 
     private TaskVO toVO(TaskInfo task) {

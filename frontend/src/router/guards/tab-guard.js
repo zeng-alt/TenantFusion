@@ -8,7 +8,7 @@
 
 import { useTabStore } from '@/store'
 
-export const EXCLUDE_TAB = ['/404', '/403', '/login', '/template/form/design', '/template/process/design']
+export const EXCLUDE_TAB = ['/404', '/403', '/login', '/template/form/design', '/template/form-config/design', '/template/process/design']
 
 export function createTabGuard(router) {
   router.afterEach((to) => {
@@ -16,6 +16,9 @@ export function createTabGuard(router) {
       return
     const tabStore = useTabStore()
     const { name, fullPath: path } = to
+    // 连续办理、切换草稿或查看同类模板时复用页签。
+    if (name === 'MyFlowProcess' || name === 'MyFlowStart' || (to.path.startsWith('/template/') && to.path.endsWith('/detail')))
+      tabStore.setTabs(tabStore.tabs.filter(tab => tab.name !== name || tab.path === path))
     const title = to.meta?.title
     const icon = to.meta?.icon
     const keepAlive = to.meta?.keepAlive

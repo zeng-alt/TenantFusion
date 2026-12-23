@@ -9,6 +9,7 @@ import com.github.zeng.alt.workflow.model.HistoricVariableVO;
 import com.github.zeng.alt.workflow.model.TaskVO;
 import com.github.zeng.alt.workflow.model.WorkflowPageQuery;
 import com.github.zeng.alt.workflow.service.WorkflowHistoryService;
+import com.github.zeng.alt.workflow.service.impl.WorkflowAccessService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,16 +33,19 @@ import java.util.List;
 public class WorkflowHistoryController {
 
     private final WorkflowHistoryService workflowHistoryService;
+    private final WorkflowAccessService access;
 
     @Operation(summary = "分页查询历史流程实例")
     @GetMapping("/process-instances")
     public PageRestResponse<HistoricProcessInstanceVO> listHistoricInstances(@ModelAttribute HistoricProcessInstanceQuery query) {
+        query.setStartUserId(access.currentUser());
         return workflowHistoryService.queryHistoricInstances(query);
     }
 
     @Operation(summary = "获取历史流程实例详情")
     @GetMapping("/process-instances/{id}")
     public RestResponse<HistoricProcessInstanceVO> historicInstanceDetail(@PathVariable String id) {
+        access.participant(id);
         return RestResponse.success(workflowHistoryService.getHistoricInstance(id));
     }
 
@@ -53,7 +57,10 @@ public class WorkflowHistoryController {
             @Parameter(description = "是否已完成") @RequestParam(required = false) Boolean finished,
             @Valid @ModelAttribute WorkflowPageQuery.LegacyQuery query) {
         final var pagination = query.toPageQuery();
-        return workflowHistoryService.queryHistoricTasks(assignee, processInstanceId, finished,
+        if (processInstanceId != null) {
+            access.participant(processInstanceId);
+        }
+        return workflowHistoryService.queryHistoricTasks(processInstanceId == null ? access.currentUser() : assignee, processInstanceId, finished,
                 pagination.getPageNo(), pagination.getPageSize());
     }
 
@@ -61,6 +68,7 @@ public class WorkflowHistoryController {
     @GetMapping("/activities")
     public RestResponse<List<HistoricActivityVO>> listHistoricActivities(
             @Parameter(description = "流程实例ID", required = true) @RequestParam String processInstanceId) {
+        access.participant(processInstanceId);
         return RestResponse.success(workflowHistoryService.queryHistoricActivities(processInstanceId));
     }
 
@@ -71,6 +79,7 @@ public class WorkflowHistoryController {
             @Parameter(description = "变量名") @RequestParam(required = false) String variableName,
             @Valid @ModelAttribute WorkflowPageQuery.LegacyQuery query) {
         final var pagination = query.toPageQuery();
+        access.participant(processInstanceId);
         return workflowHistoryService.queryHistoricVariables(processInstanceId, variableName,
                 pagination.getPageNo(), pagination.getPageSize());
     }

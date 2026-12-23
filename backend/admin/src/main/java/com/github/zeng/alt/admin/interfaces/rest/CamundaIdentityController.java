@@ -12,9 +12,14 @@ import com.github.zeng.alt.admin.infrastructure.repository.UserRoleRepository;
 import com.github.zeng.alt.tenant.api.TenantMetadata;
 import com.github.zeng.alt.tenant.api.TenantMetadataProvider;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.vavr.control.Try;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,7 +46,7 @@ public class CamundaIdentityController {
     private final UserRoleRepository userRoleRepository;
     /** 租户元数据走独立租户库（local 模块），不再经业务库 JPA */
     private final TenantMetadataProvider tenantMetadataProvider;
-    private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
 
     @GetMapping("/users/{username}")
     public CamundaIdentityUser getUser(@PathVariable String username) {
@@ -59,12 +64,16 @@ public class CamundaIdentityController {
         return toUser(user, groups);
     }
 
+    /** 流程登录复用管理端密码校验和锁定策略，保留身份接口的布尔返回值。 */
     @PostMapping("/users/{username}/password")
     public boolean validatePassword(@PathVariable String username, @RequestBody PasswordCheckRequest request) {
-        return userRepository.findByUsername(username)
-                .filter(u -> Boolean.TRUE.equals(u.getEnabled()) && !Boolean.TRUE.equals(u.getDeleted()))
-                .map(u -> passwordEncoder.matches(request.getPassword(), u.getPassword()))
-                .orElse(false);
+        final var credentials = UsernamePasswordAuthenticationToken.unauthenticated(username, request.getPassword());
+        return Try.of(() -> authenticationManager.authenticate(credentials))
+                .map(Authentication::isAuthenticated)
+                .recoverWith(AuthenticationException.class, failure -> failure instanceof AuthenticationServiceException
+                        ? Try.failure(failure)
+                        : Try.success(false))
+                .get();
     }
 
     @GetMapping("/groups")

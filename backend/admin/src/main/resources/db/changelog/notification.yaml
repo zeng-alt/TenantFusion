@@ -1,0 +1,40 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261223-migrate-workflow-inbox
+      author: zeng-alt
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: wf_inbox
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE wf_inbox RENAME TO notification_message;
+              ALTER TABLE notification_message RENAME COLUMN process_instance_id TO reference_id;
+              ALTER TABLE notification_message RENAME COLUMN task_id TO dedup_key;
+              ALTER TABLE notification_message ADD COLUMN content varchar(4000);
+              ALTER TABLE notification_message ADD COLUMN target_path varchar(1024);
+              ALTER INDEX IF EXISTS ix_wf_inbox_0 RENAME TO ix_notification_message_0;
+              ALTER INDEX IF EXISTS ix_wf_inbox_1 RENAME TO ix_notification_message_1;
+              UPDATE notification_message SET target_path = '/my-flow/detail/' || reference_id
+                WHERE reference_id IS NOT NULL AND reference_id <> '';
+
+  - changeSet:
+      id: 20261223-migrate-notification-sequence
+      author: zeng-alt
+      preConditions:
+        - onFail: MARK_RAN
+        - sequenceExists:
+            sequenceName: wf_inbox_id_seq
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: ALTER SEQUENCE wf_inbox_id_seq RENAME TO notification_message_id_seq;
+        - sql:
+            dbms: h2
+            sql: |
+              CREATE SEQUENCE notification_message_id_seq START WITH (NEXT VALUE FOR wf_inbox_id_seq);
+              DROP SEQUENCE wf_inbox_id_seq;
+
+  - include:
+      file: db/notification/message.sql

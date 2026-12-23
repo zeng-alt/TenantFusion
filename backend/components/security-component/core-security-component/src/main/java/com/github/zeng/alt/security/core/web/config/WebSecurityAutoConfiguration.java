@@ -7,7 +7,6 @@ import com.github.zeng.alt.security.api.AuthorizationManagerProvider;
 import com.github.zeng.alt.security.core.WhiteListAutoConfiguration;
 import com.github.zeng.alt.security.core.WhiteListTemplate;
 import com.github.zeng.alt.security.core.properties.SecurityProperties;
-import com.github.zeng.alt.security.core.properties.UsernameLoginProperties;
 import com.github.zeng.alt.security.core.web.handler.DefaultAccessDeniedHandler;
 import com.github.zeng.alt.security.core.web.handler.DefaultAuthenticationEntryPoint;
 import com.github.zeng.alt.security.core.web.*;
@@ -16,7 +15,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -25,7 +23,6 @@ import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.ProviderManager;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -34,8 +31,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -56,7 +51,6 @@ import java.util.List;
 @RequiredArgsConstructor
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableWebSecurity
-@EnableConfigurationProperties({UsernameLoginProperties.class})
 @Import({LoginAutoConfiguration.class, WhiteListAutoConfiguration.class})
 public class WebSecurityAutoConfiguration {
 
@@ -75,20 +69,9 @@ public class WebSecurityAutoConfiguration {
 			ObjectProvider<AuthenticationFailureHandler> loginFailureAuthenticationHandler,
 			AuthenticationManager authenticationManager,
 			AuthenticationEntryPoint authenticationEntryPoint, AccessDeniedHandler accessDeniedHandler,
-			ApplicationEventPublisher applicationEventPublisher, ObjectProvider<UserDetailsService> userDetailsService,
-			ObjectProvider<PasswordEncoder> passwordEncoder,
-			UsernameLoginProperties usernameLoginProperties,
+			ApplicationEventPublisher applicationEventPublisher,
 			ObjectProvider<AuthorizeHttpRequestsCustomizer> requestsCustomizers
 	) throws Exception {
-
-        if (Boolean.TRUE.equals(usernameLoginProperties.getEnabled())) {
-			DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService.getIfAvailable());
-			provider.setPasswordEncoder(passwordEncoder.getIfAvailable());
-			http.authenticationProvider(provider);
-        }
-
-
-		// UserDetails
 		HttpSecurity httpSecurity = http
 				.csrf(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)
@@ -169,13 +152,18 @@ public class WebSecurityAutoConfiguration {
 
 	@Bean
 	@ConditionalOnMissingBean(AuthenticationManager.class)
-	public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration,
-													   List<AuthenticationProvider> authenticationProviders,
-													   AuthenticationEventPublisher authenticationEventPublisher
-
+	public AuthenticationManager authenticationManager(
+			AuthenticationConfiguration configuration,
+			List<AuthenticationProvider> authenticationProviders,
+			AuthenticationEventPublisher authenticationEventPublisher
 	) throws Exception {
-		AuthenticationManager authenticationManager = configuration.getAuthenticationManager();
-		ProviderManager providerManager = new ProviderManager(authenticationProviders, authenticationManager);
+		final AuthenticationManager authenticationManager = configuration.getAuthenticationManager();
+		// 全局管理器已注册唯一的密码提供者，再包装一层会对同一次错误密码计数两次。
+		if (authenticationProviders.size() == 1
+				&& authenticationProviders.getFirst() instanceof PasswordAuthenticationProvider) {
+			return authenticationManager;
+		}
+		final ProviderManager providerManager = new ProviderManager(authenticationProviders, authenticationManager);
 		providerManager.setAuthenticationEventPublisher(authenticationEventPublisher);
 		return providerManager;
 	}

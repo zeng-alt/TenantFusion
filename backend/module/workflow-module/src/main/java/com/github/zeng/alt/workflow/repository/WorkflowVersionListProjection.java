@@ -23,6 +23,8 @@ public interface WorkflowVersionListProjection {
 
     Boolean getCurrent();
 
+    String getProcessDefinitionId();
+
     LocalDateTime getPublishedDate();
 
     String getPublishedBy();

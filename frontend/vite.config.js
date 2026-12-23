@@ -6,7 +6,6 @@
  * Copyright © 2023 Ronnie Zhang(大脸怪) | https://isme.top
  **********************************/
 
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import Vue from '@vitejs/plugin-vue'
 import VueJsx from '@vitejs/plugin-vue-jsx'
@@ -25,22 +24,6 @@ function ProNaiveUiResolver() {
       return { name: componentName, from: 'pro-naive-ui' }
     }
   }
-}
-
-// 1.0.9 只有根入口。安装支持分包的版本后，直接使用 npm 包声明的 exports。
-function camundaAliases() {
-  const pkg = '@zeng-alt/camunda7-ui'
-  const installed = path.resolve('node_modules', pkg, 'dist')
-  if (existsSync(path.join(installed, 'viewer.es.js')))
-    return {}
-
-  const local = path.resolve('../../camunda7-ui/dist')
-  const entries = ['modeler', 'viewer', 'form-preview']
-  const ready = entries.every(name => existsSync(path.join(local, `${name}.es.js`)) && existsSync(path.join(local, `${name}.css`)))
-  return Object.fromEntries(entries.flatMap(name => [
-    [`${pkg}/${name}`, ready ? path.join(local, `${name}.es.js`) : pkg],
-    [`${pkg}/${name}.css`, ready ? path.join(local, `${name}.css`) : `${pkg}/style.css`],
-  ]))
 }
 
 export default defineConfig(({ mode }) => {
@@ -86,9 +69,8 @@ export default defineConfig(({ mode }) => {
       alias: {
         '@': path.resolve(process.cwd(), 'src'),
         '~': path.resolve(process.cwd()),
-        ...camundaAliases(),
       },
-      // 同级组件库与应用共享 Vue、Naive UI 和编辑器实例。
+      // 组件库与应用共享 Vue、Naive UI 和编辑器实例。
       dedupe: [
         'vue',
         'naive-ui',

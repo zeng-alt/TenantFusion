@@ -46,8 +46,9 @@ public class EmbeddedStartProcessApi implements StartProcessApi {
         return withInitiator(initiator, cmd.getTenantId(), () -> {
             Map<String, Object> variables = variables(cmd.getVariables());
             putInitiator(variables, initiator);
-            ProcessInstance pi = startByKey(cmd.getProcessDefinitionKey(), cmd.getBusinessKey(),
-                    cmd.getTenantId(), variables);
+            final ProcessInstance pi = StringUtils.hasText(cmd.getProcessDefinitionId())
+                    ? runtimeService.startProcessInstanceById(cmd.getProcessDefinitionId(), cmd.getBusinessKey(), variables)
+                    : startByKey(cmd.getProcessDefinitionKey(), cmd.getBusinessKey(), cmd.getTenantId(), variables);
             return toProcessInformation(pi);
         });
     }

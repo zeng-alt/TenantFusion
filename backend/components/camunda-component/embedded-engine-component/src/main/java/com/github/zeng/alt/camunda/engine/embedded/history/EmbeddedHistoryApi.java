@@ -8,6 +8,7 @@ import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceQue
 import com.github.zeng.alt.camunda.engine.api.history.HistoricTaskInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricVariableInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoryApi;
+import com.github.zeng.alt.camunda.engine.api.history.TaskHistoryQuery;
 import org.operaton.bpm.engine.HistoryService;
 import org.operaton.bpm.engine.history.HistoricActivityInstance;
 import org.operaton.bpm.engine.history.HistoricProcessInstance;
@@ -56,8 +57,9 @@ public class EmbeddedHistoryApi implements HistoryApi {
         }
         if (StringUtils.hasText(query.getState())) {
             switch (query.getState()) {
-                case "running" -> camundaQuery.unfinished();
-                case "completed", "terminated" -> camundaQuery.finished();
+                case "running" -> camundaQuery.active();
+                case "completed" -> camundaQuery.completed();
+                case "terminated" -> camundaQuery.or().externallyTerminated().internallyTerminated().endOr();
                 case "suspended" -> camundaQuery.suspended();
                 default -> {
                 }
@@ -104,10 +106,15 @@ public class EmbeddedHistoryApi implements HistoryApi {
     }
 
     @Override
-    public PageRestResponse<HistoricTaskInfo> queryTasks(String assignee, String processInstanceId, Boolean finished,
-                                                         int pageNo, int pageSize) {
+    public PageRestResponse<HistoricTaskInfo> queryTasks(TaskHistoryQuery query, int pageNo, int pageSize) {
+        final String assignee = query.assignee();
+        final String processInstanceId = query.instance();
+        final Boolean finished = query.finished();
         org.operaton.bpm.engine.history.HistoricTaskInstanceQuery camundaQuery =
                 historyService.createHistoricTaskInstanceQuery();
+        if (StringUtils.hasText(query.tenant())) {
+            camundaQuery.tenantIdIn(query.tenant());
+        }
         if (StringUtils.hasText(assignee)) {
             camundaQuery.taskAssignee(assignee);
         }
@@ -126,6 +133,13 @@ public class EmbeddedHistoryApi implements HistoryApi {
         List<HistoricTaskInstance> list = camundaQuery.listPage(firstResult, pageSize);
         List<HistoricTaskInfo> vos = list.stream().map(this::toTaskInfo).toList();
         return PageRestResponse.of(vos, total, pageSize, pageNo);
+    }
+
+    @Override
+    public List<HistoricTaskInfo> completedBy(String tenant, String user, int offset, int limit) {
+        return historyService.createHistoricTaskInstanceQuery().tenantIdIn(tenant)
+                .taskAssignee(user).finished().orderByHistoricTaskInstanceEndTime().desc()
+                .listPage(offset, limit).stream().map(this::toTaskInfo).toList();
     }
 
     @Override
@@ -173,12 +187,14 @@ public class EmbeddedHistoryApi implements HistoryApi {
                 .startUserId(hpi.getStartUserId())
                 .initiator(hpi.getStartUserId())
                 .deleteReason(hpi.getDeleteReason())
+                .state(hpi.getState())
                 .tenantId(hpi.getTenantId())
                 .build();
     }
 
     private HistoricTaskInfo toTaskInfo(HistoricTaskInstance task) {
         return HistoricTaskInfo.builder()
+                .deleteReason(task.getDeleteReason())
                 .id(task.getId())
                 .name(task.getName())
                 .description(task.getDescription())
@@ -200,6 +216,7 @@ public class EmbeddedHistoryApi implements HistoryApi {
                 .activityId(act.getActivityId())
                 .activityName(act.getActivityName())
                 .activityType(act.getActivityType())
+                .canceled(act.isCanceled())
                 .assignee(act.getAssignee())
                 .processInstanceId(act.getProcessInstanceId())
                 .executionId(act.getExecutionId())

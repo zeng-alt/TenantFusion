@@ -1,49 +1,24 @@
 <template>
   <div class="form-config-designer h-full w-full flex flex-col auto-bg">
-    <header class="flex shrink-0 flex-wrap items-center justify-between gap-10 border-b border-light_border px-12 py-10 dark:border-dark_border md:px-18">
-      <div class="min-w-0 flex flex-wrap items-center gap-8">
-        <NButton
-          type="primary" text size="small" title="返回" aria-label="返回"
-          @click="emit('close')"
-        >
-          <template #icon>
-            <i class="i-fe:arrow-left text-17" aria-hidden="true" />
-          </template>
-        </NButton>
-        <h1 class="m-0 max-w-full break-words text-16 font-semibold">
-          {{ formSettings.name }}
-        </h1>
-        <code v-if="formSettings.code" class="max-w-full break-all text-12 opacity-65">
-          {{ formSettings.code }}
-        </code>
-        <NTag v-if="version" size="small" :bordered="false" :type="statusMeta.type">
-          v{{ version.version }} · {{ statusMeta.text }}
-        </NTag>
-      </div>
+    <DesignerHeader
+      :title="formSettings.name" :code="formSettings.code" :version="version?.version" :status="version?.status"
+      :saving="saving" :ready="!loading && !loadError"
+      @close="emit('close')" @save="save('draft')" @publish="save('publish')"
+    >
+      <NButton :disabled="loading || !fields.length" :aria-pressed="showPreview" @click="showPreview = !showPreview">
+        <i class="i-lucide:eye mr-6" />{{ showPreview ? '继续编辑' : '预览' }}
+      </NButton>
+    </DesignerHeader>
 
-      <div class="flex flex-wrap items-center gap-8">
-        <NButton size="small" :disabled="loading || !fields.length" @click="showPreview = true">
-          <template #icon>
-            <i class="i-fe:eye" aria-hidden="true" />
-          </template>
-          预览
-        </NButton>
-        <NButton
-          size="small" type="primary" secondary :loading="saving === 'draft'"
-          :disabled="loading || !!loadError || saving === 'publish'" @click="save('draft')"
-        >
-          保存草稿
-        </NButton>
-        <NButton
-          size="small" type="primary" :loading="saving === 'publish'"
-          :disabled="loading || !!loadError || saving === 'draft'" @click="save('publish')"
-        >
-          保存并发布
-        </NButton>
-      </div>
-    </header>
+    <div v-if="showPreview" class="cus-scroll min-h-0 flex-1 overflow-auto p-16">
+      <FormPreviewRenderer
+        class="mx-auto max-w-960 card-border rounded-12 p-20" :fields="fields"
+        :label-placement="formSettings.labelPlacement" :label-width="formSettings.labelWidth"
+        :label-align="formSettings.labelAlign" :size="formSettings.formSize"
+      />
+    </div>
 
-    <div v-if="compactLayout" class="shrink-0 px-12 pt-10">
+    <div v-if="compactLayout && !showPreview" class="shrink-0 px-12 pt-10">
       <NRadioGroup v-model:value="activePanel" size="small" aria-label="设计器面板">
         <NRadioButton value="library">
           字段库
@@ -57,7 +32,7 @@
       </NRadioGroup>
     </div>
 
-    <div class="grid grid-cols-1 min-h-0 flex-1 gap-12 p-12 lg:grid-cols-[224px_minmax(0,1fr)_minmax(280px,340px)]">
+    <div v-show="!showPreview" class="grid grid-cols-1 min-h-0 flex-1 gap-12 p-12 lg:grid-cols-[224px_minmax(0,1fr)_minmax(280px,340px)]">
       <aside
         v-show="!compactLayout || activePanel === 'library'"
         class="min-h-0 min-w-0 flex flex-col overflow-hidden card-border rounded-8"
@@ -161,12 +136,6 @@
         <FormSettingsEditor v-else v-model="formSettings" />
       </aside>
     </div>
-
-    <FormPreviewRenderer
-      v-model:show="showPreview" :title="formSettings.name" :fields="fields"
-      :label-placement="formSettings.labelPlacement" :label-width="formSettings.labelWidth"
-      :label-align="formSettings.labelAlign" :size="formSettings.formSize"
-    />
   </div>
 </template>
 
@@ -181,9 +150,9 @@ import {
   NRadioGroup,
   NScrollbar,
   NSpin,
-  NTag,
 } from 'naive-ui'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import DesignerHeader from '../../components/DesignerHeader.vue'
 import api from '../api'
 import { createField, FIELD_TYPE_META, isComposite } from '../constants'
 import FieldEditor from './FieldEditor.vue'
@@ -222,6 +191,7 @@ const loading = ref(Boolean(props.template.versionId))
 const loadError = ref(false)
 const showPreview = ref(false)
 const formConfigId = ref(props.template.formConfigId)
+const savedName = ref(props.template.name)
 const typeSearch = ref('')
 const compactLayout = useMediaQuery('(max-width: 1023px)')
 const activePanel = ref('canvas')
@@ -252,15 +222,6 @@ const insertionTarget = computed(() => {
 
 /** 字段结构校验错误映射：field -> 错误数组（用于画布红框 + 保存拦截） */
 const structureErrors = computed(() => collectStructureErrors(fields.value))
-
-const statusMeta = computed(() => {
-  const s = version.value?.status
-  if (s === 'PUBLISHED')
-    return { type: 'success', text: '已发布' }
-  if (s === 'OFFLINE')
-    return { type: 'default', text: '已下线' }
-  return { type: 'warning', text: '草稿' }
-})
 
 onMounted(load)
 
@@ -435,6 +396,7 @@ async function save(mode) {
     return
   }
   if (structureErrors.value.size > 0) {
+    showPreview.value = false
     await focusFirstInvalid()
     $message.error(`请完善 ${structureErrors.value.size} 个字段后再保存`)
     return
@@ -449,13 +411,17 @@ async function save(mode) {
   saving.value = mode
   try {
     // 表单名称变更同步到主表
-    if (formConfigId.value && formSettings.value.name !== props.template.name)
+    if (formConfigId.value && formSettings.value.name !== savedName.value) {
       await api.update({ formConfigId: formConfigId.value, name: formSettings.value.name })
+      savedName.value = formSettings.value.name
+    }
     const fn = mode === 'publish' ? api.publishDraft : api.saveDraft
     const { data } = await fn(formConfigId.value, payload)
     formConfigId.value = data.formConfigId
     $message.success(mode === 'publish' ? '保存并发布成功' : '保存成功')
-    emit('saved', { formConfigId: data.formConfigId, versionId: data.versionId })
+    version.value = data
+    if (mode === 'publish')
+      emit('saved', { formConfigId: data.formConfigId, versionId: data.versionId })
   }
   catch (error) {
     console.error(error)

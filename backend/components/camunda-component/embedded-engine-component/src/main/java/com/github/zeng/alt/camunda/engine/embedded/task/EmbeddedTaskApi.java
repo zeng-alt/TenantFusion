@@ -52,6 +52,9 @@ public class EmbeddedTaskApi implements TaskApi {
     public PageRestResponse<TaskInfo> query(TaskQuery query) {
         org.operaton.bpm.engine.task.TaskQuery camundaQuery = taskService.createTaskQuery();
 
+        if (StringUtils.hasText(query.getId())) {
+            camundaQuery.taskId(query.getId());
+        }
         if (StringUtils.hasText(query.getTenantId())) {
             camundaQuery.tenantIdIn(query.getTenantId());
         }
@@ -62,10 +65,12 @@ public class EmbeddedTaskApi implements TaskApi {
             camundaQuery.processDefinitionNameLike("%" + query.getProcessDefinitionName() + "%");
         }
         if (StringUtils.hasText(query.getUserId())) {
-            camundaQuery.or()
-                    .taskAssignee(query.getUserId())
-                    .taskCandidateUser(query.getUserId())
-                    .endOr();
+            final var participant = camundaQuery.or().taskAssignee(query.getUserId())
+                    .taskCandidateUser(query.getUserId());
+            if (query.getGroups() != null && !query.getGroups().isEmpty()) {
+                participant.taskCandidateGroupIn(query.getGroups());
+            }
+            participant.endOr();
         }
         if (StringUtils.hasText(query.getInitiator())) {
             List<String> instanceIds = historyService.createHistoricProcessInstanceQuery()
@@ -227,6 +232,7 @@ public class EmbeddedTaskApi implements TaskApi {
                 .description(task.getDescription())
                 .taskDefinitionKey(task.getTaskDefinitionKey())
                 .assignee(task.getAssignee())
+                .pending("PENDING".equals(String.valueOf(task.getDelegationState())))
                 .owner(task.getOwner())
                 .processInstanceId(task.getProcessInstanceId())
                 .executionId(task.getExecutionId())

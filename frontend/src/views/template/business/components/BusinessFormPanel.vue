@@ -1,5 +1,5 @@
 <template>
-  <section v-if="business" class="min-w-0" aria-labelledby="business-title">
+  <section v-if="business" class="flow-card" aria-labelledby="business-title">
     <header class="mb-20 flex flex-wrap items-start justify-between gap-12">
       <div class="min-w-0">
         <h2 id="business-title" class="m-0 break-words text-22 font-semibold leading-snug">
@@ -12,7 +12,7 @@
           {{ business.description }}
         </p>
       </div>
-      <NButton size="small" type="info" secondary @click="emit('edit')">
+      <NButton size="small" type="primary" secondary @click="emit('edit')">
         <template #icon>
           <i class="i-lucide:pencil" aria-hidden="true" />
         </template>
@@ -40,9 +40,9 @@
             aria-label="表单版本" :options="versionOptions" :loading="loading"
             @update:value="selectVersion"
           />
-          <NButton size="small" type="primary" secondary :disabled="!selectedVersionId" @click="openDesigner">
+          <NButton size="small" type="primary" secondary :loading="opening" :disabled="!selectedVersion" @click="openDesigner">
             <template #icon>
-              <i class="i-lucide:external-link" aria-hidden="true" />
+              <i class="i-lucide:pencil-ruler" aria-hidden="true" />
             </template>
             打开设计器
           </NButton>
@@ -70,17 +70,16 @@
               <NButton size="small" secondary @click="emit('edit')">
                 关联已有表单
               </NButton>
-              <NButton size="small" type="primary" @click="openBindModal">
+              <NButton size="small" type="primary" @click="emit('bind')">
                 新建并关联
               </NButton>
             </div>
           </template>
         </NEmpty>
 
-        <FormRenderer
+        <FormPreviewRenderer
           v-else-if="selectedVersion" class="min-h-180"
-          :fields="fields" mode="preview" :values="values" disabled empty-centered
-          :empty-description="fields.length ? '字段已隐藏或不满足显示条件' : '当前版本还没有字段，请在设计器中添加并保存'"
+          :fields="selectedVersion.fields || []" disabled
           :label-placement="selectedVersion.labelPlacement || 'left'"
           :label-width="selectedVersion.labelWidth ?? 90"
           :label-align="selectedVersion.labelAlign || 'right'"
@@ -94,37 +93,32 @@
         </NEmpty>
       </div>
     </section>
-
-    <BusinessBindFormModal ref="bindModalRef" @success="emit('refresh')" />
   </section>
 </template>
 
 <script setup>
 import { NAlert, NButton, NEmpty, NSelect, NSpin } from 'naive-ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import formConfigApi from '../../form-config/api'
-import FormRenderer from '../../form-config/components/renderer/FormRenderer.vue'
-import { fieldValueKey } from '../../form-config/components/renderer/helpers'
-import BusinessBindFormModal from './BusinessBindFormModal.vue'
+import FormPreviewRenderer from '../../form-config/components/renderer/FormPreviewRenderer.vue'
+import { designerRoute, latestFirst, openFromTemplate } from '../../template'
 
 defineOptions({ name: 'BusinessFormPanel' })
 
 const props = defineProps({
   business: { type: Object, default: null },
 })
-const emit = defineEmits(['edit', 'refresh'])
+const emit = defineEmits(['edit', 'bind'])
 
 const router = useRouter()
+const opening = ref(false)
 const loading = ref(false)
 const previewError = ref('')
 const versions = ref([])
 const selectedVersionId = ref(null)
 const selectedVersion = ref(null)
-const values = reactive({})
-const bindModalRef = ref(null)
 const formConfigId = computed(() => props.business?.formConfigId)
-const fields = computed(() => selectedVersion.value?.fields ?? [])
 let latestRequest = 0
 
 const versionLabels = { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下线' }
@@ -133,17 +127,14 @@ const versionOptions = computed(() => versions.value.map((version, index) => ({
   value: version.versionId,
 })))
 
-watch(formConfigId, () => load(), { immediate: true })
+watch(formConfigId, (id, previous) => {
+  const context = router.options.history.state.templateContext
+  load(!previous && context?.businessId === props.business?.businessId ? context?.versionId : undefined)
+}, { immediate: true })
 
 defineExpose({
   refresh: () => load(selectedVersionId.value),
 })
-
-function clearPreview() {
-  selectedVersion.value = null
-  for (const key of Object.keys(values))
-    delete values[key]
-}
 
 async function load(preferredVersionId) {
   const requestId = ++latestRequest
@@ -151,7 +142,7 @@ async function load(preferredVersionId) {
   versions.value = []
   selectedVersionId.value = null
   previewError.value = ''
-  clearPreview()
+  selectedVersion.value = null
   loading.value = Boolean(configId)
   if (!configId)
     return
@@ -160,7 +151,7 @@ async function load(preferredVersionId) {
     const { data } = await formConfigApi.versions(configId)
     if (requestId !== latestRequest)
       return
-    versions.value = data ?? []
+    versions.value = latestFirst(data ?? [])
     const selected = versions.value.find(version => version.versionId === preferredVersionId) ?? versions.value[0]
     if (selected)
       await selectVersion(selected.versionId)
@@ -180,13 +171,12 @@ async function selectVersion(versionId) {
   selectedVersionId.value = versionId
   loading.value = true
   previewError.value = ''
-  clearPreview()
+  selectedVersion.value = null
   try {
     const { data } = await formConfigApi.versionDetail(versionId)
     if (requestId !== latestRequest)
       return
     selectedVersion.value = data
-    initValues(fields.value, values)
   }
   catch {
     if (requestId === latestRequest)
@@ -204,61 +194,19 @@ function retryPreview() {
   return load()
 }
 
-/** 依据字段默认值填充预览值（LIST 创建行数组，OBJECT 子字段平铺） */
-function initValues(list, target) {
-  for (const field of list || []) {
-    if (field.hidden)
-      continue
-    const key = fieldValueKey(field)
-    if (field.fieldType === 'LIST') {
-      if (key)
-        target[key] = [buildRow(field)]
-    }
-    else if (field.children?.length) {
-      initValues(field.children, target)
-    }
-    else if (key) {
-      target[key] = field.defaultValue ?? null
-    }
+async function openDesigner() {
+  const version = selectedVersion.value
+  const businessId = props.business.businessId
+  opening.value = true
+  try {
+    const { data } = await formConfigApi.detail(formConfigId.value)
+    await openFromTemplate(router, designerRoute('form-config', data, version), { businessId, versionId: version.versionId })
   }
-}
-
-function buildRow(listField) {
-  const row = {}
-  for (const child of listField.children || []) {
-    if (child.hidden)
-      continue
-    const key = fieldValueKey(child)
-    if (child.fieldType === 'LIST') {
-      if (key)
-        row[key] = [buildRow(child)]
-    }
-    else if (key) {
-      row[key] = child.defaultValue ?? null
-    }
+  catch {
+    $message.error('无法打开关联表单设计器')
   }
-  return row
-}
-
-function openDesigner() {
-  if (!selectedVersionId.value)
-    return
-  const { href } = router.resolve({
-    path: '/template/form-config/design',
-    query: {
-      id: selectedVersionId.value,
-      formConfigId: formConfigId.value,
-      code: props.business.code,
-      name: props.business.formConfigName || props.business.name,
-    },
-  })
-  window.open(href, '_blank')
-}
-
-function openBindModal() {
-  bindModalRef.value?.handleOpen({
-    id: props.business.businessId,
-    title: '新建并关联配置表单',
-  })
+  finally {
+    opening.value = false
+  }
 }
 </script>

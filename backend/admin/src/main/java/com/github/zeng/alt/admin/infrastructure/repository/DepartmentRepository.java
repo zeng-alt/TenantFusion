@@ -13,6 +13,8 @@ import java.util.Set;
         tree = true, treeType = DeptTreeEntityDto.class, sort = true, listAll = true)
 public interface DepartmentRepository extends BaseRepository<Department, Long> {
 
+    List<Department> findByTenantByAndEnabledTrueOrderByDeptNameAsc(String tenant);
+
     List<Department> findByParentIsNull();
 
     long countByTenantByAndDeptIdInAndEnabledTrue(String tenant, Set<Long> deptIds);

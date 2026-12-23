@@ -8,6 +8,7 @@ import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceQuery;
 import com.github.zeng.alt.camunda.engine.api.process.StartByDefinitionCmd;
 import com.github.zeng.alt.camunda.engine.api.process.StartProcessApi;
 import com.github.zeng.alt.security.api.UserContextHolder;
+import com.github.zeng.alt.security.api.AuthHelper;
 import com.github.zeng.alt.security.data.DataPermissionTemplate;
 import com.github.zeng.alt.security.data.annotation.DataPermission;
 import com.github.zeng.alt.security.data.model.DataPermissionQuery;
@@ -37,6 +38,9 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
     private final ProcessInstanceApi processInstanceApi;
     private final StartProcessApi startProcessApi;
     private final DataPermissionTemplate dataPermission;
+    private final AssignmentService assignments;
+    private final AuthHelper auth;
+    private final ApprovalService approvals;
 
     @Override
     @DataPermission(resource = ProcessInstanceVO.class, applyFilter = false)
@@ -93,7 +97,7 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
         ProcessInformation info = startProcessApi.startByDefinition(StartByDefinitionCmd.builder()
                 .processDefinitionKey(cmd.getProcessDefinitionKey())
                 .businessKey(cmd.getBusinessKey())
-                .variables(ProcessInstanceOwnership.variablesForStart(cmd.getVariables()))
+                .variables(assignments.variables(cmd.getVariables()))
                 .initiator(UserContextHolder.getUsername())
                 .tenantId(TenantContextHolder.getTenantId())
                 .build());
@@ -116,6 +120,10 @@ public class ProcessInstanceServiceImpl implements ProcessInstanceService {
 
     @Override
     public void deleteInstance(String id, String reason) {
+        if (!auth.hasAdmin()) {
+            approvals.withdraw(id, reason);
+            return;
+        }
         processInstanceApi.delete(id, reason);
         log.info("删除流程实例: " + id + ", 原因: " + reason);
     }

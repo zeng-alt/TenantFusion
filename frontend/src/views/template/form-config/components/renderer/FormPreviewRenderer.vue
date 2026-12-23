@@ -1,92 +1,27 @@
 <template>
-  <NDrawer
-    :show="show"
-    :width="680"
-    placement="right"
-    @update:show="value => emit('update:show', value)"
-  >
-    <NDrawerContent
-      :title="title || '表单预览'"
-      closable
-      class="preview-drawer"
-    >
-      <div class="h-full flex flex-col">
-        <!-- 预览画布 -->
-        <div class="min-h-0 flex-1">
-          <NScrollbar class="h-full">
-            <div class="p-12">
-              <div
-                class="min-h-full border border-light_border rounded-8 bg-white p-14 transition-colors dark:border-dark_border dark:bg-[#1c1c20]"
-              >
-                <div class="mb-12 flex items-center gap-6 border-b border-light_border pb-10 transition-colors dark:border-dark_border">
-                  <i class="i-material-symbols:description text-16 text-primary" />
-                  <span class="text-14 font-600">{{ title || '未命名表单' }}</span>
-                  <div class="flex-1" />
-                  <NTag
-                    size="small"
-                    :bordered="false"
-                    type="info"
-                  >
-                    {{ fieldCount }} 个字段
-                  </NTag>
-                </div>
-
-                <FormRenderer
-                  :fields="fields"
-                  mode="preview"
-                  :values="values"
-                  :errors="errors"
-                  :label-placement="labelPlacement"
-                  :label-width="labelWidth"
-                  :label-align="labelAlign"
-                  :size="size"
-                  @update:field-value="handleFieldValue"
-                  @add-row="handleAddRow"
-                  @remove-row="handleRemoveRow"
-                />
-              </div>
-            </div>
-          </NScrollbar>
-        </div>
-
-        <!-- 底部操作 -->
-        <div class="flex shrink-0 items-center gap-6 border-t border-light_border px-12 py-8 transition-colors dark:border-dark_border">
-          <div
-            v-if="errorCount"
-            class="flex items-center gap-4 text-12 text-red-500"
-          >
-            <i class="i-material-symbols:error-outline text-14" />
-            {{ errorCount }} 处校验未通过
-          </div>
-          <div class="flex-1" />
-          <NButton
-            size="small"
-            @click="reset"
-          >
-            <template #icon>
-              <i class="i-material-symbols:refresh text-14" />
-            </template>
-            重置
-          </NButton>
-          <NButton
-            size="small"
-            type="primary"
-            @click="handleValidate"
-          >
-            <template #icon>
-              <i class="i-material-symbols:check-circle text-14" />
-            </template>
-            校验
-          </NButton>
-        </div>
-      </div>
-    </NDrawerContent>
-  </NDrawer>
+  <div>
+    <div v-if="!disabled" class="mb-16 flex flex-wrap items-center gap-10">
+      <span class="flex-1 text-13 opacity-70">{{ fieldCount }} 个字段 · 试填内容不会保存</span>
+      <span v-if="hasErrors" class="text-error text-12">请检查标红字段</span>
+      <NButton size="small" @click="reset">
+        重置
+      </NButton>
+      <NButton size="small" type="primary" @click="handleValidate">
+        校验
+      </NButton>
+    </div>
+    <FormRenderer
+      :fields="fields" mode="preview" :values="values" :errors="errors" :disabled="disabled" empty-centered
+      :empty-description="fields.length ? '字段已隐藏或不满足显示条件' : '当前版本还没有字段，请在设计器中添加并保存'"
+      :label-placement="labelPlacement" :label-width="labelWidth" :label-align="labelAlign" :size="size"
+      @update:field-value="handleFieldValue" @add-row="handleAddRow" @remove-row="handleRemoveRow"
+    />
+  </div>
 </template>
 
 <script setup>
-import { NButton, NDrawer, NDrawerContent, NScrollbar, NTag } from 'naive-ui'
-import { computed, reactive, watch } from 'vue'
+import { NButton } from 'naive-ui'
+import { computed, reactive, ref, watch } from 'vue'
 import FormRenderer from './FormRenderer.vue'
 import { fieldValueKey } from './helpers'
 import { collectErrors } from './validation'
@@ -94,8 +29,7 @@ import { collectErrors } from './validation'
 defineOptions({ name: 'FormPreviewRenderer' })
 
 const props = defineProps({
-  show: { type: Boolean, default: false },
-  title: { type: String, default: '' },
+  disabled: Boolean,
   fields: { type: Array, default: () => [] },
   /** 表单级标签配置 */
   labelPlacement: { type: String, default: 'left' },
@@ -105,25 +39,17 @@ const props = defineProps({
   size: { type: String, default: 'medium' },
 })
 
-const emit = defineEmits(['update:show'])
-
 /** 预览表单值 */
 const values = reactive({})
 
-const errors = computed(() => collectErrors(props.fields, values))
+const validating = ref(false)
+const errors = computed(() => validating.value ? collectErrors(props.fields, values) : {})
 
-const errorCount = computed(() => Object.keys(errors.value).length)
+const hasErrors = computed(() => Object.keys(errors.value).length > 0)
 
 const fieldCount = computed(() => countFields(props.fields))
 
-/** 打开时初始化默认值 */
-watch(
-  () => props.show,
-  (visible) => {
-    if (visible)
-      reset()
-  },
-)
+watch(() => props.fields, reset, { immediate: true })
 
 /** 依据字段默认值填充预览值（LIST 创建行数组，OBJECT 子字段平铺） */
 function initValues(list, target) {
@@ -164,6 +90,7 @@ function buildRow(listField) {
 }
 
 function reset() {
+  validating.value = false
   Object.keys(values).forEach((key) => {
     delete values[key]
   })
@@ -197,8 +124,9 @@ function handleRemoveRow(field, index) {
 }
 
 function handleValidate() {
-  if (errorCount.value)
-    $message.error(`校验未通过，共 ${errorCount.value} 处`)
+  validating.value = true
+  if (hasErrors.value)
+    $message.error('校验未通过，请检查标红字段')
   else
     $message.success('校验通过')
 }

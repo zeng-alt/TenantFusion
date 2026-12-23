@@ -10,6 +10,7 @@ import com.github.zeng.alt.security.cookie.CookieAuthenticationFilter;
 import com.github.zeng.alt.security.cookie.SessionManager;
 import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -25,6 +26,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 import jakarta.servlet.http.Cookie;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -50,7 +52,7 @@ class AuthenticationModulesAutoConfigurationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldAssembleBothAuthenticationModulesWithoutBeanCollisions(boolean authentication) {
-        runner(authentication).run(context -> {
+        runner(authentication).withBean(AuthenticationManager.class, () -> request -> request).run(context -> {
             assertThat(context).hasNotFailed();
             final var filters = context.getBean(SecurityFilterChain.class).getFilters();
             assertThat(filters).anyMatch(JwtAuthenticationFilter.class::isInstance)
@@ -68,6 +70,35 @@ class AuthenticationModulesAutoConfigurationTest {
         });
     }
 
+    @Test
+    void sharesPasswordLockoutAcrossJwtAndCookieLogin() {
+        runner(true).withPropertyValues(
+                "security.username-login.enabled=true",
+                "security.username-login.lockout.max-failures=2",
+                "security.cookie-auth.csrf-enabled=false"
+        ).run(context -> {
+            final var chain = new FilterChainProxy(context.getBean(SecurityFilterChain.class));
+            assertThat(login(chain, "/login/jwt", "wrong")).contains("用户账号或者密码错误");
+            assertThat(login(chain, "/login/cookie", "wrong")).contains("账号已锁定");
+            assertThat(login(chain, "/login/jwt", "right")).contains("账号已锁定");
+        });
+    }
+
+    private String login(FilterChainProxy chain, String path, String password) throws Exception {
+        final var request = new MockHttpServletRequest("POST", path);
+        request.setServletPath(path);
+        request.setContentType("application/json");
+        request.setContent("""
+                {"username":"review","password":"%s"}
+                """.formatted(password).getBytes(StandardCharsets.UTF_8));
+        final var response = new MockHttpServletResponse();
+        chain.doFilter(request, response, (req, res) -> {
+            throw new AssertionError("登录请求未被认证过滤器处理");
+        });
+        assertThat(response.getStatus()).isEqualTo(401);
+        return JsonMapper.builder().build().readTree(response.getContentAsString()).path("title").asString();
+    }
+
     private WebApplicationContextRunner runner(boolean authentication) {
         final byte[] secret = new byte[192];
         new SecureRandom().nextBytes(secret);
@@ -83,7 +114,6 @@ class AuthenticationModulesAutoConfigurationTest {
                         "security.cookie-auth.authentication=" + authentication,
                         "security.jwt-auth.base64-secret=" + Base64.getEncoder().encodeToString(secret))
                 .withBean(ObjectMapper.class, () -> JsonMapper.builder().build())
-                .withBean(AuthenticationManager.class, () -> request -> request)
                 .withBean(UserDetailsService.class, () -> username -> user())
                 .withBean(JwtStorage.class, () -> storage)
                 .withBean(SessionManager.class, () -> sessions)
@@ -107,6 +137,6 @@ class AuthenticationModulesAutoConfigurationTest {
     }
 
     private SecurityUser user() {
-        return SecurityUser.withUsername("review").id("7").tenant("t001").password("unused").roles().build();
+        return SecurityUser.withUsername("review").id("7").tenant("t001").password("{noop}right").roles().build();
     }
 }

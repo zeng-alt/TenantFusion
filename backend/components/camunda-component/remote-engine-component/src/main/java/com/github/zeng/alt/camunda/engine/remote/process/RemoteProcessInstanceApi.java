@@ -8,6 +8,9 @@ import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceQuery;
 import com.github.zeng.alt.camunda.engine.remote.RemoteSupport;
 import org.camunda.community.rest.client.api.ProcessInstanceApiClient;
 import org.camunda.community.rest.client.model.ProcessInstanceDto;
+import org.camunda.community.rest.client.model.ProcessInstanceModificationDto;
+import org.camunda.community.rest.client.model.ProcessInstanceModificationInstructionDto;
+import org.camunda.community.rest.client.model.ProcessInstanceModificationInstructionDto.TypeEnum;
 import org.camunda.community.rest.client.model.ProcessInstanceQueryDto;
 import org.camunda.community.rest.client.model.SuspensionStateDto;
 import org.camunda.community.rest.client.model.VariableQueryParameterDto;
@@ -83,6 +86,19 @@ public class RemoteProcessInstanceApi implements ProcessInstanceApi {
         SuspensionStateDto dto = new SuspensionStateDto();
         dto.setSuspended(false);
         processInstanceApiClient.updateSuspensionStateById(processInstanceId, dto);
+    }
+
+    @Override
+    public void moveBack(String instanceId, String current, String target) {
+        final var start = new ProcessInstanceModificationInstructionDto();
+        start.setType(TypeEnum.START_BEFORE_ACTIVITY);
+        start.setActivityId(target);
+        final var cancel = new ProcessInstanceModificationInstructionDto();
+        cancel.setType(TypeEnum.CANCEL);
+        cancel.setActivityId(current);
+        final var request = new ProcessInstanceModificationDto();
+        request.setInstructions(List.of(start, cancel));
+        processInstanceApiClient.modifyProcessInstance(instanceId, request);
     }
 
     @Override

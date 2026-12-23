@@ -36,6 +36,9 @@ public interface ProcessInstanceApi {
     /**
      * 删除流程实例
      */
+    /** 取消当前活动并从已校验的历史用户任务重新开始。 */
+    void moveBack(String instanceId, String current, String target);
+
     void delete(String processInstanceId, String reason);
 
     /**

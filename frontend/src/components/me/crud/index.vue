@@ -12,14 +12,14 @@
       ref="container" v-bind="$attrs" class="flex flex-col"
       :class="isMaximized ? 'fixed inset-0 z-1000 overflow-hidden auto-bg p-12 !m-0 !h-auto !w-auto sm:p-24' : { 'h-full overflow-hidden': flexHeight }"
     >
-      <AppCard v-if="$slots.default" bordered bg="#fafafc dark:black" class="mb-30 min-h-60 rounded-4">
-        <form class="flex justify-between p-16" @submit.prevent="handleSearch()">
+      <AppCard v-if="$slots.default" bordered bg="#fafafc dark:black" class="me-query mb-30 min-h-60 shrink-0 rounded-4">
+        <form class="query-form flex justify-between p-16" @submit.prevent="handleSearch()">
           <n-scrollbar x-scrollable>
-            <n-space :wrap="!expand || isExpanded" :size="[32, 16]" class="p-10">
+            <n-space :wrap="!expand || isExpanded" :size="[32, 16]" class="me-query-fields p-10" :class="{ 'me-query-collapsed': expand && !isExpanded }">
               <slot />
             </n-space>
           </n-scrollbar>
-          <div class="flex-shrink-0 p-10">
+          <div class="query-actions flex-shrink-0 p-10">
             <NButton ghost type="primary" @click="handleReset">
               <i class="i-fe:rotate-ccw mr-4" />
               重置
@@ -29,21 +29,20 @@
               搜索
             </NButton>
 
-            <template v-if="expand">
-              <NButton v-if="!isExpanded" type="primary" text @click="toggleExpand">
-                <i class="i-fe:chevrons-down ml-4" />
-                展开
-              </NButton>
-              <NButton v-else text type="primary" @click="toggleExpand">
-                <i class="i-fe:chevrons-up ml-4" />
-                收起
-              </NButton>
-            </template>
+            <NButton v-if="expand" type="primary" text :aria-expanded="isExpanded" @click="toggleExpand">
+              <i class="ml-4" :class="isExpanded ? 'i-fe:chevrons-up' : 'i-fe:chevrons-down'" />
+              {{ isExpanded ? '收起' : '展开' }}
+            </NButton>
           </div>
         </form>
       </AppCard>
 
-      <div v-if="$slots.card && viewMode === 'card'" class="min-h-0 flex flex-col" :class="{ 'flex-1': fillsHeight }">
+      <slot
+        v-if="$slots.content" name="content" :rows="cardRows" :loading="loading" :error="loadError"
+        :page="cardPage" :total="cardItemCount" :page-size="pagination.pageSize" :change-page="onPageChange"
+      />
+
+      <div v-else-if="$slots.card && viewMode === 'card'" class="min-h-0 flex flex-col" :class="{ 'flex-1': fillsHeight }">
         <NScrollbar class="min-h-0" :class="{ 'flex-1': fillsHeight }" :style="{ maxHeight: cardMaxHeight }" trigger="hover">
           <NSpin :show="loading" class="min-h-60">
             <div v-if="cardRows.length" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,288px),1fr))] gap-12">
@@ -64,6 +63,7 @@
       </div>
 
       <ProDataTable
+        v-if="!$slots.content"
         v-show="!$slots.card || viewMode === 'table'"
         :size="size"
         :remote="remote"
@@ -117,6 +117,10 @@ const props = defineProps({
   isPagination: {
     type: Boolean,
     default: true,
+  },
+  defaultPage: {
+    type: Number,
+    default: 1,
   },
   defaultPageSize: {
     type: Number,
@@ -213,7 +217,7 @@ const columnSettingsOpen = ref(false)
 const fillsHeight = computed(() => isMaximized.value || props.flexHeight)
 const contentMaxHeight = computed(() => isMaximized.value ? undefined : props.maxHeight)
 const pagination = reactive({
-  page: 1,
+  page: props.defaultPage,
   pageSize: props.defaultPageSize,
   prefix({ itemCount }) {
     return `共 ${itemCount} 条数据`
@@ -496,3 +500,31 @@ defineExpose({
   handleExport,
 })
 </script>
+
+<style scoped>
+.me-query {
+  container: me-query / inline-size;
+}
+@container me-query (max-width: 640px) {
+  .query-form {
+    flex-direction: column;
+    padding: 2px;
+  }
+  .me-query-fields {
+    width: calc(100cqi - 4px);
+  }
+  .query-form :deep(.me-query-collapsed > div:not(:first-child)) {
+    display: none;
+  }
+  .query-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding-top: 0;
+  }
+  .query-actions .n-button {
+    margin-left: 0;
+  }
+}
+</style>

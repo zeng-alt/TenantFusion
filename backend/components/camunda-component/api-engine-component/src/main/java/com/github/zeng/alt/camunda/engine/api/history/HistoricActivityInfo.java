@@ -19,6 +19,7 @@ public class HistoricActivityInfo implements Serializable {
     private String activityId;
     private String activityName;
     private String activityType;
+    private Boolean canceled;
     private String assignee;
     private String processInstanceId;
     private String executionId;

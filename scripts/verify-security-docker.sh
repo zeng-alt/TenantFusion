@@ -35,4 +35,4 @@ export SECURITY_TEST_REDIS_PORT
 SECURITY_TEST_PG_PORT="$(docker inspect -f '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$pg_container")"
 SECURITY_TEST_REDIS_PORT="$(docker inspect -f '{{(index (index .NetworkSettings.Ports "6379/tcp") 0).HostPort}}' "$redis_container")"
 cd "$repo_root"
-./gradlew :backend:admin:test --tests '*AdminSecurityDockerTest' "$@"
+./gradlew :backend:admin:test --tests '*AdminSecurityDockerTest' --tests '*CamundaIdentityControllerTest' "$@"

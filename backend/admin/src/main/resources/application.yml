@@ -64,6 +64,10 @@ alt:
     root-tenant-id: ""
 
 security:
+  username-login:
+    lockout:
+      max-failures: 5
+      duration: 15m
   rbac:
     unmatched-url-policy: PERMIT
   abac:
@@ -98,6 +102,16 @@ security:
         path: /v1/role/all
       - method: GET
         path: /v1/dict/data/all
+      - method: GET
+        path: /v1/notifications/inbox
+      - method: GET
+        path: /v1/notifications/inbox/unread
+      - method: POST
+        path: /v1/notifications/inbox/{id}/read
+      - method: GET
+        path: /v1/notifications/inbox/stream
+      - method: GET
+        path: /v1/notifications/inbox/poll
   data-permission:
     administrator-all: true
     server:

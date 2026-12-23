@@ -2,6 +2,14 @@ package com.github.zeng.alt.admin.infrastructure.security;
 
 import com.github.zeng.alt.admin.interfaces.rest.LoginLogController;
 import com.github.zeng.alt.admin.interfaces.rest.OperLogController;
+import com.github.zeng.alt.feign.security.ServiceCallSecurityAutoConfiguration;
+import com.github.zeng.alt.notification.Notification;
+import com.github.zeng.alt.notification.NotificationApi;
+import com.github.zeng.alt.notification.longpolling.LongPollingNotificationAutoConfiguration;
+import com.github.zeng.alt.notification.server.InboxRecipient;
+import com.github.zeng.alt.notification.server.NotificationController;
+import com.github.zeng.alt.notification.server.NotificationServerAutoConfiguration;
+import com.github.zeng.alt.notification.server.NotificationStore;
 import com.github.zeng.alt.log.jpa.repository.LogRepository;
 import com.github.zeng.alt.log.jpa.repository.LoginLogRepository;
 import com.github.zeng.alt.security.abac.server.config.AbacServerAutoConfiguration;
@@ -56,6 +64,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -206,6 +218,80 @@ class AdminHttpAuthorizationTest {
                                     .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key").header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE")
                                     .header("X-Tenant-Id", "t001"))
                             .andExpect(status().isForbidden());
+                });
+    }
+
+    @Test
+    void acceptsServiceDeliveryButLimitsInteractiveUsersToTheirOwnInbox() {
+        final SecurityUser admin = user("1");
+        final var store = mock(NotificationStore.class);
+        final var notice = Notification.builder().tenant("t001").recipient("admin")
+                .category("copy").subject("抄送").referenceId("p1").build();
+        when(store.save(notice)).thenReturn(9007199254740993L);
+        runner(admin).withConfiguration(AutoConfigurations.of(
+                        NotificationServerAutoConfiguration.class, ServiceCallSecurityAutoConfiguration.class,
+                        LongPollingNotificationAutoConfiguration.class))
+                .withBean(NotificationStore.class, () -> store)
+                .withPropertyValues("spring.application.name=admin", "feign.service.shared-credential=test-key")
+                .run(context -> {
+                    final var mvc = mvc(context);
+                    final String token = bearer(context, admin);
+                    final var poll = mvc.perform(get(NotificationController.INBOX + "/poll")
+                                    .header("Authorization", token))
+                            .andExpect(request().asyncStarted()).andReturn();
+                    final var body = context.getBean(ObjectMapper.class).writeValueAsBytes(notice);
+                    mvc.perform(post(NotificationApi.SEND_PATH).param("tenant", "t001")
+                                    .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key")
+                                    .header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE")
+                                    .contentType("application/json").content(body))
+                            .andExpect(status().isOk());
+                    mvc.perform(asyncDispatch(poll)).andExpect(status().isOk())
+                            .andExpect(jsonPath("$.data.id").value("9007199254740993"))
+                            .andExpect(jsonPath("$.data.persistent").value(true));
+                    mvc.perform(post(NotificationController.INBOX + "/9007199254740993/read")
+                                    .header("Authorization", token))
+                            .andExpect(status().isOk());
+                    verify(store).read(new InboxRecipient("t001", "admin"), 9007199254740993L);
+                    mvc.perform(post(NotificationApi.SEND_PATH).param("tenant", "t001")
+                                    .header("Authorization", token).contentType("application/json").content(body))
+                            .andExpect(status().isForbidden());
+                    verify(store).save(notice);
+                    mvc.perform(get(NotificationController.INBOX + "/unread").header("Authorization", token)
+                                    .param("recipient", "someone-else"))
+                            .andExpect(status().isOk());
+                    verify(store).unread(new InboxRecipient("t001", "admin"));
+                });
+    }
+
+    @Test
+    void sendsTransientMessageFromAuthenticatedServiceToOnlineUserWithoutSaving() {
+        final SecurityUser admin = user("1");
+        final var store = mock(NotificationStore.class);
+        runner(admin).withConfiguration(AutoConfigurations.of(
+                        NotificationServerAutoConfiguration.class, ServiceCallSecurityAutoConfiguration.class,
+                        LongPollingNotificationAutoConfiguration.class))
+                .withBean(NotificationStore.class, () -> store)
+                .withPropertyValues("spring.application.name=admin", "feign.service.shared-credential=test-key")
+                .run(context -> {
+                    final var mvc = mvc(context);
+                    final var poll = mvc.perform(get(NotificationController.INBOX + "/poll")
+                                    .header("Authorization", bearer(context, admin)))
+                            .andExpect(request().asyncStarted()).andReturn();
+                    mvc.perform(post(NotificationApi.SEND_PATH).param("tenant", "t001")
+                                    .header("X-Service-Client", "workflow").header("X-Service-Key", "test-key")
+                                    .header("X-Service-Target", "admin").header("X-Service-Mode", "SERVICE")
+                                    .contentType("application/json").content("""
+                                            {"tenant":"t001","recipient":"admin","subject":"导出完成","category":"export",
+                                             "content":"报表已生成","targetPath":"/reports","persistent":false}
+                                            """))
+                            .andExpect(status().isOk());
+                    mvc.perform(asyncDispatch(poll)).andExpect(status().isOk())
+                            .andExpect(jsonPath("$.data.persistent").value(false))
+                            .andExpect(jsonPath("$.data.id").doesNotExist())
+                            .andExpect(jsonPath("$.data.content").value("报表已生成"))
+                            .andExpect(jsonPath("$.data.targetPath").value("/reports"))
+                            .andExpect(jsonPath("$.data.tenant").doesNotExist());
+                    verifyNoInteractions(store);
                 });
     }
 

@@ -16,7 +16,7 @@ export function defaultBpmnXml(key = newProcessKey(), name = '未命名流程', 
     <bpmn:startEvent id="StartEvent_1" name="开始">
       <bpmn:outgoing>Flow_1</bpmn:outgoing>
     </bpmn:startEvent>
-    <bpmn:userTask id="Task_1" name="审批">
+    <bpmn:userTask id="Task_1" name="审批" camunda:assignee="\${initiator}">
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:userTask>

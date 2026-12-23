@@ -1,5 +1,7 @@
 package com.github.zeng.alt.workflow;
 
+import com.github.zeng.alt.notification.NotificationTemplate;
+import com.github.zeng.alt.notification.remote.RemoteNotificationTemplate;
 import com.github.zeng.alt.camunda.engine.api.repository.ProcessDefinitionApi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
@@ -65,6 +67,7 @@ class WorkflowApplicationTest {
     void startsActualWorkflowApplicationWithOperatonAndSecurity() throws Exception {
         assertThat(engine.getName()).isEqualTo("default");
         assertThat(context.getBean(ProcessDefinitionApi.class)).isNotNull();
+        assertThat(context.getBean(NotificationTemplate.class)).isInstanceOf(RemoteNotificationTemplate.class);
         final var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:"
                 + context.getWebServer().getPort() + "/upgrade-protected")).GET().build();
 

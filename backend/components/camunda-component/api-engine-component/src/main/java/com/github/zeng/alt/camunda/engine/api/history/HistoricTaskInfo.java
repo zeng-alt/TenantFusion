@@ -17,6 +17,7 @@ public class HistoricTaskInfo implements Serializable {
 
     private String id;
     private String name;
+    private String deleteReason;
     private String description;
     private String taskDefinitionKey;
     private String assignee;

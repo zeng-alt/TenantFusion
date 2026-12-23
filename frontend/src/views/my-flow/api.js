@@ -1,84 +1,7 @@
-/**********************************
- * 我的流程 API
- *   todo / process / complete / detail / initiated / cancel：对接 workflow-module（8081，经 vite 代理 /api/camunda）
- *   done / copied：仍为 localStorage mock，后端就绪后替换
- **********************************/
-
-import { useUserStore } from '@/store'
 import { request } from '@/utils'
 
-export const MY_FLOW_STORAGE_KEY = 'zeng-alt:my-flow:v1'
+const base = '/camunda/v1/workflow'
 
-const STORAGE_KEY = MY_FLOW_STORAGE_KEY
-
-function delay(ms = 300) {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
-function addDays(dateStr, days) {
-  const d = new Date(dateStr)
-  d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 19).replace('T', ' ')
-}
-
-function seed() {
-  const baseTime = '2026-08-01 09:00:00'
-  return [
-    // 待办任务 (当前用户为 assignee/candidate)
-    { id: 'task-1001', type: 'todo', processInstanceId: 'pi-2001', processDefinitionKey: 'Process_leave_approval', processDefinitionName: '请假审批流程', taskId: 'task-1001', taskName: '部门经理审批', assignee: 'currentUser', candidateUsers: '', createTime: baseTime, dueTime: addDays(baseTime, 2), status: 'pending', businessKey: 'LEAVE-20260801-001', initiator: '张三' },
-
-    // 已办任务 (当前用户已处理)
-    { id: 'task-2001', type: 'done', processInstanceId: 'pi-3001', processDefinitionKey: 'Process_leave_approval', processDefinitionName: '请假审批流程', taskId: 'task-2001', taskName: '部门经理审批', assignee: 'currentUser', candidateUsers: '', createTime: addDays(baseTime, -5), dueTime: addDays(baseTime, -3), endTime: addDays(baseTime, -3), status: 'completed', action: 'approve', comment: '同意', businessKey: 'LEAVE-20260727-001', initiator: '赵六' },
-
-    // 我发起的流程实例
-    { id: 'pi-4001', type: 'initiated', processInstanceId: 'pi-4001', processDefinitionKey: 'Process_leave_approval', processDefinitionName: '请假审批流程', businessKey: 'LEAVE-20260801-002', createTime: baseTime, startUserId: 'currentUser', startUserName: '我', status: 'running', currentTaskName: '部门经理审批', currentAssignee: '部门经理' },
-
-    // 抄送/知会
-    { id: 'task-5001', type: 'copied', processInstanceId: 'pi-5001', processDefinitionKey: 'Process_leave_approval', processDefinitionName: '请假审批流程', taskId: 'task-5001', taskName: '部门经理审批', createTime: addDays(baseTime, -2), status: 'completed', action: 'approve', comment: '同意', businessKey: 'LEAVE-20260730-001', initiator: '周九' },
-  ]
-}
-
-function load() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw)
-      return JSON.parse(raw)
-  }
-  catch {
-    // ignore
-  }
-  return seed()
-}
-
-const list = load()
-
-function filterByType(type) {
-  return list.filter(item => item.type === type)
-}
-
-function paginate(data, params = {}) {
-  const { pageNo = 1, pageSize = 10 } = params
-  const start = (pageNo - 1) * pageSize
-  return { total: data.length, pageData: data.slice(start, start + pageSize) }
-}
-
-function applyFilters(data, params = {}) {
-  const { name = '', key = '', status, initiator = '', businessKey = '' } = params
-  return data.filter((item) => {
-    const hitName = !name || (item.processDefinitionName || '').includes(name)
-    const hitKey = !key || (item.processDefinitionKey || '').includes(key)
-    const hitStatus = status === undefined || status === null || status === '' || item.status === status
-    const hitInitiator = !initiator || (item.initiator || item.startUserName || '').includes(initiator)
-    const hitBizKey = !businessKey || (item.businessKey || '').includes(businessKey)
-    return hitName && hitKey && hitStatus && hitInitiator && hitBizKey
-  })
-}
-
-/**
- * 从 BPMN XML 提取所有元素ID（含 bpmn 节点与连线、BPMNShape/BPMNEdge 等 DI 元素）。
- * 用于过滤执行状态，仅保留图中存在的元素，避免 BpmnProcessViewer 对不存在的 id
- * 调用 addMarker 时 elementRegistry.get 返回 undefined 而崩溃。
- */
 function extractElementIds(processXml) {
   const ids = new Set()
   if (!processXml)
@@ -101,11 +24,6 @@ function filterExecutionState(state, processXml) {
   return { ...state, elements: pick(state.elements), sequenceFlows: pick(state.sequenceFlows), executionOrder, timestamps }
 }
 
-/** 当前登录用户（作为 Camunda 用户标识） */
-function currentUserId() {
-  return useUserStore()?.username || ''
-}
-
 export default {
   /** 待办任务：分页查询当前用户可办理/候选的任务 */
   todo(params = {}) {
@@ -114,7 +32,6 @@ export default {
       params: {
         pageNo: pageNo || 1,
         pageSize: pageSize || 10,
-        userId: currentUserId(),
         processDefinitionName: name || undefined,
         businessKey: businessKey || undefined,
         initiator: initiator || undefined,
@@ -229,21 +146,22 @@ export default {
     })
   },
 
-  done(params = {}) {
-    return delay().then(() => {
-      const filtered = applyFilters(filterByType('done'), params)
-      return { data: paginate(filtered, params) }
-    })
+  async done(params) {
+    const response = await request.get(`${base}/mine/done`, { params })
+    response.data.pageData = response.data.pageData.map(row => ({ ...row, id: row.id || row.taskId }))
+    return response
   },
-  copied(params = {}) {
-    return delay().then(() => {
-      const filtered = applyFilters(filterByType('copied'), params)
-      return { data: paginate(filtered, params) }
-    })
-  },
-  cancel(processInstanceId, reason = '发起人撤回') {
-    return request.delete(`/camunda/v1/workflow/instances/${processInstanceId}`, {
-      params: { reason },
-    })
-  },
+  copied: params => request.get(`${base}/mine/copied`, { params }),
+  cancel: (id, reason = '发起人撤回') => request.post(`${base}/instances/${id}/withdraw`, null, { params: { reason } }),
+  remind: id => request.post(`${base}/instances/${id}/remind`),
+  timeline: id => request.get(`${base}/instances/${id}/timeline`),
+  options: id => request.get(`${base}/tasks/${id}/options`),
+  act: (id, payload) => request.post(`${base}/tasks/${id}/actions`, payload),
+  directory: (kind = 'users') => request.get('/admin/v1/workflow-directory', { params: { kind } }),
+  catalog: () => request.get(`${base}/designer/catalog`),
+  assignments: kind => request.get(`${base}/assignments`, { params: { kind } }),
+  saveAssignment: payload => request.post(`${base}/assignments`, payload),
+  drafts: () => request.get(`${base}/drafts`),
+  saveDraft: payload => request.post(`${base}/drafts`, payload),
+  deleteDraft: id => request.delete(`${base}/drafts/${id}`),
 }

@@ -46,6 +46,7 @@ class TenantDatabaseTemplateTest {
         final var jdbc = new JdbcTemplate(target);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenant_full.main_user", Long.class)).isNotNull();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenant_full.main_role", Long.class)).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenant_full.notification_message", Long.class)).isZero();
     }
 
     @ParameterizedTest

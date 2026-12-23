@@ -22,6 +22,7 @@
         </h2>
         <n-input
           v-model:value="loginInfo.username"
+          :input-props="{ autocomplete: 'username' }"
           autofocus
           class="mt-32 h-40 items-center"
           placeholder="请输入用户名"
@@ -33,6 +34,7 @@
         </n-input>
         <n-input
           v-model:value="loginInfo.password"
+          :input-props="{ autocomplete: 'current-password' }"
           class="mt-20 h-40 items-center"
           type="password"
           show-password-on="mousedown"
@@ -95,6 +97,7 @@ import { useStorage } from '@vueuse/core'
 import { useAuthStore } from '@/store'
 import { lStorage, throttle } from '@/utils'
 import { clearActiveTenant } from '@/utils/active-tenant'
+import { saveLoginName } from '@/utils/storage/loginPreference'
 import api from './api'
 
 const authStore = useAuthStore()
@@ -102,8 +105,9 @@ const router = useRouter()
 const route = useRoute()
 const title = import.meta.env.VITE_TITLE
 
+const isRemember = useStorage('isRemember', true)
 const loginInfo = ref({
-  username: '',
+  username: isRemember.value ? lStorage.get('loginInfo')?.username || '' : '',
   password: '',
   captcha: '',
 })
@@ -113,14 +117,12 @@ const initCaptcha = throttle(() => {
   captchaUrl.value = `/admin/v1/auth/captcha?t=${Date.now()}`
 }, 500)
 
-const localLoginInfo = lStorage.get('loginInfo')
-if (localLoginInfo) {
-  loginInfo.value.username = localLoginInfo.username || ''
-  loginInfo.value.password = localLoginInfo.password || ''
-}
+watch(isRemember, (remember) => {
+  if (!remember)
+    saveLoginName(lStorage, '')
+})
 initCaptcha()
 
-const isRemember = useStorage('isRemember', true)
 const loading = ref(false)
 async function handleLogin() {
   const { username, password, captcha } = loginInfo.value
@@ -136,24 +138,12 @@ async function handleLogin() {
       password: password.toString(),
       rememberMe: isRemember.value,
     }, { params: { captchaCode: captcha } })
-    if (isRemember.value) {
-      lStorage.set('loginInfo', { username, password })
-    }
-    else {
-      lStorage.remove('loginInfo')
-    }
+    saveLoginName(lStorage, isRemember.value ? username : '')
     onLoginSuccess(data)
   }
-  catch (error) {
+  catch {
     initCaptcha()
-    // if (error?.code === 400 && error?.message) {
-    //   $message.error(error.message)
-    // }
-    // else if (error?.message) {
-    //   $message.error(error.message)
-    // }
     $message.destroy('login')
-    console.error(error)
   }
   loading.value = false
 }

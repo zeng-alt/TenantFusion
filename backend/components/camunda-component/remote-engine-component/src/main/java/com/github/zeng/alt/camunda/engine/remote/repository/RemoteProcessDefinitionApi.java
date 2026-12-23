@@ -40,14 +40,14 @@ public class RemoteProcessDefinitionApi implements ProcessDefinitionApi {
                 null, null, q.getName(), nameLike(q.getName()), null, null, null,
                 q.getKey(), null, null, null, null, null, q.getLatestVersion(),
                 null, null, null, active(q.getSuspended()), suspended(q.getSuspended()),
-                null, null, null, null, null, null, null, null, null, null, null, null, null)
+                null, null, null, null, q.getTenantId(), null, null, null, null, null, null, null, null)
                 .getBody().getCount();
         int firstResult = (int) PageQuery.offset(q.getPageNo(), q.getPageSize());
         List<ProcessDefinitionDto> list = processDefinitionApiClient.getProcessDefinitions(
                 null, null, q.getName(), nameLike(q.getName()), null, null, null,
                 q.getKey(), null, null, null, null, null, q.getLatestVersion(),
                 null, null, null, active(q.getSuspended()), suspended(q.getSuspended()),
-                null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, q.getTenantId(), null, null, null, null, null, null, null, null,
                 null, null, firstResult, q.getPageSize()).getBody();
         List<ProcessDefinitionInfo> vos = list.stream().map(this::toInfo).toList();
         return PageRestResponse.of(vos, total, q.getPageSize(), q.getPageNo());

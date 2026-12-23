@@ -40,7 +40,12 @@ class AdminWhiteListConfigurationTest {
             new WhiteListRule("GET", "/v1/menu/resource/tree"),
             new WhiteListRule("GET", "/v1/menu/resource/validate"),
             new WhiteListRule("GET", "/v1/role/all"),
-            new WhiteListRule("GET", "/v1/dict/data/all")
+            new WhiteListRule("GET", "/v1/dict/data/all"),
+            new WhiteListRule("GET", "/v1/notifications/inbox"),
+            new WhiteListRule("GET", "/v1/notifications/inbox/unread"),
+            new WhiteListRule("POST", "/v1/notifications/inbox/42/read"),
+            new WhiteListRule("GET", "/v1/notifications/inbox/stream"),
+            new WhiteListRule("GET", "/v1/notifications/inbox/poll")
     );
 
     @ParameterizedTest
@@ -87,6 +92,7 @@ class AdminWhiteListConfigurationTest {
             Stream.of(new WhiteListRule("GET", "/api/config/fetch"),
                     new WhiteListRule("GET", "/api/config/fetch/enabled"),
                     new WhiteListRule("POST", "/api/config/listener"),
+                    new WhiteListRule("POST", "/v1/internal/notifications"),
                     new WhiteListRule("GET", "/api/config/admin/app"))
                     .forEach(rule -> assertThat(whiteList.resolve(new MockHttpServletRequest(
                             rule.method(), rule.path()))).isEqualTo(WhiteListAccess.PROTECTED));

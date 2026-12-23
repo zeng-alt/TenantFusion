@@ -114,6 +114,9 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")
     implementation(libs.spring.boot.starter.validation)
     implementation(project(":backend:components:event-component:jdbc-event-component"))
+    implementation(project(":backend:components:notification-component:jpa-notification-component"))
+    implementation(project(":backend:components:notification-component:sse-notification-component"))
+    implementation(project(":backend:components:notification-component:long-polling-notification-component"))
 //    implementation(libs.spring.boot.starter.cache)
 //    implementation(libs.spring.boot.starter.data.redis)
 

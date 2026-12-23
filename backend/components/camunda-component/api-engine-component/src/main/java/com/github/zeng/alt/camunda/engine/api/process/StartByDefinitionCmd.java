@@ -20,6 +20,9 @@ public class StartByDefinitionCmd implements Serializable {
      */
     private String processDefinitionKey;
 
+    /** 已选择的部署版本。省略时按编码启动最新版本。 */
+    private String processDefinitionId;
+
     /**
      * 业务Key
      */

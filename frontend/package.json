@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "test": "node --test src",
     "lint:fix": "eslint --fix",
     "postinstall": "npx simple-git-hooks",
     "up": "taze major -I"
@@ -23,7 +24,7 @@
     "@formkit/vue": "^2.8.0",
     "@lezer/highlight": "1.2.3",
     "@vueuse/core": "^14.2.1",
-    "@zeng-alt/camunda7-ui": "^1.0.9",
+    "@zeng-alt/camunda7-ui": "file:vendor/zeng-alt-camunda7-ui-1.0.9-split.5782f52.tgz",
     "@zeng-alt/formkit-form-builder": "^2.0.2",
     "@zeng-alt/vue-spel-query-builder": "1.2.0",
     "axios": "^1.19.0",

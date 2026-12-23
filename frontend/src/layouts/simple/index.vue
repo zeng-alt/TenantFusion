@@ -9,6 +9,7 @@
 <template>
   <div class="wh-full flex">
     <aside
+      v-if="!compactFlow"
       class="flex-col flex-shrink-0 transition-width-300"
       :class="appStore.collapsed ? 'w-64' : 'w-220'"
       border-r="1px solid light_border dark:dark_border"
@@ -26,6 +27,7 @@
 import { useAppStore } from '@/store'
 import SideBar from './sidebar/index.vue'
 
+defineProps({ compactFlow: Boolean })
 const appStore = useAppStore()
 </script>
 

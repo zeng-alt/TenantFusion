@@ -189,7 +189,8 @@ defineExpose({
         :scroll-x="800"
         :columns="columns"
         :get-data="getData"
-        class="wf-select__table"
+        :flex-height="false"
+        :max-height="320"
         @on-checked="handleChecked"
         @on-data-change="handleDataChange"
       >
@@ -227,9 +228,5 @@ defineExpose({
 
 .wf-select__input {
   flex: 1;
-}
-
-.wf-select__table {
-  height: 480px;
 }
 </style>

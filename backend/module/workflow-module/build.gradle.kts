@@ -5,6 +5,7 @@ plugins {
 description = "工作流应用模块"
 
 dependencies {
+    api(project(":backend:components:notification-component:api-notification-component"))
     implementation(project(":backend:components:log-component:api-log-component"))
     api(project(":backend:components:security-component:api-security-component"))
     implementation(project(":backend:components:security-component:xss-security-component"))

@@ -1,126 +1,74 @@
 <template>
-  <div v-if="taskForms?.length" class="space-y-12">
-    <div
-      v-for="task in taskForms"
-      :key="task.taskDefinitionKey"
-      class="mb-12 last:mb-0"
-    >
-      <div class="mb-6 text-13 font-600">
-        {{ task.taskName || task.taskDefinitionKey }}
-      </div>
-      <FormRenderer
-        v-if="task.formType === 'FORM_TEMPLATE' && task.definition"
-        v-bind="formBuilderTheme"
-        :config="formBuilderConfig"
-        :model-value="taskFormValues[task.taskDefinitionKey]"
-        :definition="task.definition"
-        :http="request"
-        :actions="false"
-        label-position="top"
-        @update:model-value="val => taskFormValues[task.taskDefinitionKey] = val"
+  <FormRenderer
+    v-if="form.definition"
+    ref="renderer" v-bind="theme" v-model="values" :config="config" :disabled="disabled"
+    :definition="form.definition" :http="request" :actions="false" label-position="top"
+  />
+  <component
+    :is="external" v-else-if="external" ref="renderer"
+    v-model="values" :task-id="form.taskId" :disabled="disabled"
+  />
+  <div v-else-if="fields.length" class="flow-stack">
+    <label v-for="field in fields" :key="field.id" class="flow-stack">
+      {{ field.label || field.id }}
+      <NSelect
+        v-if="field.type === 'enum'" v-model:value="values[field.id]" :disabled="disabled || field.readOnly"
+        :options="field.values || field.enumValues" label-field="name" value-field="id" clearable
       />
-      <component
-        :is="getFormKeyComponent(task.formKey)"
-        v-else-if="task.formType === 'FORM_KEY' && task.formKey"
-        :ref="el => setFormKeyRef(el, task.taskDefinitionKey)"
-        :task-id="task.taskId"
+      <NInputNumber v-else-if="field.type === 'long'" v-model:value="values[field.id]" :precision="0" :disabled="disabled || field.readOnly" />
+      <NSwitch v-else-if="field.type === 'boolean'" v-model:value="values[field.id]" :disabled="disabled || field.readOnly" />
+      <NDatePicker
+        v-else-if="field.type === 'date'" v-model:formatted-value="values[field.id]" clearable
+        :value-format="field.datePattern || 'yyyy-MM-dd'" :disabled="disabled || field.readOnly"
       />
-      <FormPreview
-        v-else-if="task.formType === 'FORM_DATA' && task.fields?.length"
-        :fields="task.fields"
-        :show-reset="false"
-        :show-submit="false"
-      />
-      <div v-else class="text-12 text-gray-400">
-        未定义表单
-      </div>
-    </div>
+      <NInput v-else v-model:value="values[field.id]" :disabled="disabled || field.readOnly" />
+    </label>
   </div>
-  <div v-else class="py-20 text-center text-12 text-gray-400">
-    暂无任务表单
-  </div>
+  <NAlert v-else type="warning">
+    无法加载表单，请检查表单配置。
+  </NAlert>
 </template>
 
 <script setup>
 import { FormRenderer } from '@zeng-alt/formkit-form-builder/renderer'
-import { defineAsyncComponent, markRaw, onBeforeUpdate, ref, watch } from 'vue'
+import { NAlert, NDatePicker, NInput, NInputNumber, NSelect, NSwitch } from 'naive-ui'
+import { defineAsyncComponent, ref } from 'vue'
 import { useFormBuilderTheme } from '@/composables/useFormBuilderTheme'
 import { request } from '@/utils'
 import { createFormBuilderConfig } from '@/views/template/form/formBuilderConfig'
 
-defineOptions({ name: 'TaskFormPanel' })
+const props = defineProps({ form: { type: Object, required: true }, disabled: Boolean })
+const values = defineModel({ type: Object, required: true })
+const config = createFormBuilderConfig()
+const theme = useFormBuilderTheme()
+const renderer = ref(null)
+const modules = import.meta.glob('/src/views/**/*.vue')
+const key = props.form.formKey
+const loader = key && modules[key.startsWith('/') ? key : `/src/views/${key}`]
+const external = loader && defineAsyncComponent(loader)
+const fields = Array.isArray(props.form.fields) ? props.form.fields : []
 
-const props = defineProps({
-  /** 任务表单定义列表 */
-  taskForms: {
-    type: Array,
-    default: () => [],
-  },
-})
-
-const FormPreview = defineAsyncComponent(() => import('@/components/workflow/camunda/form-preview').then(m => m.FormPreview))
-
-const formBuilderConfig = createFormBuilderConfig()
-const formBuilderTheme = useFormBuilderTheme()
-
-/** 动态加载 FORM_KEY 对应的外部表单组件（路径以 /src/views/ 开头） */
-const viewModules = import.meta.glob('/src/views/**/*.vue')
-const formKeyComponentCache = new Map()
-
-function getFormKeyComponent(formKey) {
-  if (!formKey)
-    return null
-  const key = formKey.startsWith('/') ? formKey : `/src/views/${formKey}`
-  if (formKeyComponentCache.has(key))
-    return formKeyComponentCache.get(key)
-  const loader = viewModules[key]
-  if (!loader)
-    return null
-  const component = markRaw(defineAsyncComponent(loader))
-  formKeyComponentCache.set(key, component)
-  return component
+for (const field of fields) {
+  if (values.value[field.id] != null)
+    continue
+  const initial = field.defaultValue
+  if (field.type === 'boolean')
+    values.value[field.id] = String(initial) === 'true'
+  else if (initial != null && initial !== '')
+    values.value[field.id] = field.type === 'long' ? Number(initial) : initial
 }
 
-/** FORM_TEMPLATE 表单填写值：key = taskDefinitionKey，value = 表单数据对象 */
-const taskFormValues = ref({})
-
-/** FORM_KEY 组件实例引用：key = taskDefinitionKey */
-const formKeyRefs = ref({})
-
-onBeforeUpdate(() => {
-  formKeyRefs.value = {}
-})
-
-watch(() => props.taskForms, () => {
-  taskFormValues.value = {}
-  formKeyRefs.value = {}
-}, { deep: true })
-
-function setFormKeyRef(el, key) {
-  if (el)
-    formKeyRefs.value[key] = el
-}
-
-/** 收集所有表单数据并合并为流程变量对象 */
-function getFormValues() {
-  const variables = {}
-  props.taskForms.forEach((task) => {
-    const key = task.taskDefinitionKey
-    if (task.formType === 'FORM_TEMPLATE') {
-      const data = taskFormValues.value[key]
-      if (data && typeof data === 'object')
-        Object.assign(variables, data)
-    }
-    else if (task.formType === 'FORM_KEY') {
-      const formKeyRef = formKeyRefs.value[key]
-      if (formKeyRef && typeof formKeyRef.getData === 'function') {
-        const data = formKeyRef.getData()
-        if (data && typeof data === 'object')
-          Object.assign(variables, data)
-      }
-    }
-  })
-  return variables
+async function getFormValues() {
+  if (!renderer.value && !fields.length)
+    throw new Error('表单尚未加载完成')
+  if (await renderer.value?.validate?.() === false)
+    throw new Error('请完善当前表单的必填项')
+  for (const field of fields) {
+    const value = values.value[field.id]
+    if (field.required && (value == null || value === ''))
+      throw new Error(`请填写${field.label || field.id}`)
+  }
+  return renderer.value?.getData?.() ?? values.value
 }
 
 defineExpose({ getFormValues })

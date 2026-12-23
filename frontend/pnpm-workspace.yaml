@@ -18,7 +18,6 @@ minimumReleaseAgeExclude:
   - '@formkit/validation@2.8.0'
   - '@formkit/vue@2.8.0'
   - '@zeng-alt/formkit-form-builder@2.0.0 || 2.0.2'
-  - '@zeng-alt/camunda7-ui@1.0.9'
   - '@zeng-alt/vue-spel-query-builder@1.2.0'
 
 shellEmulator: true

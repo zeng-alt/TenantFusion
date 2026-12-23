@@ -75,4 +75,6 @@ public interface FormTemplateVersionRepository extends BaseRepository<FormTempla
      * @param formTemplateId 表单模板ID
      */
     void deleteByFormTemplateId(Long formTemplateId);
+
+    List<FormTemplateVersionEntity> findByStatus(FormTemplateVersionStatus status);
 }

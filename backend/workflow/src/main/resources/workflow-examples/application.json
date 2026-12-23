@@ -1,0 +1,132 @@
+{
+  "labelPlacement": "top",
+  "labelWidth": 120,
+  "formSize": "medium",
+  "fields": [
+    {
+      "fieldKey": "title",
+      "fieldLabel": "采购事项",
+      "fieldType": "STRING",
+      "colSpan": 24,
+      "sortOrder": 0,
+      "required": true,
+      "hidden": false,
+      "readonly": false,
+      "placeholder": "例如 研发部新增图形工作站"
+    },
+    {
+      "fieldKey": "department",
+      "fieldLabel": "使用部门",
+      "fieldType": "SELECT",
+      "colSpan": 12,
+      "sortOrder": 1,
+      "required": true,
+      "hidden": false,
+      "readonly": false,
+      "options": [
+        {
+          "label": "研发部",
+          "value": "研发部",
+          "sortOrder": 0
+        },
+        {
+          "label": "运营部",
+          "value": "运营部",
+          "sortOrder": 1
+        },
+        {
+          "label": "综合部",
+          "value": "综合部",
+          "sortOrder": 2
+        }
+      ]
+    },
+    {
+      "fieldKey": "amount",
+      "fieldLabel": "采购预算（元）",
+      "fieldType": "NUMBER",
+      "colSpan": 12,
+      "sortOrder": 2,
+      "required": true,
+      "hidden": false,
+      "readonly": false,
+      "placeholder": "达到 20,000 元需比价及终审",
+      "fieldProps": "{\"min\":1,\"precision\":2}"
+    },
+    {
+      "fieldKey": "requiredDate",
+      "fieldLabel": "期望交付日期",
+      "fieldType": "DATE",
+      "colSpan": 12,
+      "sortOrder": 3,
+      "required": true,
+      "hidden": false,
+      "readonly": false
+    },
+    {
+      "fieldKey": "location",
+      "fieldLabel": "交付地点",
+      "fieldType": "STRING",
+      "colSpan": 12,
+      "sortOrder": 4,
+      "required": true,
+      "hidden": false,
+      "readonly": false,
+      "placeholder": "楼栋、楼层和工位"
+    },
+    {
+      "fieldKey": "items",
+      "fieldLabel": "设备明细",
+      "fieldType": "LIST",
+      "colSpan": 24,
+      "sortOrder": 5,
+      "required": true,
+      "hidden": false,
+      "readonly": false,
+      "children": [
+        {
+          "fieldKey": "equipment",
+          "fieldLabel": "设备名称",
+          "fieldType": "STRING",
+          "colSpan": 8,
+          "sortOrder": 0,
+          "required": true,
+          "hidden": false,
+          "readonly": false
+        },
+        {
+          "fieldKey": "specification",
+          "fieldLabel": "规格型号",
+          "fieldType": "STRING",
+          "colSpan": 10,
+          "sortOrder": 1,
+          "required": true,
+          "hidden": false,
+          "readonly": false
+        },
+        {
+          "fieldKey": "quantity",
+          "fieldLabel": "数量",
+          "fieldType": "NUMBER",
+          "colSpan": 6,
+          "sortOrder": 2,
+          "required": true,
+          "hidden": false,
+          "readonly": false,
+          "fieldProps": "{\"min\":1,\"precision\":0}"
+        }
+      ]
+    },
+    {
+      "fieldKey": "reason",
+      "fieldLabel": "采购理由",
+      "fieldType": "TEXTAREA",
+      "colSpan": 24,
+      "sortOrder": 6,
+      "required": true,
+      "hidden": false,
+      "readonly": false,
+      "placeholder": "说明用途、现有设备缺口及预算依据"
+    }
+  ]
+}

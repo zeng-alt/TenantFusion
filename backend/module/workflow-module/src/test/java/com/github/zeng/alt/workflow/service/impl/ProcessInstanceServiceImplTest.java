@@ -33,7 +33,8 @@ class ProcessInstanceServiceImplTest {
     private final ProcessInstanceApi instances = mock(ProcessInstanceApi.class);
 
     private ProcessInstanceServiceImpl service(DataPermissionQuery scope) {
-        return new ProcessInstanceServiceImpl(instances, mock(StartProcessApi.class), resource -> () -> Either.right(scope));
+        return new ProcessInstanceServiceImpl(instances, mock(StartProcessApi.class), resource -> () -> Either.right(scope),
+                mock(AssignmentService.class), mock(), mock());
     }
 
     @Test

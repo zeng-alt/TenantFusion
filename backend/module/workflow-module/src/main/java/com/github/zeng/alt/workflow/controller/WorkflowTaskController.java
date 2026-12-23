@@ -6,6 +6,9 @@ import com.github.zeng.alt.log.BusinessType;
 import com.github.zeng.alt.log.Log;
 import com.github.zeng.alt.workflow.model.*;
 import com.github.zeng.alt.workflow.service.TaskService;
+import com.github.zeng.alt.workflow.service.impl.ApprovalService;
+import com.github.zeng.alt.workflow.service.impl.WorkflowAccessService;
+import com.github.zeng.alt.tenant.api.TenantContextHolder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,22 +33,28 @@ import java.util.Map;
 public class WorkflowTaskController {
 
     private final TaskService taskService;
+    private final ApprovalService approvals;
+    private final WorkflowAccessService access;
 
     @Operation(summary = "分页查询任务")
     @GetMapping
     public PageRestResponse<TaskVO> list(@Valid @ModelAttribute TaskQuery query) {
+        query.setUserId(access.currentUser());
+        query.setTenantId(TenantContextHolder.getTenantId());
         return taskService.queryTasks(query);
     }
 
     @Operation(summary = "获取任务详情")
     @GetMapping("/{id}")
     public RestResponse<TaskVO> detail(@PathVariable String id) {
+        access.active(id);
         return RestResponse.success(taskService.getTask(id));
     }
 
     @Operation(summary = "获取任务表单定义")
     @GetMapping("/{id}/forms")
     public RestResponse<List<TaskFormDefinitionVO>> forms(@PathVariable String id) {
+        access.active(id);
         return RestResponse.success(taskService.getTaskForms(id));
     }
 
@@ -55,8 +64,7 @@ public class WorkflowTaskController {
     public RestResponse<Void> claim(
             @PathVariable String id,
             @RequestBody(required = false) ClaimTaskCmd cmd) {
-        String userId = (cmd != null && cmd.getUserId() != null) ? cmd.getUserId() : "";
-        taskService.claimTask(id, userId);
+        approvals.execute(id, new ApprovalCmd("claim", "", null, null, null));
         return RestResponse.success();
     }
 
@@ -64,7 +72,7 @@ public class WorkflowTaskController {
     @PostMapping("/{id}/unclaim")
     @Log(title = "取消认领任务", businessType = BusinessType.UPDATE)
     public RestResponse<Void> unclaim(@PathVariable String id) {
-        taskService.unclaimTask(id);
+        approvals.execute(id, new ApprovalCmd("unclaim", "", null, null, null));
         return RestResponse.success();
     }
 
@@ -72,7 +80,9 @@ public class WorkflowTaskController {
     @PostMapping("/complete")
     @Log(title = "完成任务", businessType = BusinessType.UPDATE, excludeParamNames = "variables")
     public RestResponse<Void> complete(@Valid @RequestBody CompleteTaskCmd cmd) {
-        taskService.completeTask(cmd);
+        final Object action = cmd.getVariables() == null ? null : cmd.getVariables().get("action");
+        approvals.execute(cmd.getTaskId(), new ApprovalCmd(
+                "reject".equals(action) ? "reject" : "approve", cmd.getComment(), null, null, cmd.getVariables()));
         return RestResponse.success();
     }
 
@@ -82,7 +92,7 @@ public class WorkflowTaskController {
     public RestResponse<Void> delegate(
             @PathVariable String id,
             @Valid @RequestBody DelegateTaskCmd cmd) {
-        taskService.delegateTask(id, cmd.getUserId());
+        approvals.execute(id, new ApprovalCmd("delegate", "", cmd.getUserId(), null, null));
         return RestResponse.success();
     }
 
@@ -92,7 +102,7 @@ public class WorkflowTaskController {
     public RestResponse<Void> resolve(
             @PathVariable String id,
             @RequestBody(required = false) Map<String, Object> variables) {
-        taskService.resolveTask(id, variables);
+        approvals.execute(id, new ApprovalCmd("resolve", "", null, null, variables));
         return RestResponse.success();
     }
 
@@ -102,7 +112,7 @@ public class WorkflowTaskController {
     public RestResponse<Void> assign(
             @PathVariable String id,
             @Parameter(description = "目标用户ID") @RequestParam String userId) {
-        taskService.assignTask(id, userId);
+        approvals.execute(id, new ApprovalCmd("transfer", "", userId, null, null));
         return RestResponse.success();
     }
 
@@ -112,6 +122,7 @@ public class WorkflowTaskController {
             @PathVariable String id,
             @Valid @ModelAttribute WorkflowPageQuery.LegacyQuery query) {
         final var pagination = query.toPageQuery();
+        access.participant(taskService.getTask(id).getProcessInstanceId());
         return taskService.getComments(id, pagination.getPageNo(), pagination.getPageSize());
     }
 
@@ -122,7 +133,7 @@ public class WorkflowTaskController {
             @PathVariable String id,
             @Parameter(description = "流程实例ID") @RequestParam(required = false) String processInstanceId,
             @RequestBody String message) {
-        taskService.addComment(id, processInstanceId, message);
+        taskService.addComment(id, access.active(id).getProcessInstanceId(), message);
         return RestResponse.success();
     }
 }

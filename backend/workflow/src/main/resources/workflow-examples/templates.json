@@ -1,0 +1,411 @@
+[
+  {
+    "version": 2,
+    "id": "demo_purchase_technical",
+    "name": "设备采购 · 技术评审",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "technical_specNotes",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "textarea",
+          "name": "specNotes",
+          "label": "规格及兼容性意见",
+          "props": {
+            "size": "medium",
+            "placeholder": "确认性能、接口和系统兼容性"
+          },
+          "validation": [
+            {
+              "rule": "required",
+              "message": "请填写规格及兼容性意见"
+            }
+          ]
+        },
+        {
+          "id": "technical_warranty",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "warranty",
+          "label": "质保要求",
+          "props": {
+            "size": "medium",
+            "placeholder": "例如 整机三年上门"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  },
+  {
+    "version": 2,
+    "id": "demo_purchase_budget",
+    "name": "设备采购 · 预算审核",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "budget_budgetCode",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "budgetCode",
+          "label": "预算科目",
+          "props": {
+            "size": "medium",
+            "placeholder": "填写成本中心或项目预算编号"
+          },
+          "validation": [
+            {
+              "rule": "required",
+              "message": "请填写预算科目"
+            }
+          ]
+        },
+        {
+          "id": "budget_budgetNotes",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "textarea",
+          "name": "budgetNotes",
+          "label": "预算核对说明",
+          "props": {
+            "size": "medium",
+            "placeholder": "核对预算余额、税费和资金来源"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  },
+  {
+    "version": 2,
+    "id": "demo_purchase_sourcing",
+    "name": "设备采购 · 大额采购比价",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "sourcing_supplier",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "supplier",
+          "label": "拟选供应商",
+          "props": {
+            "size": "medium",
+            "placeholder": "供应商全称"
+          },
+          "validation": [
+            {
+              "rule": "required",
+              "message": "请填写拟选供应商"
+            }
+          ]
+        },
+        {
+          "id": "sourcing_quoteAmount",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "number",
+          "name": "quoteAmount",
+          "label": "含税报价（元）",
+          "props": {
+            "size": "medium",
+            "placeholder": "含配送和安装费用",
+            "min": 0,
+            "precision": 2
+          }
+        },
+        {
+          "id": "sourcing_quoteNotes",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "textarea",
+          "name": "quoteNotes",
+          "label": "比价依据",
+          "props": {
+            "size": "medium",
+            "placeholder": "记录其他报价和选择理由"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  },
+  {
+    "version": 2,
+    "id": "demo_purchase_authorize",
+    "name": "设备采购 · 大额采购终审",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "authorize_orderNumber",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "orderNumber",
+          "label": "采购订单号",
+          "props": {
+            "size": "medium",
+            "placeholder": "例如 PO-2027-001"
+          },
+          "validation": [
+            {
+              "rule": "required",
+              "message": "请填写采购订单号"
+            }
+          ]
+        },
+        {
+          "id": "authorize_approvalScope",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "textarea",
+          "name": "approvalScope",
+          "label": "终审说明",
+          "props": {
+            "size": "medium",
+            "placeholder": "确认供应商、金额和交付约定"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  },
+  {
+    "version": 2,
+    "id": "demo_purchase_acceptance",
+    "name": "设备采购 · 到货验收",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "acceptance_inspectionResult",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "radio",
+          "name": "inspectionResult",
+          "label": "验收结果",
+          "props": {
+            "size": "medium"
+          },
+          "options": [
+            {
+              "label": "合格，转入资产登记",
+              "value": "accepted"
+            },
+            {
+              "label": "不合格，发起退换",
+              "value": "replace"
+            }
+          ],
+          "validation": [
+            {
+              "rule": "required",
+              "message": "请填写验收结果"
+            }
+          ]
+        },
+        {
+          "id": "acceptance_inspectionNotes",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "textarea",
+          "name": "inspectionNotes",
+          "label": "验收记录",
+          "props": {
+            "size": "medium",
+            "placeholder": "记录到货数量、设备状态或退换原因"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  },
+  {
+    "version": 2,
+    "id": "demo_purchase_replacement",
+    "name": "设备采购 · 退换处理",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "replacement_replacementNote",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "textarea",
+          "name": "replacementNote",
+          "label": "退换处理记录",
+          "props": {
+            "size": "medium",
+            "placeholder": "填写问题、处理方式和重新送达时间"
+          },
+          "validation": [
+            {
+              "rule": "required",
+              "message": "请填写退换处理记录"
+            }
+          ]
+        },
+        {
+          "id": "replacement_replacementRef",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "replacementRef",
+          "label": "退换单号",
+          "props": {
+            "size": "medium",
+            "placeholder": "填写厂商或物流单号"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  },
+  {
+    "version": 2,
+    "id": "demo_purchase_archive",
+    "name": "设备采购 · 资产入账",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "archive_assetCode",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "assetCode",
+          "label": "资产编号",
+          "props": {
+            "size": "medium",
+            "placeholder": "填写资产编号或登记批次"
+          },
+          "validation": [
+            {
+              "rule": "required",
+              "message": "请填写资产编号"
+            }
+          ]
+        },
+        {
+          "id": "archive_custodian",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "custodian",
+          "label": "领用人及保管位置",
+          "props": {
+            "size": "medium",
+            "placeholder": "填写姓名、部门及实际使用地点"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  },
+  {
+    "version": 2,
+    "id": "demo_purchase_tracking",
+    "name": "设备采购 · 采购跟踪台账",
+    "root": {
+      "id": "root",
+      "category": "container",
+      "type": "group",
+      "renderAs": "formkit",
+      "dataType": "object",
+      "children": [
+        {
+          "id": "tracking_trackingRef",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "text",
+          "name": "trackingRef",
+          "label": "合同或运单号",
+          "props": {
+            "size": "medium",
+            "placeholder": "供各办理人共同查询"
+          }
+        },
+        {
+          "id": "tracking_trackingNotes",
+          "category": "field",
+          "renderAs": "cmp",
+          "type": "textarea",
+          "name": "trackingNotes",
+          "label": "跟进记录",
+          "props": {
+            "size": "medium",
+            "placeholder": "记录供应商承诺、到货进度和跟进事项"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "labelAlign": "top",
+      "size": "medium",
+      "showReset": false
+    }
+  }
+]

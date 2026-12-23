@@ -1,71 +1,23 @@
 <template>
-  <CommonPage>
-    <MeCrud
-      ref="$table"
-      v-model:query-items="queryItems"
-      :columns="columns"
-      :get-data="api.done"
-      row-key="id"
-      :scroll-x="1400"
-    >
-      <MeQueryItem label="流程名称" :label-width="70">
-        <NInput
-          v-model:value="queryItems.name"
-          type="text"
-          placeholder="请输入流程名称"
-          clearable
-        />
-      </MeQueryItem>
-      <MeQueryItem label="业务Key" :label-width="65">
-        <NInput
-          v-model:value="queryItems.businessKey"
-          type="text"
-          placeholder="请输入业务Key"
-          clearable
-        />
-      </MeQueryItem>
-      <MeQueryItem label="发起人" :label-width="50">
-        <NInput
-          v-model:value="queryItems.initiator"
-          type="text"
-          placeholder="请输入发起人"
-          clearable
-        />
-      </MeQueryItem>
-      <MeQueryItem label="处理结果" :label-width="65">
-        <NSelect
-          v-model:value="queryItems.action"
-          clearable
-          :options="actionOptions"
-          placeholder="请选择处理结果"
-        />
-      </MeQueryItem>
-    </MeCrud>
-  </CommonPage>
+  <FlowList :columns="columns" :get-data="api.done" :scroll-x="1100" :action-options="actionOptions" />
 </template>
 
 <script setup>
-import { NButton, NInput, NSelect } from 'naive-ui'
-import { h, onMounted, ref } from 'vue'
+import { NButton } from 'naive-ui'
+import { h } from 'vue'
 import { useRouter } from 'vue-router'
-import { CommonPage, MeCrud, MeQueryItem } from '@/components'
 import api from '../api'
-import { ACTION_MAP, renderActionTag } from '../renderers'
+import FlowList from '../components/FlowList.vue'
+import { ACTION_MAP, renderActionTag, renderFlowName } from '../renderers'
 
 defineOptions({ name: 'MyFlowDone' })
 
 const router = useRouter()
-const $table = ref(null)
-const queryItems = ref({})
 
-const actionOptions = Object.entries(ACTION_MAP).map(([value, cfg]) => ({
+const actionOptions = Object.entries(ACTION_MAP).filter(([key]) => ['approve', 'reject', 'return', 'delegate', 'addSign', 'removeSign', 'resolve', 'signed', 'transfer', 'completed'].includes(key)).map(([value, cfg]) => ({
   label: cfg.text,
   value,
 }))
-
-onMounted(() => {
-  $table.value?.handleSearch()
-})
 
 function handleDetail(processInstanceId) {
   router.push({ path: `/my-flow/detail/${processInstanceId}` })
@@ -75,20 +27,8 @@ const columns = [
   {
     title: '流程名称',
     key: 'processDefinitionName',
-    width: 180,
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '流程定义Key',
-    key: 'processDefinitionKey',
-    width: 180,
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '业务Key',
-    key: 'businessKey',
-    width: 160,
-    ellipsis: { tooltip: true },
+    minWidth: 220,
+    render: renderFlowName,
   },
   {
     title: '发起人',
@@ -113,8 +53,8 @@ const columns = [
     ellipsis: { tooltip: true },
   },
   {
-    title: '完成时间',
-    key: 'endTime',
+    title: '办理时间',
+    key: 'occurredAt',
     width: 200,
   },
   {

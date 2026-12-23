@@ -37,7 +37,8 @@ final class ProcessInstanceOwnership {
     }
 
     static void checkVariables(Map<String, Object> variables) {
-        if (variables != null && (variables.containsKey(OWNER) || variables.containsKey(DEPARTMENT))) {
+        if (variables != null && variables.keySet().stream().anyMatch(key ->
+                OWNER.equals(key) || DEPARTMENT.equals(key) || key.startsWith("__wf") || "initiator".equals(key))) {
             throw new AccessDeniedException("流程实例归属由服务端维护");
         }
     }

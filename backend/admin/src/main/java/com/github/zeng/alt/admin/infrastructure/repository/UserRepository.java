@@ -15,6 +15,8 @@ public interface UserRepository extends BaseRepository<User, Long> {
 
     /** 认证时预取角色，原生环境不生成 Hibernate 运行时关联代理。 */
     @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
+    List<User> findByTenantByAndEnabledTrueOrderByUsernameAsc(String tenant);
+
     Optional<User> findByUsername(String username);
 
     /** 读取用户资料时预取角色。 */

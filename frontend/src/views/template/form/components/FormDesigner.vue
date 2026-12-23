@@ -1,52 +1,33 @@
 <template>
   <div class="h-full w-full flex flex-col">
-    <div
-      class="flex items-center justify-between border-b border-gray-200 px-16 py-8 dark:border-gray-700"
-    >
-      <div class="flex items-center">
-        <i class="i-carbon:draw text-18" />
-        <span class="ml-8 text-16 font-600">
-          {{ form?.name || '未命名表单' }}
-        </span>
-        <NTag v-if="form" size="small" type="primary" bordered class="ml-8">
-          v{{ form?.version ?? 1 }}
-        </NTag>
-      </div>
-      <NSpace>
-        <NButton @click="handleClose">
-          取消
-        </NButton>
-        <NButton type="primary" ghost :loading="saving" @click="handleSave">
-          保存
-        </NButton>
-        <NButton type="primary" :loading="saving" @click="handleSaveAndPublish">
-          保存并发布
-        </NButton>
-      </NSpace>
-    </div>
+    <DesignerHeader
+      :title="form?.name || '未命名表单'" :code="form?.code"
+      :version="versionNumber" :status="status" :saving="saving" :ready="ready"
+      @close="handleClose" @save="handleSave" @publish="handleSaveAndPublish"
+    />
 
-    <div v-if="loading" class="flex flex-1 items-center justify-center">
+    <div v-if="phase === 'loading'" class="flex flex-1 items-center justify-center">
       <NSpin />
     </div>
-    <div v-else class="form-builder-body min-h-0 flex-1 overflow-hidden">
+    <DesignerLoadError v-else-if="phase === 'error'" @retry="load" @close="handleClose" />
+    <DesignerCanvas v-else>
       <BuilderProvider v-bind="formBuilderTheme" :config="formBuilderConfig">
         <FormBuilder v-model="definition" />
       </BuilderProvider>
-    </div>
+    </DesignerCanvas>
   </div>
 </template>
 
 <script setup>
 import { BuilderProvider, FormBuilder } from '@zeng-alt/formkit-form-builder'
-import {
-  NButton,
-  NSpace,
-  NSpin,
-  NTag,
-} from 'naive-ui'
+import { NSpin } from 'naive-ui'
 import { onMounted, ref } from 'vue'
 import { useFormBuilderTheme } from '@/composables/useFormBuilderTheme'
 import { randomInt } from '@/utils'
+import DesignerCanvas from '../../components/DesignerCanvas.vue'
+import DesignerHeader from '../../components/DesignerHeader.vue'
+import DesignerLoadError from '../../components/DesignerLoadError.vue'
+import { useDesignerDraft } from '../../useDesignerDraft'
 import api from '../api'
 import { createFormBuilderConfig } from '../formBuilderConfig'
 
@@ -91,8 +72,7 @@ function deepClone(value) {
   return value ? JSON.parse(JSON.stringify(value)) : value
 }
 
-const loading = ref(true)
-const saving = ref(false)
+const saving = ref(null)
 
 const form = ref(props.template)
 
@@ -107,44 +87,30 @@ function createDefaultDefinition() {
   }
 }
 
-const definition = ref(createDefaultDefinition())
+const { draft: definition, versionNumber, status, phase, ready, load } = useDesignerDraft({
+  versionId: props.template?.versionId,
+  field: 'definition',
+  readVersion: api.versionDetail,
+  createDefault: createDefaultDefinition,
+})
 
 const formBuilderConfig = createFormBuilderConfig()
 const formBuilderTheme = useFormBuilderTheme()
 
-onMounted(async () => {
-  try {
-    definition.value = await loadDefinition()
-  }
-  catch (error) {
-    console.error(error)
-    $message.error('加载表单定义失败')
-    definition.value = createDefaultDefinition()
-  }
-  finally {
-    loading.value = false
-  }
-})
-
-async function loadDefinition() {
-  const f = form.value
-  if (!f?.formTemplateId)
-    return createDefaultDefinition()
-  const { data } = await api.versionDetail(f.versionId)
-  f.version = data.version
-  return data?.definition || createDefaultDefinition()
-}
+onMounted(load)
 
 function handleClose() {
   emit('close')
 }
 
 async function doSave(publish) {
-  if (saving.value)
+  if (!ready.value || saving.value)
     return
-  saving.value = true
+  saving.value = publish ? 'publish' : 'draft'
   try {
-    await persist(form.value?.formTemplateId, publish)
+    const version = await persist(form.value?.formTemplateId, publish)
+    versionNumber.value = version.version
+    status.value = version.status
     onPersisted(publish)
   }
   catch (error) {
@@ -152,7 +118,7 @@ async function doSave(publish) {
     $message.error(`${publish ? '保存并发布' : '保存'}失败: ${error?.message || error}`)
   }
   finally {
-    saving.value = false
+    saving.value = null
   }
 }
 
@@ -166,7 +132,6 @@ async function persist(id, publish) {
 function onPersisted(publish) {
   if (publish) {
     emit('saved')
-    emit('close')
     $message.success('保存并发布成功')
   }
   else {
@@ -182,14 +147,3 @@ function handleSaveAndPublish() {
   doSave(true)
 }
 </script>
-
-<style scoped>
-.form-builder-body {
-  container-type: size;
-}
-
-/* 组件默认占用整个视口，嵌入时应使用页面工具栏下方的剩余高度。 */
-.form-builder-body :deep(.n-layout.h-screen) {
-  height: 100cqh;
-}
-</style>

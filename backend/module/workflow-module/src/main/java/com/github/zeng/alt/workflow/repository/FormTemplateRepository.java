@@ -20,6 +20,8 @@ public interface FormTemplateRepository extends BaseRepository<FormTemplateEntit
      */
     boolean existsByCode(String code);
 
+    java.util.List<FormTemplateEntity> findByFormTemplateIdIn(java.util.Collection<Long> ids);
+
     /**
      * 按模板编码查询（编码全局唯一）
      *

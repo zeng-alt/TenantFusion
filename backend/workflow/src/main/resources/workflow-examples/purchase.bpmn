@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="EquipmentPurchase" targetNamespace="https://tenantfusion.local/examples">
+  <bpmn:process id="demo_equipment_purchase" name="设备采购与验收（示例）" isExecutable="true" camunda:historyTimeToLive="30">
+    <bpmn:extensionElements>
+      <camunda:properties>
+        <camunda:property name="globalForm.type" value="camunda"/>
+        <camunda:property name="globalForm.formRef" value="demo_purchase_tracking"/>
+        <camunda:property name="globalForm.binding" value="version"/>
+        <camunda:property name="globalForm.version" value="1"/>
+      </camunda:properties>
+    </bpmn:extensionElements>
+    <bpmn:startEvent id="begin" name="提交采购">
+      <bpmn:outgoing>apply</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:parallelGateway id="parallel">
+      <bpmn:incoming>apply</bpmn:incoming>
+      <bpmn:outgoing>toTech</bpmn:outgoing>
+      <bpmn:outgoing>toBudget</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="technical" name="技术评审"
+        camunda:assignee="${initiator == 'alice' ? 'bob' : 'alice'}" camunda:dueDate="P2D"
+        camunda:formRef="demo_purchase_technical" camunda:formRefBinding="version" camunda:formRefVersion="1">
+      <bpmn:incoming>toTech</bpmn:incoming>
+      <bpmn:outgoing>techEnd</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="budget" name="预算审核"
+        camunda:assignee="${initiator == 'admin' ? 'bob' : 'admin'}" camunda:dueDate="P2D"
+        camunda:formRef="demo_purchase_budget" camunda:formRefBinding="version" camunda:formRefVersion="1">
+      <bpmn:incoming>toBudget</bpmn:incoming>
+      <bpmn:outgoing>budgetEnd</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="join">
+      <bpmn:incoming>techEnd</bpmn:incoming>
+      <bpmn:incoming>budgetEnd</bpmn:incoming>
+      <bpmn:outgoing>reviews</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:exclusiveGateway id="amountGate" name="预算 ≥ 2 万元？" default="standard">
+      <bpmn:incoming>reviews</bpmn:incoming>
+      <bpmn:outgoing>large</bpmn:outgoing>
+      <bpmn:outgoing>standard</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="sourcing" name="供应商比价"
+        camunda:assignee="${initiator == 'alice' ? 'bob' : 'alice'}" camunda:dueDate="P2D"
+        camunda:formRef="demo_purchase_sourcing" camunda:formRefBinding="version" camunda:formRefVersion="1">
+      <bpmn:incoming>large</bpmn:incoming>
+      <bpmn:outgoing>toOrder</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="authorize" name="采购终审"
+        camunda:assignee="${initiator == 'admin' ? 'bob' : 'admin'}" camunda:dueDate="P2D"
+        camunda:formRef="demo_purchase_authorize" camunda:formRefBinding="version" camunda:formRefVersion="1">
+      <bpmn:incoming>toOrder</bpmn:incoming>
+      <bpmn:outgoing>order</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="merge">
+      <bpmn:incoming>order</bpmn:incoming>
+      <bpmn:incoming>standard</bpmn:incoming>
+      <bpmn:outgoing>receive</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="acceptance" name="到货验收"
+        camunda:assignee="${initiator}" camunda:dueDate="P2D"
+        camunda:formRef="demo_purchase_acceptance" camunda:formRefBinding="version" camunda:formRefVersion="1">
+      <bpmn:incoming>receive</bpmn:incoming>
+      <bpmn:incoming>retry</bpmn:incoming>
+      <bpmn:outgoing>check</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="inspect" name="验收合格？" default="replace">
+      <bpmn:incoming>check</bpmn:incoming>
+      <bpmn:outgoing>accepted</bpmn:outgoing>
+      <bpmn:outgoing>replace</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="replacement" name="退换处理"
+        camunda:assignee="${initiator == 'alice' ? 'bob' : 'alice'}" camunda:dueDate="P2D"
+        camunda:formRef="demo_purchase_replacement" camunda:formRefBinding="version" camunda:formRefVersion="1">
+      <bpmn:incoming>replace</bpmn:incoming>
+      <bpmn:outgoing>retry</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="archive" name="资产入账"
+        camunda:assignee="${initiator == 'admin' ? 'bob' : 'admin'}" camunda:dueDate="P2D"
+        camunda:formRef="demo_purchase_archive" camunda:formRefBinding="version" camunda:formRefVersion="1">
+      <bpmn:incoming>accepted</bpmn:incoming>
+      <bpmn:outgoing>filed</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="end" name="完成入账">
+      <bpmn:incoming>filed</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="apply" sourceRef="begin" targetRef="parallel"/>
+    <bpmn:sequenceFlow id="toTech" sourceRef="parallel" targetRef="technical"/>
+    <bpmn:sequenceFlow id="toBudget" sourceRef="parallel" targetRef="budget"/>
+    <bpmn:sequenceFlow id="techEnd" sourceRef="technical" targetRef="join"/>
+    <bpmn:sequenceFlow id="budgetEnd" sourceRef="budget" targetRef="join"/>
+    <bpmn:sequenceFlow id="reviews" sourceRef="join" targetRef="amountGate"/>
+    <bpmn:sequenceFlow id="large" sourceRef="amountGate" targetRef="sourcing" name="大额">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${processForm.amount >= 20000}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="toOrder" sourceRef="sourcing" targetRef="authorize"/>
+    <bpmn:sequenceFlow id="order" sourceRef="authorize" targetRef="merge"/>
+    <bpmn:sequenceFlow id="standard" sourceRef="amountGate" targetRef="merge" name="小额直达"/>
+    <bpmn:sequenceFlow id="receive" sourceRef="merge" targetRef="acceptance"/>
+    <bpmn:sequenceFlow id="check" sourceRef="acceptance" targetRef="inspect"/>
+    <bpmn:sequenceFlow id="accepted" sourceRef="inspect" targetRef="archive" name="合格">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${execution.getVariable('inspectionResult') == 'accepted'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="replace" sourceRef="inspect" targetRef="replacement" name="不合格"/>
+    <bpmn:sequenceFlow id="retry" sourceRef="replacement" targetRef="acceptance" name="重新验收"/>
+    <bpmn:sequenceFlow id="filed" sourceRef="archive" targetRef="end"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="PurchaseDiagram">
+    <bpmndi:BPMNPlane id="PurchasePlane" bpmnElement="demo_equipment_purchase">
+      <bpmndi:BPMNShape id="begin_di" bpmnElement="begin">
+        <dc:Bounds x="30" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="5" y="226" width="86" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="parallel_di" bpmnElement="parallel">
+        <dc:Bounds x="111" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="technical_di" bpmnElement="technical">
+        <dc:Bounds x="222" y="66" width="124" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="budget_di" bpmnElement="budget">
+        <dc:Bounds x="222" y="258" width="124" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="join_di" bpmnElement="join">
+        <dc:Bounds x="404" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="amountGate_di" bpmnElement="amountGate" isMarkerVisible="true">
+        <dc:Bounds x="505" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="465" y="236" width="130" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="sourcing_di" bpmnElement="sourcing">
+        <dc:Bounds x="622" y="54" width="124" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="authorize_di" bpmnElement="authorize">
+        <dc:Bounds x="805" y="54" width="124" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="merge_di" bpmnElement="merge" isMarkerVisible="true">
+        <dc:Bounds x="990" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="acceptance_di" bpmnElement="acceptance">
+        <dc:Bounds x="1105" y="162" width="124" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="inspect_di" bpmnElement="inspect" isMarkerVisible="true">
+        <dc:Bounds x="1298" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="1328" y="239" width="89" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="replacement_di" bpmnElement="replacement">
+        <dc:Bounds x="1105" y="325" width="124" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="archive_di" bpmnElement="archive">
+        <dc:Bounds x="1415" y="162" width="124" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="end">
+        <dc:Bounds x="1592" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="1566" y="226" width="88" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="apply_di" bpmnElement="apply">
+        <di:waypoint x="66" y="200"/>
+        <di:waypoint x="111" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="toTech_di" bpmnElement="toTech">
+        <di:waypoint x="136" y="175"/>
+        <di:waypoint x="136" y="104"/>
+        <di:waypoint x="222" y="104"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="toBudget_di" bpmnElement="toBudget">
+        <di:waypoint x="136" y="225"/>
+        <di:waypoint x="136" y="296"/>
+        <di:waypoint x="222" y="296"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="techEnd_di" bpmnElement="techEnd">
+        <di:waypoint x="346" y="104"/>
+        <di:waypoint x="429" y="104"/>
+        <di:waypoint x="429" y="175"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="budgetEnd_di" bpmnElement="budgetEnd">
+        <di:waypoint x="346" y="296"/>
+        <di:waypoint x="429" y="296"/>
+        <di:waypoint x="429" y="225"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="reviews_di" bpmnElement="reviews">
+        <di:waypoint x="454" y="200"/>
+        <di:waypoint x="505" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="large_di" bpmnElement="large">
+        <di:waypoint x="530" y="175"/>
+        <di:waypoint x="530" y="92"/>
+        <di:waypoint x="622" y="92"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="539" y="65" width="64" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="toOrder_di" bpmnElement="toOrder">
+        <di:waypoint x="746" y="92"/>
+        <di:waypoint x="805" y="92"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="order_di" bpmnElement="order">
+        <di:waypoint x="929" y="92"/>
+        <di:waypoint x="1015" y="92"/>
+        <di:waypoint x="1015" y="175"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="standard_di" bpmnElement="standard">
+        <di:waypoint x="555" y="200"/>
+        <di:waypoint x="990" y="200"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="728" y="172" width="89" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="receive_di" bpmnElement="receive">
+        <di:waypoint x="1040" y="200"/>
+        <di:waypoint x="1105" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="check_di" bpmnElement="check">
+        <di:waypoint x="1229" y="200"/>
+        <di:waypoint x="1298" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="accepted_di" bpmnElement="accepted">
+        <di:waypoint x="1348" y="200"/>
+        <di:waypoint x="1415" y="200"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="1354" y="172" width="55" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="replace_di" bpmnElement="replace">
+        <di:waypoint x="1323" y="225"/>
+        <di:waypoint x="1323" y="363"/>
+        <di:waypoint x="1229" y="363"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="1242" y="336" width="74" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="retry_di" bpmnElement="retry">
+        <di:waypoint x="1167" y="325"/>
+        <di:waypoint x="1167" y="238"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="1076" y="266" width="85" height="18"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="filed_di" bpmnElement="filed">
+        <di:waypoint x="1539" y="200"/>
+        <di:waypoint x="1592" y="200"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

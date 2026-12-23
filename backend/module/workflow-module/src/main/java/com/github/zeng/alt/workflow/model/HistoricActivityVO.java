@@ -29,6 +29,9 @@ public class HistoricActivityVO implements Serializable {
     @Schema(name = "活动类型")
     private String activityType;
 
+    /** 是否被引擎取消。 */
+    private Boolean canceled;
+
     @Schema(name = "开始时间")
     private LocalDateTime startTime;
 

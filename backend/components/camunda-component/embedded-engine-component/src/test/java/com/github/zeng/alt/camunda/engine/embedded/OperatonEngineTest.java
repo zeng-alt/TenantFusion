@@ -1,12 +1,17 @@
 package com.github.zeng.alt.camunda.engine.embedded;
 
 import org.junit.jupiter.api.Test;
+import com.github.zeng.alt.camunda.engine.embedded.task.EmbeddedTaskApi;
+import com.github.zeng.alt.camunda.engine.api.task.TaskQuery;
 import com.github.zeng.alt.camunda.identity.api.CamundaUserGroupSource;
 import com.github.zeng.alt.camunda.identity.api.CamundaIdentityGroup;
 import com.github.zeng.alt.camunda.identity.api.security.CamundaIdentityAuthenticationFilter;
 import com.github.zeng.alt.camunda.engine.api.process.StartByDefinitionCmd;
 import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceInfo;
 import com.github.zeng.alt.camunda.engine.api.process.ProcessInstanceQuery;
+import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceInfo;
+import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceQuery;
+import com.github.zeng.alt.camunda.engine.embedded.history.EmbeddedHistoryApi;
 import com.github.zeng.alt.camunda.engine.embedded.process.EmbeddedProcessInstanceApi;
 import com.github.zeng.alt.camunda.engine.embedded.process.EmbeddedStartProcessApi;
 import com.github.zeng.alt.security.api.SecurityUser;
@@ -175,6 +180,75 @@ class OperatonEngineTest {
             TenantContextHolder.clear();
             engine.getRepositoryService().deleteDeployment(first.getId(), true);
             engine.getRepositoryService().deleteDeployment(second.getId(), true);
+        }
+    }
+
+    @Test
+    void filtersHistoryByExactStateBeforeCountingAndPaging() {
+        final var repository = engine.getRepositoryService();
+        final var runtime = engine.getRuntimeService();
+        final var deployment = repository.createDeployment().tenantId("history")
+                .addString("states.bpmn", legacyBpmn()).deploy();
+        try {
+            final String definition = repository.createProcessDefinitionQuery().deploymentId(deployment.getId())
+                    .singleResult().getId();
+            runtime.startProcessInstanceById(definition, "running");
+            final var suspended = runtime.startProcessInstanceById(definition, "suspended");
+            runtime.suspendProcessInstanceById(suspended.getId());
+            final var completed = runtime.startProcessInstanceById(definition, "completed");
+            final var task = engine.getTaskService().createTaskQuery().processInstanceId(completed.getId()).singleResult();
+            engine.getTaskService().complete(task.getId());
+            final var terminated = runtime.startProcessInstanceById(definition, "terminated");
+            runtime.deleteProcessInstance(terminated.getId(), "withdrawn");
+            final var history = new EmbeddedHistoryApi(engine.getHistoryService());
+            List.of("running", "suspended", "completed", "terminated").forEach(state -> {
+                final var query = HistoricProcessInstanceQuery.builder().tenantId("history").state(state).pageSize(1).build();
+                final var page = history.queryProcessInstances(query).getData();
+                assertThat(page.getTotal()).as(state).isEqualTo(1);
+                assertThat(page.getPageData()).extracting(HistoricProcessInstanceInfo::getBusinessKey)
+                        .containsExactly(state);
+            });
+            assertThat(history.getProcessInstance(suspended.getId()).getState()).isEqualTo("SUSPENDED");
+        } finally {
+            repository.deleteDeployment(deployment.getId(), true);
+        }
+    }
+
+    @Test
+    void returnsToAnEarlierTaskThenResubmitsAndResolvesDelegation() {
+        final var repository = engine.getRepositoryService();
+        final var tasks = engine.getTaskService();
+        final var runtime = engine.getRuntimeService();
+        final var api = new EmbeddedTaskApi(tasks, runtime, repository, engine.getHistoryService());
+        final String xml = legacyBpmn().replace("targetRef=\"end\"/>", """
+                targetRef="audit"/>
+                <userTask id="audit" name="Audit" camunda:assignee="manager"/>
+                <sequenceFlow id="f3" sourceRef="audit" targetRef="end"/>
+                """);
+        final var deployment = repository.createDeployment().tenantId("office").addString("back.bpmn", xml).deploy();
+        try {
+            final String definition = repository.createProcessDefinitionQuery().deploymentId(deployment.getId())
+                    .singleResult().getId();
+            final String pid = runtime.startProcessInstanceById(definition).getId();
+            final var first = api.getActiveTasks(pid).getFirst();
+            assertThat(api.query(TaskQuery.builder().id(first.getId()).userId("manager")
+                    .groups(List.of("staff", "dept:1")).tenantId("office")
+                    .build()).getData().getTotal()).isZero();
+            api.complete(first.getId(), null, "提交", "demo");
+            final var review = api.getActiveTasks(pid).getFirst();
+            new EmbeddedProcessInstanceApi(runtime, repository)
+                    .moveBack(pid, review.getTaskDefinitionKey(), "approve");
+            assertThat(api.getActiveTasks(pid)).extracting("taskDefinitionKey").containsExactly("approve");
+            api.complete(api.getActiveTasks(pid).getFirst().getId(), null, "再次提交", "demo");
+            final String id = api.getActiveTasks(pid).getFirst().getId();
+            api.delegate(id, "agent");
+            assertThat(api.get(id).getPending()).isTrue();
+            api.resolve(id, Map.of());
+            assertThat(api.get(id).getAssignee()).isEqualTo("manager");
+            api.complete(id, Map.of(), "同意", "manager");
+            assertThat(api.getActiveTasks(pid)).isEmpty();
+        } finally {
+            repository.deleteDeployment(deployment.getId(), true);
         }
     }
 

@@ -1,58 +1,18 @@
 <template>
-  <CommonPage>
-    <MeCrud
-      ref="$table"
-      v-model:query-items="queryItems"
-      :columns="columns"
-      :get-data="api.copied"
-      row-key="id"
-      :scroll-x="1600"
-    >
-      <MeQueryItem label="流程名称" :label-width="70">
-        <NInput
-          v-model:value="queryItems.name"
-          type="text"
-          placeholder="请输入流程名称"
-          clearable
-        />
-      </MeQueryItem>
-      <MeQueryItem label="业务Key" :label-width="65">
-        <NInput
-          v-model:value="queryItems.businessKey"
-          type="text"
-          placeholder="请输入业务Key"
-          clearable
-        />
-      </MeQueryItem>
-      <MeQueryItem label="发起人" :label-width="50">
-        <NInput
-          v-model:value="queryItems.initiator"
-          type="text"
-          placeholder="请输入发起人"
-          clearable
-        />
-      </MeQueryItem>
-    </MeCrud>
-  </CommonPage>
+  <FlowList :columns="columns" :get-data="api.copied" :scroll-x="980" />
 </template>
 
 <script setup>
-import { NButton, NInput } from 'naive-ui'
-import { h, onMounted, ref } from 'vue'
+import { NButton } from 'naive-ui'
+import { h } from 'vue'
 import { useRouter } from 'vue-router'
-import { CommonPage, MeCrud, MeQueryItem } from '@/components'
 import api from '../api'
-import { renderActionTag, renderStatusTag } from '../renderers'
+import FlowList from '../components/FlowList.vue'
+import { renderFlowName } from '../renderers'
 
 defineOptions({ name: 'MyFlowCopied' })
 
 const router = useRouter()
-const $table = ref(null)
-const queryItems = ref({})
-
-onMounted(() => {
-  $table.value?.handleSearch()
-})
 
 function handleDetail(processInstanceId) {
   router.push({ path: `/my-flow/detail/${processInstanceId}` })
@@ -62,20 +22,8 @@ const columns = [
   {
     title: '流程名称',
     key: 'processDefinitionName',
-    width: 180,
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '流程定义Key',
-    key: 'processDefinitionKey',
-    width: 180,
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '业务Key',
-    key: 'businessKey',
-    width: 160,
-    ellipsis: { tooltip: true },
+    minWidth: 220,
+    render: renderFlowName,
   },
   {
     title: '发起人',
@@ -88,20 +36,18 @@ const columns = [
     width: 140,
   },
   {
-    title: '流程状态',
-    key: 'status',
+    title: '抄送人',
+    key: 'actor',
     width: 120,
-    render: ({ status }) => renderStatusTag(status),
   },
   {
-    title: '处理结果',
-    key: 'action',
-    width: 100,
-    render: ({ action }) => renderActionTag(action),
+    title: '抄送说明',
+    key: 'comment',
+    minWidth: 150,
   },
   {
-    title: '创建时间',
-    key: 'createTime',
+    title: '抄送时间',
+    key: 'occurredAt',
     width: 160,
   },
   {

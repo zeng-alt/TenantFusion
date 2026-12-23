@@ -104,6 +104,7 @@
         <CompositeWidget
           :field="field"
           mode="preview"
+          :show-errors="!!Object.keys(errors).length"
           :values="values"
           :disabled="disabled"
           :index="index"
@@ -124,7 +125,7 @@
         :show-required-mark="field.required"
         :label-placement="labelPlacement"
         :label-width="labelPlacement === 'left' ? labelWidth : undefined"
-        :label-align="labelAlign"
+        :label-align="labelPlacement === 'top' ? 'left' : labelAlign"
         :show-feedback="false"
       >
         <FieldWidget
@@ -203,7 +204,8 @@ function handleFieldValue({ field, value }) {
 
 /** 24 栅格列宽 -> 栅格 span */
 function fieldSpan(field) {
-  return Math.min(Math.max(Number(field?.colSpan) || 24, 1), 24)
+  const span = Math.min(Math.max(Number(field?.colSpan) || 24, 1), 24)
+  return span === 24 ? 24 : `24 520:${span}`
 }
 
 /** 预览态按条件渲染过滤字段；设计态全部展示 */

@@ -26,6 +26,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.StringUtils;
@@ -35,6 +36,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @CommonsLog
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    private final RequestAttributeSecurityContextRepository requestContexts = new RequestAttributeSecurityContextRepository();
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtStorage jwtStorage;
     private final String headerName;
@@ -133,8 +135,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         final var authentication = UsernamePasswordAuthenticationToken.authenticated(user.get(), null, user.get().getAuthorities());
         authentication.setDetails(request.getAttribute(VerifiedUserSession.class.getName()));
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        final var context = SecurityContextHolder.getContext();
+        context.setAuthentication(authentication);
         try {
+            // 异步响应再次派发时只沿用本次请求的认证，不创建 HTTP 会话。
+            requestContexts.saveContext(context, request, response);
             filterChain.doFilter(request, response);
         } finally {
             SecurityContextHolder.clearContext();

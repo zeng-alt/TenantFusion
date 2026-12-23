@@ -7,6 +7,7 @@ import com.github.zeng.alt.camunda.engine.api.history.HistoricProcessInstanceQue
 import com.github.zeng.alt.camunda.engine.api.history.HistoricTaskInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoricVariableInfo;
 import com.github.zeng.alt.camunda.engine.api.history.HistoryApi;
+import com.github.zeng.alt.camunda.engine.api.history.TaskHistoryQuery;
 import com.github.zeng.alt.camunda.engine.api.repository.ProcessDefinitionApi;
 import com.github.zeng.alt.camunda.engine.api.task.TaskApi;
 import com.github.zeng.alt.camunda.engine.api.task.TaskInfo;
@@ -193,7 +194,8 @@ public class WorkflowHistoryServiceImpl implements WorkflowHistoryService {
             int pageNum, int pageSize) {
 
         PageRestResponse<HistoricTaskInfo> page = historyApi.queryTasks(
-                assignee, processInstanceId, finished, pageNum, pageSize);
+                new TaskHistoryQuery(TenantContextHolder.getTenantId(), assignee, processInstanceId, finished),
+                pageNum, pageSize);
         List<TaskVO> vos = page.getData().getPageData().stream()
                 .map(workflowHistoryMapper::toTaskVO).toList();
 

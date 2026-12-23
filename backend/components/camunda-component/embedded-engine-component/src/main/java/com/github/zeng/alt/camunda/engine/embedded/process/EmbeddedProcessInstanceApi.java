@@ -90,6 +90,14 @@ public class EmbeddedProcessInstanceApi implements ProcessInstanceApi {
     }
 
     @Override
+    public void moveBack(String instanceId, String current, String target) {
+        runtimeService.createProcessInstanceModification(instanceId)
+                .startBeforeActivity(target)
+                .cancelAllForActivity(current)
+                .execute();
+    }
+
+    @Override
     public void delete(String processInstanceId, String reason) {
         runtimeService.deleteProcessInstance(processInstanceId, reason);
     }

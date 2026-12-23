@@ -15,7 +15,8 @@
     :theme-overrides="appStore.naiveThemeOverrides"
   >
     <router-view v-if="Layout" v-slot="{ Component, route: curRoute }">
-      <component :is="Layout">
+      <component :is="Layout" v-bind="compactFlow ? { compactFlow: true } : {}">
+        <WorkflowMobileNav v-if="compactFlow" />
         <transition name="fade-slide" mode="out-in" appear>
           <KeepAlive :include="keepAliveNames">
             <component :is="Component" v-if="!tabStore.reloading" :key="curRoute.fullPath" />
@@ -23,12 +24,13 @@
         </transition>
       </component>
 
-      <LayoutSetting v-if="layoutSettingVisible" class="fixed right-12 top-1/2 z-999" />
+      <LayoutSetting v-if="layoutSettingVisible && !compactFlow && !templateDesigner" class="fixed right-12 top-1/2 z-999" />
     </router-view>
   </ProConfigProvider>
 </template>
 
 <script setup>
+import { useMediaQuery } from '@vueuse/core'
 import { darkTheme, dateZhCN } from 'naive-ui'
 import { ProConfigProvider, zhCN } from 'pro-naive-ui'
 import { LayoutSetting } from '@/components'
@@ -54,7 +56,12 @@ function getLayout(name) {
   return layout
 }
 
+const WorkflowMobileNav = defineAsyncComponent(() => import('@/layouts/components/WorkflowMobileNav.vue'))
 const route = useRoute()
+const narrow = useMediaQuery('(max-width: 760px)')
+const templateDesigner = computed(() => route.path.startsWith('/template/') && route.meta.layout === 'empty')
+const compactFlow = computed(() => narrow.value && !templateDesigner.value
+  && (route.path.startsWith('/my-flow/') || route.path.startsWith('/template/')))
 const appStore = useAppStore()
 if (appStore.layout === 'default')
   appStore.setLayout('')

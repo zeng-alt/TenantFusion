@@ -26,12 +26,19 @@ public interface HistoryApi {
     /**
      * 分页查询历史任务
      */
-    PageRestResponse<HistoricTaskInfo> queryTasks(String assignee, String processInstanceId, Boolean finished,
-                                                  int pageNo, int pageSize);
+    default PageRestResponse<HistoricTaskInfo> queryTasks(
+            String assignee, String processInstanceId, Boolean finished, int pageNo, int pageSize
+    ) {
+        return queryTasks(new TaskHistoryQuery(null, assignee, processInstanceId, finished), pageNo, pageSize);
+    }
+
+    PageRestResponse<HistoricTaskInfo> queryTasks(TaskHistoryQuery query, int pageNo, int pageSize);
 
     /**
      * 查询流程实例的历史活动（按开始时间正序）
      */
+    List<HistoricTaskInfo> completedBy(String tenant, String user, int offset, int limit);
+
     List<HistoricActivityInfo> activities(String processInstanceId);
 
     /**

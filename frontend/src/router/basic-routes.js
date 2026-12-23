@@ -64,6 +64,7 @@ export const basicRoutes = [
     component: () => import('@/views/template/form/detail.vue'),
     meta: {
       title: '表单详情',
+      parentKey: 'FormTemplateMgt',
     },
   },
 
@@ -83,6 +84,7 @@ export const basicRoutes = [
     component: () => import('@/views/template/form-config/detail.vue'),
     meta: {
       title: '配置表单详情',
+      parentKey: 'FormConfigTemplateMgt',
     },
   },
 
@@ -102,6 +104,7 @@ export const basicRoutes = [
     component: () => import('@/views/template/process/detail.vue'),
     meta: {
       title: '流程详情',
+      parentKey: 'ProcessTemplateMgt',
     },
   },
 ]

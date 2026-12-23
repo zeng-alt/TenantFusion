@@ -9,6 +9,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 
@@ -44,7 +45,7 @@ public class CookieAuthenticationFailureHandler implements AuthenticationFailure
         new LoginLogHandler(eventPublisher).failure(request, exception);
 
         ProblemDetail problemDetail = ProblemDetail.forStatus(600);
-        problemDetail.setTitle("用户未登录或者cookie无效/过期");
+        problemDetail.setTitle(exception instanceof LockedException ? "账号已锁定" : "用户未登录或者cookie无效/过期");
         problemDetail.setDetail(exception.getMessage());
         problemDetail.setInstance(URI.create(request.getRequestURI()));
 

@@ -46,6 +46,7 @@ public class RemoteTaskApi implements TaskApi {
     @Override
     public PageRestResponse<TaskInfo> query(TaskQuery query) {
         TaskQueryDto dto = new TaskQueryDto();
+        dto.setTaskId(query.getId());
         if (StringUtils.hasText(query.getName())) {
             dto.setNameLike("%" + query.getName() + "%");
         }
@@ -56,6 +57,9 @@ public class RemoteTaskApi implements TaskApi {
             final var participant = new TaskQueryDto();
             participant.setAssignee(query.getUserId());
             participant.setCandidateUser(query.getUserId());
+            if (query.getGroups() != null && !query.getGroups().isEmpty()) {
+                participant.setCandidateGroups(query.getGroups());
+            }
             dto.setOrQueries(List.of(participant));
         }
         if (StringUtils.hasText(query.getInitiator())) {
@@ -239,6 +243,7 @@ public class RemoteTaskApi implements TaskApi {
                 .taskDefinitionKey(task.getTaskDefinitionKey())
                 .assignee(task.getAssignee())
                 .owner(task.getOwner())
+                .pending("PENDING".equalsIgnoreCase(String.valueOf(task.getDelegationState())))
                 .createTime(RemoteSupport.toLocalDateTime(task.getCreated()))
                 .dueDate(RemoteSupport.toLocalDateTime(task.getDue()))
                 .followUpDate(RemoteSupport.toLocalDateTime(task.getFollowUp()))
