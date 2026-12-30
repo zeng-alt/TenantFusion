@@ -7,6 +7,11 @@ plugins {
     id("org.graalvm.buildtools.native")
 }
 
+// Native executables cannot generate Hibernate lazy-loading proxies at runtime.
+hibernate {
+    enhancement {}
+}
+
 graalvmNative {
     binaries {
         named("main") {

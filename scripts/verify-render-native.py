@@ -84,7 +84,8 @@ def verify_login(urls, redis_port, password):
     login = urls["admin"] + "/v1/login/jwt?" + urllib.parse.urlencode({"captchaCode": code})
     token = request(opener, login, {"username": "admin", "password": password, "rememberMe": False})["accessToken"]
     request(opener, urls["admin"] + "/v1/user/detail", token=token)
-    request(opener, urls["admin"] + "/v1/menu/resource/tree", token=token)
+    menus = request(opener, urls["admin"] + "/v1/menu/resource/tree", token=token)
+    assert any(menu.get("children") for menu in menus), "Expected nested admin menus"
     request(opener, urls["workflow"] + "/v1/workflow/tasks?pageNo=1&pageSize=10", token=token)
     return request(opener, urls["workflow"] + "/v1/business", token=token)
 
