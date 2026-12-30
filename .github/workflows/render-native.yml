@@ -1,4 +1,4 @@
-name: Render native verification
+name: Render native images
 
 on:
   push:
@@ -6,11 +6,13 @@ on:
     paths:
       - .github/workflows/render-native.yml
       - scripts/verify-render-native.py
+      - scripts/render_*.py
+      - frontend/**
       - backend/**
       - gradle/**
       - '*.gradle.kts'
-      - deploy/render/*.yml
-      - deploy/render/*.yaml
+      - deploy/render/**
+      - '!deploy/render/README.md'
   workflow_dispatch:
 
 permissions:
@@ -70,10 +72,14 @@ jobs:
           if-no-files-found: error
 
   verify:
-    name: Compare startup and verify cross-service login
+    name: Verify PostgreSQL, package and publish both native images
+    if: github.ref == 'refs/heads/render-free' && github.repository == 'zeng-alt/TenantFusion'
+    permissions:
+      contents: read
+      packages: write
     needs: compile
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,11 +92,41 @@ jobs:
       - name: Install local test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends redis-server redis-tools apache2-utils fonts-dejavu-core
-      - name: Run both backends twice against isolated file databases
+          sudo apt-get install -y --no-install-recommends redis-server redis-tools apache2-utils fonts-dejavu-core postgresql-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Verify JVM and native services against PostgreSQL over TLS
         run: |
           set -euo pipefail
           tar -xzf build/packages/admin.tar.gz -C build/packages
           tar -xzf build/packages/workflow.tar.gz -C build/packages
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          python3 -u scripts/verify-render-native.py build/packages
+          python3 -u scripts/verify-render-native.py build/packages --postgres
+      - name: Package the browser client and native executables
+        run: |
+          set -euo pipefail
+          for service in admin workflow; do
+            docker build --platform linux/amd64 --build-arg "TF_SERVICE=$service" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              -f deploy/render/Dockerfile.native -t "tenantfusion-$service:ci" .
+          done
+      - name: Test both images at 512 MiB with Nginx and PostgreSQL
+        run: python3 -u scripts/verify-render-native.py build/packages --mode image --postgres
+      - name: Push tested images to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for service in admin workflow; do
+            image="ghcr.io/zeng-alt/tenantfusion-$service"
+            docker tag "tenantfusion-$service:ci" "$image:$GITHUB_SHA"
+            docker push "$image:$GITHUB_SHA"
+            echo "- \`$image:$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          for service in admin workflow; do
+            image="ghcr.io/zeng-alt/tenantfusion-$service"
+            docker tag "$image:$GITHUB_SHA" "$image:render-free"
+            docker push "$image:render-free"
+          done

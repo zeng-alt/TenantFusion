@@ -17,6 +17,7 @@ import time
 import urllib.parse
 import urllib.request
 
+from render_image import image_command, verify_gateway
 from render_postgres import postgres
 
 CONFIG = Path(__file__).resolve().parents[1] / "deploy/render"
@@ -104,16 +105,19 @@ def start_pair(packages, folder, mode, iteration, session, password):
             env = dict(session, ADMIN_BASE_URL=urls["admin"], WORKFLOW_EVENT_URL=urls["workflow"],
                        SERVER_PORT=urls[service].split(":")[-1],
                        SPRING_CONFIG_ADDITIONAL_LOCATION=(CONFIG / "application-render.yml").as_uri() + "," + profile.as_uri())
-            if "TF_PG_HOST" in session:
+            if "TF_PG_CA" in session:
                 env.update(TF_PG_DATABASE="tf_" + service, TF_PG_USER="tf_" + service)
                 env["SPRING_CONFIG_ADDITIONAL_LOCATION"] += "," + (CONFIG / "postgres.yml").as_uri()
                 if service == "admin":
                     env["SPRING_CONFIG_ADDITIONAL_LOCATION"] += "," + (CONFIG / "postgres-admin.yml").as_uri()
-            if service == "admin":
+            if service == "admin" and mode != "image":
                 hashed = subprocess.check_output(["htpasswd", "-niBC", "10", "admin"], input=password + "\n", text=True)
                 env["RENDER_PASSWORD_HASH"] = "{bcrypt}" + hashed.strip().split(":", 1)[1]
             log = directory / f"run-{iteration}.log"
-            command = command_for(packages / service, mode)
+            if mode == "image":
+                command = image_command(service, directory, CONFIG, env, urls, password)
+            else:
+                command = command_for(packages / service, mode)
             started = time.monotonic()
             child = stack.enter_context(running(command, directory, log, env))
             times.append(wait_for_start(child, started, log, service))
@@ -123,11 +127,12 @@ def start_pair(packages, folder, mode, iteration, session, password):
             if "多租户混合模式校验通过" in log.read_text(errors="replace") or child.poll() is not None:
                 break
             time.sleep(0.25)
-        businesses = verify_login(urls, session["SPRING_DATA_REDIS_PORT"], password)
+        api = verify_gateway(urls) if mode == "image" else urls
+        businesses = verify_login(api, session["SPRING_DATA_REDIS_PORT"], password)
         assert businesses, "Missing example business"
         print("Verified PNG, login, profile, menus, tasks and business list")
     files = {db.name for db in folder.glob("*/data/*.mv.db")}
-    if "TF_PG_HOST" in session:
+    if "TF_PG_CA" in session:
         assert not files, files
     else:
         assert {"admin.mv.db", "tenant_store.mv.db", "tenant_tdb.mv.db", "workflow.mv.db"} <= files, files
@@ -143,6 +148,7 @@ def verify(packages, folder, mode, use_postgres):
     session = dict(os.environ, SPRING_PROFILES_ACTIVE="dev,render", SERVER_ADDRESS="127.0.0.1",
                    SPRING_DATA_REDIS_HOST="127.0.0.1", SPRING_DATA_REDIS_PORT=port,
                    INTERNAL_SERVICE_CREDENTIAL=secrets.token_hex(64),
+                   TF_TENANT_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
                    JWT_SECRET=base64.b64encode(secrets.token_bytes(128)).decode(),
                    JWT_SECRET_REFRESH=base64.b64encode(secrets.token_bytes(256)).decode())
     command = ["redis-server", "--bind", "127.0.0.1", "--port", port, "--save", "", "--appendonly", "no"]
@@ -158,9 +164,11 @@ def verify(packages, folder, mode, use_postgres):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("packages", type=Path)
-    parser.add_argument("--mode", choices=["jvm", "native", "both"], default="both")
+    parser.add_argument("--mode", choices=["jvm", "native", "image", "both"], default="both")
     parser.add_argument("--postgres", action="store_true")
     args = parser.parse_args()
+    if args.mode == "image" and not args.postgres:
+        parser.error("Image tests require --postgres")
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
             print("| Mode | Run | Admin (s) | Workflow (s) |\n|---|---:|---:|---:|", file=output)
