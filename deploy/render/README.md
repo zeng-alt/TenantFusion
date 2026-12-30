@@ -2,6 +2,8 @@
 
 管理网页和 Admin 共用一个 Free Web Service，Workflow 使用第二个。只用管理端网址访问网页。两个服务各自使用 H2 内存库，共用同区域的免费 Key Value 校验会话。实例休眠、重启或重新部署后，对应的业务数据和上传文件会丢失。缓存重启后需要重新登录。仅适合演示，请勿录入正式数据。
 
+请在 master 租户中演示流程。独立库示例租户未建流程引擎表，Render 环境关闭跨租户的定时催办扫描，以免持续请求管理端。任务办理和即时通知继续使用原有接口。
+
 ## 部署
 
 两个服务连接同一仓库的 `render-free` 分支。选择 Docker，Root Directory 和 Docker Command 留空，Dockerfile Path 填 `./Dockerfile`，Build Context 填 `.`，Health Check Path 填 `/healthz`。每个服务选一台 Free 实例，关闭 Auto-Deploy。先部署 Admin，再启动依赖它的 Workflow。

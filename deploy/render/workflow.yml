@@ -6,3 +6,6 @@ operaton:
     job-execution:
       core-pool-size: 1
       max-pool-size: 2
+
+# 演示库只初始化主流程引擎。定时跨库扫描还会在空闲时持续唤醒管理端。
+alt.workflow.reminders.enabled: false
