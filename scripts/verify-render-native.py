@@ -46,7 +46,9 @@ def command_for(package, mode):
     if mode == "native":
         return [str(package / package.name), "-Xmx192m"]
     entrypoint = (CONFIG / "entrypoint.sh").read_text().replace("\\\n", " ")
-    flags = shlex.split(entrypoint.split("\njava ", 1)[1].split(" -jar ", 1)[0])
+    command = next(line.strip() for line in entrypoint.splitlines() if line.lstrip().startswith("java "))
+    args = shlex.split(command)
+    flags = args[1:args.index("-jar")]
     return [os.environ["JAVA_HOME"] + "/bin/java", *flags, "-jar", str(package / "app.jar")]
 
 
