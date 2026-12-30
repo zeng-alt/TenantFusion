@@ -1,0 +1,30 @@
+server:
+  address: 127.0.0.1
+  port: 18080
+  tomcat:
+    threads:
+      max: 8
+      min-spare: 1
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+  data.redis.database: 0
+  h2.console.enabled: false
+  jpa.show-sql: false
+  jmx.enabled: false
+redisson:
+  threads: 2
+  netty-threads: 2
+  single-server-config:
+    client-name: ${spring.application.name}
+    connection-minimum-idle-size: 2
+    connection-pool-size: 10
+    idle-connection-timeout: 10000
+    timeout: 3000
+    subscription-connection-pool-size: 4
+logging.level.org.hibernate.orm.jdbc.bind: "OFF"
+springdoc:
+  api-docs.enabled: false
+  swagger-ui.enabled: false

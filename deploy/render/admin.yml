@@ -1,0 +1,16 @@
+spring:
+  liquibase:
+    change-log: file:/app/db.changelog-render.yaml
+    parameters:
+      renderPasswordHash: ${RENDER_PASSWORD_HASH}
+alt:
+  tenant:
+    liquibase:
+      change-log: file:/app/db.changelog-render.yaml
+      parameters:
+        renderPasswordHash: ${RENDER_PASSWORD_HASH}
+security:
+  whitelist:
+    permit-all:
+      - path: /v1/auth/captcha
+      - path: /v1/camunda-identity/**

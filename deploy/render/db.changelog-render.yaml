@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/db.changelog-master.yaml
+  - changeSet:
+      id: render-demo-accounts
+      author: tenantfusion
+      runOrder: last
+      changes:
+        - sql:
+            sql: |
+              UPDATE main_user
+              SET password = CASE WHEN username = 'admin' AND tenant_by = 'master'
+                                  THEN '${renderPasswordHash}' ELSE NULL END
+              WHERE password LIKE '{noop}%';
