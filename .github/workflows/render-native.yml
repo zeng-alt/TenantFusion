@@ -1,0 +1,90 @@
+name: Render native verification
+
+on:
+  push:
+    branches: [render-free]
+    paths:
+      - .github/workflows/render-native.yml
+      - scripts/verify-render-native.py
+      - backend/**
+      - gradle/**
+      - '*.gradle.kts'
+      - deploy/render/*.yml
+      - deploy/render/*.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile ${{ matrix.service }} (Linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [admin, workflow]
+    env:
+      SERVICE: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install GraalVM Community matching GraalJS
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --retry 3 -fsSL -o graalvm.tar.gz \
+            https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-25.4.4.1.1/graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz
+          echo '05ccbbe783210b6886ff7b08fcd0b061c5dce4852b05db87284fc0e24abb08e2  graalvm.tar.gz' | sha256sum -c -
+          mkdir graalvm
+          tar -xzf graalvm.tar.gz --strip-components=1 -C graalvm
+          graalvm/bin/native-image --version
+      - name: Build executable and JVM baseline
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew --no-daemon --max-workers=2 --console=plain \
+            -Porg.gradle.java.installations.paths="$RUNNER_TEMP/graalvm" \
+            ":backend:$SERVICE:bootJar" ":backend:$SERVICE:nativeCompile"
+          cd "backend/$SERVICE/build"
+          mkdir -p "dist/$SERVICE"
+          cp "native/nativeCompile/$SERVICE" "dist/$SERVICE/"
+          find native/nativeCompile -maxdepth 1 -name '*.so*' -exec cp -L {} "dist/$SERVICE/" \;
+          cp libs/"$SERVICE"-*.jar "dist/$SERVICE/app.jar"
+          file "dist/$SERVICE/$SERVICE"
+          tar -C dist -czf "$GITHUB_WORKSPACE/$SERVICE.tar.gz" "$SERVICE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64-${{ matrix.service }}
+          path: ${{ matrix.service }}.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  verify:
+    name: Compare startup and verify cross-service login
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-x64-*
+          merge-multiple: true
+          path: build/packages
+      - name: Install local test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends redis-server redis-tools apache2-utils fonts-dejavu-core
+      - name: Run both backends twice against isolated file databases
+        run: |
+          set -euo pipefail
+          tar -xzf build/packages/admin.tar.gz -C build/packages
+          tar -xzf build/packages/workflow.tar.gz -C build/packages
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          python3 -u scripts/verify-render-native.py build/packages
