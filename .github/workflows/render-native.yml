@@ -44,6 +44,9 @@ jobs:
           tar -xzf graalvm.tar.gz --strip-components=1 -C graalvm
           graalvm/bin/native-image --version
       - name: Build executable and JVM baseline
+        # Spring evaluates @ConditionalOnProperty during processAot.
+        env:
+          ALT_WORKFLOW_REMINDERS_ENABLED: 'false'
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"
@@ -51,6 +54,14 @@ jobs:
             -Porg.gradle.java.installations.paths="$RUNNER_TEMP/graalvm" \
             ":backend:$SERVICE:bootJar" ":backend:$SERVICE:nativeCompile"
           cd "backend/$SERVICE/build"
+          if [[ "$SERVICE" == workflow ]]; then
+            registrations=generated/aotSources/com/github/zeng/alt/workflow/WorkflowApplication__BeanFactoryRegistrations.java
+            test -s "$registrations"
+            if grep -q 'TaskReminderScheduler' "$registrations"; then
+              echo "::error::Render must not scan tenants without workflow tables"
+              exit 1
+            fi
+          fi
           mkdir -p "dist/$SERVICE"
           cp "native/nativeCompile/$SERVICE" "dist/$SERVICE/"
           find native/nativeCompile -maxdepth 1 -name '*.so*' -exec cp -L {} "dist/$SERVICE/" \;
