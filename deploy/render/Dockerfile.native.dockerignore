@@ -1,0 +1,17 @@
+**
+!frontend/
+!deploy/render/
+!build/packages/
+**/node_modules
+**/dist
+**/.env*
+!frontend/.env
+!frontend/.env.production
+!frontend/web/.env
+!frontend/web/.env.production
+**/*.log
+**/*.local
+**/*.jar
+frontend/cli
+frontend/**/coverage
+frontend/**/.cache
