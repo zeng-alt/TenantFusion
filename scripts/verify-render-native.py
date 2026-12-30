@@ -92,6 +92,11 @@ def verify_login(urls, redis_port, password):
     menus = request(opener, urls["admin"] + "/v1/menu/resource/tree", token=token)
     assert any(menu.get("children") for menu in menus), "Expected nested admin menus"
     request(opener, urls["workflow"] + "/v1/workflow/tasks?pageNo=1&pageSize=10", token=token)
+    for view in ("done", "copied"):
+        path = urls["workflow"] + "/v1/workflow/mine/" + view
+        page = request(opener, path + "?pageNo=2&pageSize=7&name=test&initiator=admin", token=token)
+        assert (page["pageNum"], page["pageSize"]) == (2, 7), f"Pagination not bound for {view}"
+        assert isinstance(page["pageData"], list), f"Missing rows for {view}"
     return request(opener, urls["workflow"] + "/v1/business", token=token)
 
 
@@ -132,7 +137,7 @@ def start_pair(packages, folder, mode, iteration, session, password):
         api = verify_gateway(urls) if mode == "image" else urls
         businesses = verify_login(api, session["SPRING_DATA_REDIS_PORT"], password)
         assert businesses, "Missing example business"
-        print("Verified PNG, login, profile, menus, tasks and business list")
+        print("Verified PNG, login, profile, menus, tasks, done, copied and business list")
     files = {db.name for db in folder.glob("*/data/*.mv.db")}
     if "TF_PG_CA" in session:
         assert not files, files

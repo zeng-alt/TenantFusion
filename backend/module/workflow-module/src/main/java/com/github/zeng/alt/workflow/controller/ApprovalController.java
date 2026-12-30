@@ -10,6 +10,7 @@ import com.github.zeng.alt.workflow.service.impl.WorkbenchQueryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,12 +45,12 @@ public class ApprovalController {
     }
 
     @GetMapping("/mine/done")
-    public PageRestResponse<ApprovalLogVO> done(@Valid WorkbenchQuery query) {
+    public PageRestResponse<ApprovalLogVO> done(@Valid @ModelAttribute WorkbenchQuery query) {
         return workbench.done(query);
     }
 
     @GetMapping("/mine/copied")
-    public PageRestResponse<ApprovalLogVO> copied(@Valid WorkbenchQuery query) {
+    public PageRestResponse<ApprovalLogVO> copied(@Valid @ModelAttribute WorkbenchQuery query) {
         return workbench.copied(query);
     }
 
