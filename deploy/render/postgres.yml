@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${TF_PG_HOST}/${TF_PG_DATABASE}?sslmode=verify-full&sslrootcert=${TF_PG_CA:/etc/ssl/certs/ca-certificates.crt}
+    username: ${TF_PG_USER}
+    password: ${TF_PG_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: 0
+      idle-timeout: 60000
+      keepalive-time: 0
+  jpa.properties.hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
+  liquibase.parameters.changelogDir: pg

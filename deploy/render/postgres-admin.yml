@@ -1,0 +1,14 @@
+alt:
+  tenant:
+    store:
+      url: jdbc:postgresql://${TF_PG_HOST}/tf_tenants?sslmode=verify-full&sslrootcert=${TF_PG_CA:/etc/ssl/certs/ca-certificates.crt}
+      username: ${TF_PG_USER}
+      password: ${TF_PG_PASSWORD}
+      driver-class-name: org.postgresql.Driver
+    datasources:
+      tdb:
+        url: jdbc:postgresql://${TF_PG_HOST}/tf_demo?sslmode=verify-full&sslrootcert=${TF_PG_CA:/etc/ssl/certs/ca-certificates.crt}
+        username: ${TF_PG_USER}
+        password: ${TF_PG_PASSWORD}
+        driver-class-name: org.postgresql.Driver
+    liquibase.parameters.changelogDir: pg

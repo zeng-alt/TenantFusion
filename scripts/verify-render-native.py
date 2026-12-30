@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the packaged backends on loopback with disposable H2 files and Redis."""
+"""Exercise the packaged backends on loopback with disposable PostgreSQL or H2 and Redis."""
 
 import argparse
 import base64
@@ -16,6 +16,8 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+
+from render_postgres import postgres
 
 CONFIG = Path(__file__).resolve().parents[1] / "deploy/render"
 SERVICES = ("admin", "workflow")
@@ -102,6 +104,11 @@ def start_pair(packages, folder, mode, iteration, session, password):
             env = dict(session, ADMIN_BASE_URL=urls["admin"], WORKFLOW_EVENT_URL=urls["workflow"],
                        SERVER_PORT=urls[service].split(":")[-1],
                        SPRING_CONFIG_ADDITIONAL_LOCATION=(CONFIG / "application-render.yml").as_uri() + "," + profile.as_uri())
+            if "TF_PG_HOST" in session:
+                env.update(TF_PG_DATABASE="tf_" + service, TF_PG_USER="tf_" + service)
+                env["SPRING_CONFIG_ADDITIONAL_LOCATION"] += "," + (CONFIG / "postgres.yml").as_uri()
+                if service == "admin":
+                    env["SPRING_CONFIG_ADDITIONAL_LOCATION"] += "," + (CONFIG / "postgres-admin.yml").as_uri()
             if service == "admin":
                 hashed = subprocess.check_output(["htpasswd", "-niBC", "10", "admin"], input=password + "\n", text=True)
                 env["RENDER_PASSWORD_HASH"] = "{bcrypt}" + hashed.strip().split(":", 1)[1]
@@ -120,14 +127,17 @@ def start_pair(packages, folder, mode, iteration, session, password):
         assert businesses, "Missing example business"
         print("Verified PNG, login, profile, menus, tasks and business list")
     files = {db.name for db in folder.glob("*/data/*.mv.db")}
-    assert {"admin.mv.db", "tenant_store.mv.db", "tenant_tdb.mv.db", "workflow.mv.db"} <= files, files
+    if "TF_PG_HOST" in session:
+        assert not files, files
+    else:
+        assert {"admin.mv.db", "tenant_store.mv.db", "tenant_tdb.mv.db", "workflow.mv.db"} <= files, files
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
             print(f"| {mode} | {iteration} | {times[0]} | {times[1]} |", file=output)
     return businesses
 
 
-def verify(packages, folder, mode):
+def verify(packages, folder, mode, use_postgres):
     password = secrets.token_hex(16)
     port = free_port()
     session = dict(os.environ, SPRING_PROFILES_ACTIVE="dev,render", SERVER_ADDRESS="127.0.0.1",
@@ -136,7 +146,10 @@ def verify(packages, folder, mode):
                    JWT_SECRET=base64.b64encode(secrets.token_bytes(128)).decode(),
                    JWT_SECRET_REFRESH=base64.b64encode(secrets.token_bytes(256)).decode())
     command = ["redis-server", "--bind", "127.0.0.1", "--port", port, "--save", "", "--appendonly", "no"]
-    with running(command, folder, folder / "redis.log", os.environ):
+    with ExitStack() as stack:
+        stack.enter_context(running(command, folder, folder / "redis.log", os.environ))
+        if use_postgres:
+            session.update(stack.enter_context(postgres(folder, free_port())))
         first = start_pair(packages, folder, mode, 1, session, password)
         second = start_pair(packages, folder, mode, 2, session, password)
         assert first == second, "Example business changed across restart"
@@ -146,6 +159,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("packages", type=Path)
     parser.add_argument("--mode", choices=["jvm", "native", "both"], default="both")
+    parser.add_argument("--postgres", action="store_true")
     args = parser.parse_args()
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
@@ -153,7 +167,7 @@ def main():
     for mode in (["jvm", "native"] if args.mode == "both" else [args.mode]):
         with tempfile.TemporaryDirectory() as temp:
             try:
-                verify(args.packages.resolve(), Path(temp), mode)
+                verify(args.packages.resolve(), Path(temp), mode, args.postgres)
             except Exception:
                 for log in Path(temp).glob("*/run-*.log"):
                     messages = [line for line in log.read_text(errors="replace").splitlines()
