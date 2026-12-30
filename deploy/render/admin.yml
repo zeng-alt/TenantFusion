@@ -1,10 +1,17 @@
 spring:
+  datasource:
+    url: jdbc:h2:file:./data/admin;DB_CLOSE_ON_EXIT=FALSE
   liquibase:
     change-log: file:/app/db.changelog-render.yaml
     parameters:
       renderPasswordHash: ${RENDER_PASSWORD_HASH}
 alt:
   tenant:
+    store:
+      url: jdbc:h2:file:./data/tenant_store;DB_CLOSE_ON_EXIT=FALSE
+    datasources:
+      tdb:
+        url: jdbc:h2:file:./data/tenant_tdb;DB_CLOSE_ON_EXIT=FALSE
     liquibase:
       change-log: file:/app/db.changelog-render.yaml
       parameters:

@@ -4,6 +4,8 @@ databaseChangeLog:
   - changeSet:
       id: render-demo-accounts
       author: tenantfusion
+      # 每次启动会生成新的 BCrypt 盐，SQL 只处理仍使用初始明文密码的示例账号。
+      runOnChange: true
       runOrder: last
       changes:
         - sql:
