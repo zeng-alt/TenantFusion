@@ -2,6 +2,9 @@ package com.github.zeng.alt.workflow.service.impl;
 
 import com.github.zeng.alt.api.exception.BaseException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.aot.hint.RuntimeHints;
+import org.springframework.aot.hint.RuntimeHintsRegistrar;
+import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
@@ -16,6 +19,7 @@ import tools.jackson.databind.JsonNode;
  * @since 0.0.1-SNAPSHOT
  */
 @Service
+@ImportRuntimeHints(WorkflowDirectory.RequestRuntimeHints.class)
 public class WorkflowDirectory {
     private final RestClient admin;
     private final HttpServletRequest request;
@@ -39,5 +43,13 @@ public class WorkflowDirectory {
             throw new BaseException("当前租户没有该参与者或账号已停用");
         }
         return value;
+    }
+
+    /** Spring 为单例服务中注入的当前请求创建 JDK 动态代理。 */
+    static final class RequestRuntimeHints implements RuntimeHintsRegistrar {
+        @Override
+        public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
+            hints.proxies().registerJdkProxy(HttpServletRequest.class);
+        }
     }
 }
