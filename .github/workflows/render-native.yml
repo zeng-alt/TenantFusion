@@ -52,7 +52,13 @@ jobs:
           mkdir -p "dist/$SERVICE"
           cp "native/nativeCompile/$SERVICE" "dist/$SERVICE/"
           find native/nativeCompile -maxdepth 1 -name '*.so*' -exec cp -L {} "dist/$SERVICE/" \;
-          cp libs/"$SERVICE"-*.jar "dist/$SERVICE/app.jar"
+          # nativeCompile also builds a plain JAR. Only the Boot archive is executable.
+          for jar in libs/*.jar; do
+            if unzip -p "$jar" META-INF/MANIFEST.MF | grep -q '^Start-Class: '; then
+              cp "$jar" "dist/$SERVICE/app.jar"
+            fi
+          done
+          test -s "dist/$SERVICE/app.jar"
           file "dist/$SERVICE/$SERVICE"
           tar -C dist -czf "$GITHUB_WORKSPACE/$SERVICE.tar.gz" "$SERVICE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
